@@ -36,7 +36,7 @@ async function stop() {
   process.exit();
 }
 const crashed = fs.existsSync(note); // прошлый раз не попрощался: его окно может быть ещё открыто, и там идёт игра
-const pult = await createPult({ port: wanted, dev, dataDir: dev ? path.join(data, 'dev') : data, onshutdown: stop, log: line => console.log(`  ${time()}  ${line}`) });
+const pult = await createPult({ port: wanted, dev, dataDir: dev ? path.join(data, 'dev') : data, speechFile: path.join(data, 'speech.json'), onshutdown: stop, log: line => console.log(`  ${time()}  ${line}`) });
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, stop);
 try { fs.mkdirSync(data, { recursive: true }); fs.writeFileSync(note, JSON.stringify({ port: pult.port, pid: process.pid })); } catch { /* второй запуск найдёт нас и так, по порту */ }
 

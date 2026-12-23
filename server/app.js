@@ -11,6 +11,7 @@ import { certificate } from './cert.js';
 import { Games, withAdapter } from './games.js';
 import { isGameHost, isLoopback, lanAddress, plainAddress, realCandidate, sameOrigin } from './net.js';
 import { Room } from './room.js';
+import { Speech } from './speech.js';
 import { Store } from './store.js';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
@@ -55,9 +56,9 @@ function qrCode(text) {
  * Возвращает { port, httpsPort, join, hasScreen, close }.
  */
 export async function createPult({ port = 7777, httpsPort = port && port + 1, dataDir = path.join(ROOT, '.data'), gamesDir = path.join(ROOT, 'Games'),
-  dev = false, address = lanAddress, onshutdown = () => {}, log = () => {} } = {}) {
+  dev = false, address = lanAddress, onshutdown = () => {}, log = () => {}, speechFile = path.join(dataDir, 'speech.json'), speechApi } = {}) {
   const store = new Store(dataDir, e => { log(`Не сохраняется в папку ${dataDir}: ${e.message}`); tv?.emit('unsaved'); });
-  const room = new Room(), games = new Games(gamesDir).watch(), epoch = Date.now(), run = randomUUID();
+  const room = new Room(), games = new Games(gamesDir).watch(), speech = new Speech(speechFile, { log, api: speechApi }), epoch = Date.now(), run = randomUUID();
   // В чужую страницу экран и пульт не вставить: иначе она отбирала бы экран посреди игры
   const app = express().disable('x-powered-by'), page = file => (_, res) => res.set('Content-Security-Policy', "frame-ancestors 'self'").sendFile(path.join(ROOT, 'console', file), { cacheControl: false });
   const files = dir => express.static(dir, { cacheControl: false, index: false, redirect: false });
@@ -152,6 +153,7 @@ export async function createPult({ port = 7777, httpsPort = port && port + 1, da
       if (!games.get(id) || typeof key !== 'string') return;
       if (!store.setGame(id, key, value)) log(`${id}: память игры больше 256 КБ, «${key}» не сохранено`);
     }));
+    on('say', mine((m, ack) => { if (typeof ack === 'function') speech.say(m?.text, { voice: m?.voice, soon: !!m?.soon }).then(ack); })); // просит только текущий экран. Его может забрать и другое устройство в сети, поэтому у расхода есть предел в server/speech.js
     on('kick', mine(id => remove(id, 'kicked')));
     on('log', mine(line => log(String(line).slice(0, 2000))));
     on('shutdown', mine(() => { if (isLoopback(socket.handshake.address)) onshutdown(); }));

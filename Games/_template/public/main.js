@@ -55,6 +55,7 @@ function card(p) {
 }
 
 /* ---------- звук: генерируем сами, файлов не нужно ---------- */
+// Голос диктора: Pult.audio.say('Начали!'). Есть он не у всех, поэтому то же самое пишите на экране.
 function tone(freq) {
   const { context, sounds } = Pult.audio, o = context.createOscillator(), g = context.createGain(), t = context.currentTime;
   o.frequency.value = freq; g.gain.setValueAtTime(.3, t); g.gain.exponentialRampToValueAtTime(.001, t + .25);

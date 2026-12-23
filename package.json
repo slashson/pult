@@ -10,6 +10,7 @@
     "dev": "node server/index.js --dev",
     "check": "node tools/check.js",
     "new-game": "node tools/new-game.js",
+    "voice": "node tools/voice.js",
     "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {

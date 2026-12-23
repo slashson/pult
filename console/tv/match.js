@@ -34,6 +34,7 @@ export class Match {
       countdown: () => { this.#counting = true; if (this.phase === 'playing') this.#countdown(); },
       pad: m => { this.#pads.set(m.to, m); if (m.keys) this.#keys = m.keys; this.#padChanged(m.to); },
       fx: m => { if (this.who.has(m.to)) phones.fx(m.to, m.fx); },
+      say: m => this.#say(m),
       store: m => { if (this.game) socket.emit('store', this.game.id, m.key, m.value); },
       warn: tell,
       error: m => { const line = tell(m); this.#why ||= line; if (this.phase === 'loading') { clearTimeout(this.#failTimer); this.#failTimer = setTimeout(() => this.#failed(), 4000); } },
@@ -176,6 +177,12 @@ export class Match {
       buttons: [['Ещё раз', () => this.#same(game, ids)], ['К играм', () => shell.closeTo('home')]], back: () => shell.closeTo('home'), phone: this.#notice('warning', 'Не запустилось') }));
   }
   #notice = (icon, title, text = '') => (p, name) => ({ k: 'notice', icon, title, text: `${text} ${name ? `Что дальше, выбирает ${name}.` : 'Смотри на телевизор.'}`.trim() });
+
+  // Диктор: звук делает сервер, играет его сама игра. Нет звука, отвечаем и об этом: игра могла его ждать.
+  async #say({ n, text, voice, soon }) {
+    const turn = this.#turn, sound = await this.#socket.timeout(20e3).emitWithAck('say', { text, voice, soon }).catch(() => null);
+    if (turn === this.#turn) this.#host.post('said', { n, sound });
+  }
 
   /* ---------- игра идёт ---------- */
   #countdown() {

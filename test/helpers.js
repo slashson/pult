@@ -10,11 +10,11 @@ import { launch } from '../tools/lib/chrome.js';
 export const GAMES = path.join(import.meta.dirname, 'games');
 export const wait = ms => new Promise(r => setTimeout(r, ms));
 
-export function scenario(name, run, { dev = true } = {}) {
+export function scenario(name, run, { dev = true, ...options } = {}) {
   test(name, { skip: !findChrome() && 'нужен Google Chrome', timeout: 80e3 }, async () => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pult-test-'));
     let off = 0;
-    const start = port => createPult({ port, httpsPort: port && port + 1, dataDir, gamesDir: GAMES, dev, onshutdown: () => { off++; } });
+    const start = port => createPult({ port, httpsPort: port && port + 1, dataDir, gamesDir: GAMES, dev, onshutdown: () => { off++; }, ...options });
     let pult = await start(0); const { port } = pult, base = `http://localhost:${port}`, chrome = await launch();
     try {
       const tv = await chrome.page('about:blank');

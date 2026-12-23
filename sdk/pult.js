@@ -72,8 +72,9 @@
   const gain = v => (v / 10) ** 1.5;
   function mixer() {
     if (sound) return sound;
-    const context = new AudioContext({ latencyHint: 'interactive' }), node = v => { const g = new GainNode(context, { gain: gain(v) }); g.connect(context.destination); return g; };
-    sound = { context, sounds: node(settings.sounds), music: node(settings.music) };
+    const context = new AudioContext({ latencyHint: 'interactive' }), duck = new GainNode(context), node = (v, to) => { const g = new GainNode(context, { gain: gain(v) }); g.connect(to); return g; };
+    duck.connect(context.destination); // под голос диктора музыка сама становится тише
+    sound = { context, duck, sounds: node(settings.sounds, context.destination), music: node(settings.music, duck) };
     if (state === 'paused') hush();
     return sound;
   }
@@ -94,7 +95,56 @@
       src.connect(g).connect(music ? sound.music : sound.sounds); src.start();
       return { source: src, volume: g.gain, stop(fade = .05) { g.gain.setTargetAtTime(0, context.currentTime, fade / 3); src.stop(context.currentTime + fade); } };
     },
+    say, prepare,
   };
+
+  /* ---------- диктор: фразу озвучивает лаунчер через интернет, живьём. Нет ключа, сети или времени: тишина, игра идёт дальше ---------- */
+  const phrases = new Map(), asks = new Map(), planned = new Map(); // фраза → { n, soon, made: обещание звука }; номер просьбы → куда его отдать; что приготовить заранее
+  let asking = 0, turn = 0, speaking = null, retry = 0, tries = 0;
+  // У голосов разная громкость: самое громкое место фразы всегда одинаковое
+  function level(buffer) {
+    let peak = 0; for (let c = 0; c < buffer.numberOfChannels; c++) for (const v of buffer.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
+    return peak ? { buffer, gain: Math.min(6, .9 / peak) } : null;
+  }
+  function phrase(text, { voice } = {}, soon) {
+    const words = none(text) ? '' : String(text).replace(/\s+/g, ' ').trim(), key = `${voice ?? ''} ${words}`;
+    if (!words) throw new Error('Pult.audio.say: нужен текст');
+    if ([...words].length > 200) { warn(`Pult.audio.say: «${words.slice(0, 40)}…» длиннее 200 знаков, диктор её не прочтёт. Разбейте на части`); return Promise.resolve(null); }
+    if (soon) planned.set(key, [words, { voice }]);
+    if (alone || !settings.sounds) return Promise.resolve(null);
+    let p = phrases.get(key);
+    if (!p) {
+      phrases.set(key, p = { n: ++asking, soon });
+      p.made = new Promise(done => { asks.set(p.n, done); post('say', { n: p.n, text: words, voice, soon }); }).then(async bytes => bytes ? level(await mixer().context.decodeAudioData(bytes)) : null).catch(() => null)
+        .then(sound => { p.soon = false; if (!sound) phrases.delete(key); return sound; }); // не вышло: в следующий раз попросим снова
+    } else if (p.soon && !soon) { p.soon = false; post('say', { n: p.n, text: words, voice }); } // готовили на потом, а нужна уже сейчас: сервер пропустит её вперёд
+    return p.made;
+  }
+  // Что приготовить не вышло, через полминуты просим ещё: сбой у сайта обычно проходит
+  function prepare(texts, options) {
+    return Promise.all([texts].flat().map(t => phrase(t, options, true))).then(list => {
+      if (list.every(Boolean)) return true;
+      if (!retry && tries < 4 && !alone) retry = setTimeout(() => { retry = 0; tries++; refill(); }, 31e3);
+      return false;
+    });
+  }
+  function refill() { if (state !== 'ended' && settings.sounds) for (const [text, options] of planned.values()) prepare(text, options); }
+  // Говорит один голос: новая фраза обрывает прошлую. Ответ: true, когда договорил, и false, если не вышло, опоздал или перебили.
+  async function say(text, { volume = 1, wait = 2, voice } = {}) {
+    const mine = ++turn, late = new Promise(done => setTimeout(done, wait * 1000, null)), made = await Promise.race([phrase(text, { voice }), late]); // опоздавшая пригодится в следующий раз
+    if (!made || mine !== turn) return false;
+    const { context, duck } = mixer(), ready = () => context.state === 'running' || state === 'paused' && hushed.has(context); // на паузе фраза подождёт её конца
+    if (!ready() && state !== 'paused' && state !== 'ended') await Promise.race([context.resume().catch(() => {}), new Promise(done => setTimeout(done, 300))]);
+    if (!ready() || mine !== turn) return false; // браузер ещё не разрешил звук, или партия давно кончилась
+    speaking?.stop();
+    const play = speaking = audio.play(made.buffer, { volume: volume * made.gain });
+    duck.gain.setTargetAtTime(.35, context.currentTime, .06);
+    return new Promise(done => { play.done = done; play.source.onended = () => {
+      const whole = speaking === play;
+      if (whole) { speaking = null; duck.gain.setTargetAtTime(1, context.currentTime, .15); }
+      done(whole);
+    }; });
+  }
 
   /* ---------- игроки ---------- */
   const players = [], records = new Map(); // id → { player, v: номер пульта, pad, json, down: нажато для игры, held: палец на кнопке, answered }
@@ -258,8 +308,10 @@
     resume() { if (state !== 'paused') return; state = 'playing'; melt(); emit('resume'); if (running()) go(); },
     counted() { const done = counted; if (!done) return; counted = null; done(); if (running()) go(); },
     input,
+    said({ n, sound: bytes }) { asks.get(n)?.(bytes); asks.delete(n); },
     settings({ settings: next }) {
-      Object.assign(settings, next);
+      const quiet = !settings.sounds; Object.assign(settings, next);
+      if (quiet) refill(); // звук включили посреди партии
       if (sound) for (const k of ['sounds', 'music']) sound[k].gain.setTargetAtTime(gain(settings[k]), sound.context.currentTime, .03);
     },
     // Кто вошёл или ушёл, пока читали правила, игра узнаёт сразу после start: до него состав не меняется
@@ -406,7 +458,7 @@
     state = 'ended'; timers.clear(); loops.clear(); waiting = []; keys = null;
     for (const { down, held, player } of records.values()) { down.clear(); held.clear(); player.x = player.y = 0; player.touching = false; }
     if (sound) sound.music.gain.setTargetAtTime(0, sound.context.currentTime, .3);
-    setTimeout(freeze, 3000); // победный звук успеет доиграть
+    setTimeout(() => { freeze(); speaking?.done(false); }, 3000); // победный звук успеет доиграть, а фраза, которую оборвали, ответит игре
     post('finish', { time, result: JSON.parse(JSON.stringify({ title, text, unit, lowWins, win, winners, stats, rows })) });
   }
 

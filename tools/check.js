@@ -33,7 +33,7 @@ const LOOKS = [
   [/\brequestAnimationFrame\s*\(/, 'на паузе не остановится. Кадры игры рисует Pult.loop'],
   [/\bDate\.now\s*\(|\bperformance\.now\s*\(/, 'на паузе не остановится. Время партии приходит в Pult.loop вторым числом'],
   [/new\s+(window\.)?(webkit)?AudioContext|new\s+Audio\s*\(/, 'громкость из настроек на такой звук не действует. Берите Pult.audio'],
-  [/https?:\/\/(?!localhost|127\.0\.0\.1|www\.w3\.org)[\w.-]+/, 'адрес в интернете: игра должна работать без него'],
+  [/https?:\/\/(?!localhost|127\.0\.0\.1|www\.w3\.org|fish\.audio\/(\w+\/)?m\/)[\w.-]+/, 'адрес в интернете: игра должна работать без него'],
 ];
 const files = fs.existsSync(pub) ? fs.readdirSync(pub, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => path.relative(pub, path.join(f.parentPath, f.name))) : [];
 // Файлы телефона: phone.html и скрипты, которые подключает только она
