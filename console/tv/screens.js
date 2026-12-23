@@ -15,18 +15,22 @@ const swap = (el, ...children) => el.replaceChildren(...children.flat(9).filter(
 const lacking = (shell, game) => shell.online.length ? Math.max(0, game.players.min - shell.online.length) : 0;
 
 /* ---------- лаунчер ---------- */
-const TILE = 272 + 24, GROWN = 384 - 272, WIDTH = 1728;
+const TILE = 272 + 24, GROWN = 384 - 272, WIDTH = 1728, SHELF = 1314; // SHELF: сколько места выбранной игре, пока справа стоит код: дальше полка растворяется
 
 export function home(shell, act) {
   let at = -1, tiles = [], shown = '';
   const people = h('div.names'), title = h('h1.title-game'), text = h('p.body'), who = h('span.meta'), whoRow = h('div.who', PhoneIcon(), who);
   const rail = h('div.rail'), counter = h('span.meta.count'), hero = h('div.hero');
   const game = () => shell.games[at];
-  const add = Button('Добавить игрока', { ok: act.add, down: () => play.classList.contains('off') ? tiles[at] : play, left: () => false, right: () => false, up: () => false }, { kind: 'outline' });
-  const play = Button('Играть', { ok: () => act.play(game()), up: () => add.hidden ? false : add, down: () => tiles[at], left: () => false, right: () => false }, { kind: 'primary.l' });
+  // Код для входа всегда на виду: навёл камеру и вошёл. «ОК» на нём открывает крупный код с адресом.
+  const card = h('span'), hint = h('span.idle'), hot = h('span.hot');
+  const code = focusable(h('button.entry', { type: 'button', tabIndex: -1 }, card, hint, hot), { ok: act.add, left: () => tiles[at], up: () => play.classList.contains('off') ? false : play, right: () => false, down: () => false });
+  const toCode = () => code.hidden ? false : code;
+  const play = Button('Играть', { ok: () => act.play(game()), up: () => false, right: toCode, down: () => tiles[at], left: () => false }, { kind: 'primary.l' });
   hero.append(title, text, h('div.do', play, whoRow));
-  const el = h('div', h('div.home', h('div.top', h('div.logo', 'Пульт'), h('div.pill', people, add, h('time'))), hero, h('div.row', counter, rail)));
+  const el = h('div', h('div.home', h('div.top', h('div.logo', 'Пульт'), h('div.pill', people, h('time'))), hero, h('div.row', counter, h('div.shelf', rail)), code));
   const focus = new Focus(el);
+  let url = null;
 
   function Tile(g, i) {
     const need = g.soon ? 0 : lacking(shell, g);
@@ -35,7 +39,7 @@ export function home(shell, act) {
     tile.classList.toggle('locked', !!need);
     return focusable(tile, {
       focus: () => select(i), ok: () => act.play(g), stuck: g.soon,
-      left: () => tiles[i - 1] ?? false, right: () => tiles[i + 1] ?? false, up: () => play.classList.contains('off') ? add.hidden ? false : add : play, down: () => false,
+      left: () => tiles[i - 1] ?? false, right: () => tiles[i + 1] ?? toCode(), up: () => play.classList.contains('off') ? false : play, down: () => false,
     });
   }
 
@@ -43,7 +47,8 @@ export function home(shell, act) {
     at = i;
     const g = game(), n = shell.games.length;
     tiles.forEach((t, j) => t.classList.toggle('big', j === i));
-    rail.style.translate = `${-Math.min(i * TILE, Math.max(0, n * TILE - 24 + GROWN - WIDTH)) / 10}rem`;
+    // Соседняя игра слева остаётся на виду: иначе мышью к ней не вернуться
+    rail.style.translate = `${-Math.min(Math.max(0, i - 1) * TILE, Math.max(0, n * TILE - 24 + GROWN - (code.hidden ? WIDTH : SHELF))) / 10}rem`;
     counter.textContent = n > 5 ? `${i + 1} из ${n}` : '';
     if (!g) return;
     const need = g.soon ? 0 : lacking(shell, g);
@@ -69,7 +74,15 @@ export function home(shell, act) {
       const small = shell.players.length > 4;
       swap(people, shell.players.map(p => small ? Object.assign(Avatar(p, 's'), { title: p.name, className: `avatar s${p.online ? '' : ' away'}` }) : Chip(p)));
       people.classList.toggle('numbers', small);
-      add.hidden = shell.online.length >= 8;
+      const { join } = shell, full = shell.online.length >= 8;
+      if (url !== (join?.url ?? '')) {
+        url = join?.url ?? ''; swap(card, QRCard(join?.qr));
+        hint.textContent = join ? 'Наведите камеру' : 'Нет сети'; hot.textContent = join ? 'Показать крупно' : 'Что делать?';
+      }
+      if (code.hidden !== full) { // мест нет: код уходит, полка с играми занимает всю ширину
+        code.hidden = full; el.firstElementChild.classList.toggle('full', full);
+        if (tiles.length) { select(at); if (full && focus.current === code) focus.set(tiles[at]); }
+      }
       const key = JSON.stringify([shell.games, shell.games.map(g => lacking(shell, g))]);
       if (key === shown) return;
       const id = game()?.id, onTile = !focus.current || tiles.includes(focus.current);
@@ -93,18 +106,18 @@ export function empty(shell, act) {
 }
 
 /* ---------- вход ---------- */
-export function join(shell, { back, help }) {
+export function join(shell, { back, help, asked }) {
   const code = h('div'), title = h('h1.title-join'), text = h('p.body-join'), note = h('p.note.dim.address-note');
   const button = Button('Назад в меню', back, { kind: 'primary' }), stuck = Button('Не подключается?', help);
   const el = h('div.cover', h('div.join', code, h('div.stack', title, text, h('div.actions', button, stuck))), note), focus = new Focus(el);
   let url = null;
-  // Кто-то уже навёл камеру: лишнего на экране нет. Помощь появляется, если за это время никто не вошёл.
-  stuck.hidden = note.hidden = true;
-  const late = setTimeout(() => { stuck.hidden = note.hidden = !shell.join; }, 15e3);
+  // Кто-то уже навёл камеру: лишнего на экране нет. Помощь появляется, если за это время никто не вошёл. Пришли от кода в меню: она тут сразу.
+  let ready = !!asked; const show = () => { stuck.hidden = note.hidden = !ready || !shell.join; if (stuck.hidden && focus.current === stuck) focus.set(button); };
+  const late = setTimeout(() => { ready = true; show(); }, 15e3);
   return {
     name: 'join', el, focus, over: true, back, closed: () => clearTimeout(late),
     refresh() {
-      const j = shell.join;
+      const j = shell.join; show();
       if (url === (j?.url ?? '')) return;
       url = j?.url ?? '';
       swap(code, QRCard(j?.qr));

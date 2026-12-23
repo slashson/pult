@@ -47,7 +47,7 @@ export class Shell {
     if (layer.scrim === 'plain') this.hushToasts();
     layer.el.classList.add('layer', 'off'); $('layers').append(layer.el);
     this.layers.push(layer); layer.el.offsetWidth;
-    if (under && !layer.over) under.el.classList.add('off');
+    if (under && !layer.over) { under.el.classList.add('off'); if (under.over) this.layers.at(-3)?.el.classList.add('off'); } // под «over» виден ещё один слой
     layer.el.classList.remove('off');
     this.#fresh = true; this.#settle();
     return layer;

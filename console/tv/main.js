@@ -51,7 +51,7 @@ function goodbye() {
 }
 
 /* ---------- главный экран ---------- */
-const home = S.home(shell, { play: game => match.play(game), settings: () => openSettings(), power: askPower, add: () => layer(back => S.join(shell, { back, help: openHelp })) });
+const home = S.home(shell, { play: game => match.play(game), settings: () => openSettings(), power: askPower, add: () => layer(back => S.join(shell, { back, help: openHelp, asked: true })) });
 match.help = openHelp;
 
 // Сервер помнит, кто есть и у кого какой номер, а жив ли телефон, точнее знает сам экран

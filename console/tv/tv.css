@@ -84,7 +84,6 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 800; }
 .pill { display: flex; align-items: center; gap: 2rem; }
 .pill .names { display: flex; align-items: center; gap: 3.2rem; }
 .pill .names.numbers { gap: 1.6rem; }
-.pill .btn { margin-left: 1.6rem; }
 .pill time { margin-left: 2rem; font-size: 3.2rem; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
 .warn { display: flex; align-items: center; gap: 1.2rem; font-size: 2.8rem; font-weight: 700; }
 
@@ -96,8 +95,17 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 800; }
 .hero .who { display: flex; align-items: center; gap: 1.6rem; }
 .hero .who svg { width: 2.6rem; height: 4.2rem; }
 .row { position: relative; margin-top: 5.8rem; height: 21.6rem; }
-.row .rail { position: absolute; inset: 0 auto 0 0; display: flex; align-items: flex-end; gap: 2.4rem; transition: translate var(--duration-tile) var(--ease-focus); }
-.row .count { position: absolute; right: 0; bottom: calc(100% + 1.6rem); }
+.row .shelf { position: absolute; inset: -2rem -9.6rem; } /* во всю ширину экрана: игры уходят под код и растворяются. Ступени те же, что у маски в Figma */
+.home:not(.full) .shelf { mask-image: linear-gradient(90deg, #000 calc(100% - 49.9rem), rgb(0 0 0 / .75) calc(100% - 43rem), rgb(0 0 0 / .36) calc(100% - 36.3rem), rgb(0 0 0 / .1) calc(100% - 30.5rem), transparent calc(100% - 24.8rem)); }
+.home:not(.full) .shelf::after { content: ''; position: absolute; inset: 0 0 0 auto; width: 33rem; } /* растворившуюся игру не видно, значит и мышью не нажать */
+.row .rail { position: absolute; inset: 2rem auto 2rem 9.6rem; display: flex; align-items: flex-end; gap: 2.4rem; transition: translate var(--duration-tile) var(--ease-focus); }
+.row .count { position: absolute; right: 21rem; bottom: calc(100% + 1.6rem); } .home.full .count { right: 0; }
+/* Код для входа: карточка в самом углу, до правого и нижнего края поровну. Низ на одной линии с рамкой выбранной игры. Клетка 8 точек */
+.entry { position: absolute; right: 4.6rem; bottom: 4.6rem; width: 23.6rem; padding: 1.8rem 0 1.6rem; border-radius: 2rem; background: var(--surface-inverse); color: var(--text-inverse); text-align: center; font-size: 2.4rem; line-height: 1.2; font-weight: 700; white-space: nowrap; }
+.entry:has(.qr.none) { background: var(--surface-control); color: var(--text-primary); }
+.entry .qr { width: 20rem; height: 20rem; margin: 0 auto 1.2rem; border-radius: 0; background: none; }
+.entry .qr svg { width: 20rem; height: 20rem; } .entry .qr.none svg { width: 6.4rem; height: 6.4rem; }
+.entry .hot, .entry.focus .idle { display: none; } .entry.focus .hot { display: inline; }
 .tile { position: relative; flex: none; width: 27.2rem; height: 16.8rem; border-radius: 2rem; background: var(--bg-tile); overflow: hidden; box-shadow: 0 0 0 .1rem var(--border-tile); transition: width var(--duration-tile) var(--ease-focus), height var(--duration-tile) var(--ease-focus), box-shadow var(--duration-focus) var(--ease-focus); }
 .tile.big { width: 38.4rem; height: 21.6rem; box-shadow: 0 0 0 .2rem var(--border-button); }
 .tile.focus { box-shadow: 0 0 0 .5rem var(--focus-gap), 0 0 0 1rem var(--focus-ring); }
@@ -227,4 +235,5 @@ body:has(#corner.lower.on) #toasts:not(.low) { top: 21.2rem; }
 button.slot { width: 100%; }
 body.nohints.idle .hints { visibility: hidden; }
 #layers { transition: opacity var(--duration-art); } body.dim #layers { opacity: .3; }
-body.saver .hero, body.saver .row, body.saver .pill .btn { opacity: 0; } .hero, .row, .pill .btn { transition: opacity var(--duration-art); }
+body.saver .hero, body.saver .row { opacity: 0; } .hero, .row { transition: opacity var(--duration-art); }
+body.saver .entry { animation: drift 300s ease-in-out infinite alternate; } @keyframes drift { from { translate: 0; } to { translate: -9rem 2rem; } } /* меню спит, а войти можно. Код понемногу смещается, чтобы не выжечь экран */

@@ -40,8 +40,9 @@ async function answers(port, run) {
   return ping?.run === run && !other;
 }
 
+// Клеток 25×25: чем они крупнее, тем с большего расстояния их видит камера. Запас прочности берём какой поместится.
 function qrCode(text) {
-  const { size, data } = QRCode.create(text, { errorCorrectionLevel: 'M' }).modules;
+  const make = errorCorrectionLevel => QRCode.create(text, { errorCorrectionLevel }), { size, data } = (make('Q').version > make('M').version ? make('M') : make('Q')).modules;
   let d = '';
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     if (!data[y * size + x]) continue;
