@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Game } from './public/game.js';
 import { route, party } from './people.mjs';
 import { seeded } from './public/luck.js';
-import { LEGS, ROUTE, KEYS, HULL, PACE, SHORT, ORDER, EVENTS, BRAKE, TIME, PLANETS, SAY, SAY_SILENT, MIX } from './public/rules.js';
+import { LEGS, KEYS, HULL, PACE, SHORT, ORDER, EVENTS, BRAKE, TIME, BACK, LOSS, PLANETS, SAY, SAY_SILENT, PAIR_TIP, MIX } from './public/rules.js';
 import { PLAIN, ECHO, COUNT, STUFF, THINGS, EXTRAS, FACES, deal, nameOf } from './public/words.js';
 import { pic } from './public/pics.js';
 
@@ -21,6 +21,8 @@ function honest(g) {
   assert.ok(Number.isFinite(g.hull) && g.hull >= 0 && g.hull <= HULL.full, `корпус ${g.hull}`);
   assert.ok(g.pace >= PACE.min * PACE.rank ** PACE.ranks - 1e-9 && g.pace <= PACE.max, `темп ${g.pace}`);
   assert.ok(g.total >= 0 && g.total <= 1 && Number.isFinite(g.way), `путь ${g.total}`);
+  assert.ok(g.hull <= 0 || g.gone === LOSS.length || g.hull >= LOSS[g.gone].below, `кусок должен был отвалиться: ${g.hull}`);
+  assert.equal(new Set(g.list().map(s => s.window)).size, g.crew, 'двое в одном окне');
   const used = new Set(), readers = new Set();
   for (const o of g.orders) {
     const by = g.seats.get(o.by), owner = g.seats.get(o.owner);
@@ -35,7 +37,7 @@ function honest(g) {
     assert.ok(s.keys.length === KEYS || ['landing', 'won', 'lost'].includes(g.phase)); assert.ok(!s.order || g.orders.includes(s.order), 'повисшее слово');
     assert.ok(s.lock <= SHORT.time.at(-1), 'пульт замкнуло навсегда');
     if (beat % 9) continue;
-    const v = g.view(s.id), text = JSON.stringify(v); assert.deepEqual(JSON.parse(text), JSON.parse(JSON.stringify(v))); assert.ok(text.length < 6000);
+    const v = g.view(s.id), text = JSON.stringify(v); if (!v) { assert.ok(['won', 'lost'].includes(g.phase)); continue; } assert.deepEqual(JSON.parse(text), JSON.parse(JSON.stringify(v))); assert.ok(text.length < 6000);
     // Телефон не знает, у кого кнопка: подсмотреть нельзя
     if (v.order) assert.deepEqual(Object.keys(v.order).sort(), ['art', 'half', 'id', 'left', 'own', 'say', 'sync', 'text', 'total']);
   }
@@ -47,6 +49,8 @@ function perfect(g, slow = 1.5) {
   if (g.phase === 'landing') for (const id of g.seats.keys()) if (g.soft < 1) g.press(id, 'brake');
 }
 function play(g, until = () => false, act = perfect) { let n = 0; while (!g.done && !until(g) && n++ < 900 / DT) { g.step(DT); act?.(g); honest(g); g.events.length = 0; } return g; }
+// Портит корабль до нужного корпуса, как если бы куски уже отвалились
+const wear = (g, hull) => { g.hull = hull; g.gone = LOSS.filter(l => hull < l.below).length; };
 const to = (g, phase) => play(g, x => x.phase === phase), wait = (g, t, act = null) => { const end = g.time + t; return play(g, x => x.time >= end, act); };
 const order = (g, ok = () => true) => { play(g, x => x.phase === 'play' && x.orders.some(ok), null); return g.orders.find(ok); };
 
@@ -56,8 +60,9 @@ test('слова и подписи', () => {
   const words = [...PLAIN, ...ECHO.flat(), ...STUFF, ...COUNT.flat().map(String)];
   for (const w of words) assert.ok(w.length <= 12, `длинно: ${w}`);
   for (const [name, list] of Object.entries({ PLAIN, STUFF, COUNT: COUNT.flat(), ...ECHO })) assert.equal(new Set(list).size, list.length, `повтор в ${name}`);
-  for (const l of Object.values(LEGS)) { assert.ok(l.title.length <= 18 && l.tip.length <= 60, l.title); for (const [at, name] of l.events) assert.ok(at > 0 && at < .9 && ['rock', 'rocks', 'whale'].includes(name)); }
+  for (const l of Object.values(LEGS)) { assert.ok(l.title.length <= 19 && l.tip.length <= 60, l.title); for (const [at, name] of l.events) assert.ok(at > 0 && at < .9 && ['rock', 'rocks', 'whale'].includes(name)); }
   for (const p of PLANETS) assert.ok(p.name.length <= 12);
+  for (const l of LOSS) assert.ok(l.title.length <= 18 && l.tip.length <= 40); assert.ok(PAIR_TIP.length <= 60);
   for (const t of [...Object.values(SAY), SAY_SILENT]) assert.ok(t.length <= 16);
   for (const f of Object.keys(FACES)) assert.match(pic(f), /^<svg.+<\/svg>$/s);
   for (const a of Object.keys(THINGS)) for (const b of Object.keys(EXTRAS)) assert.match(pic(`${a}.${b}`), /^<svg.+<\/svg>$/s);
@@ -70,6 +75,7 @@ test('раздача кнопок', () => {
     const hands = deal(kind, crew, seeded(i * 7 + crew)), all = hands.flat();
     assert.equal(hands.length, crew); assert.ok(hands.every(h => h.length === KEYS));
     assert.ok(all.every(k => (k.text || k.art) && k.kind && nameOf(k)), kind); assert.equal(new Set(all.map(nameOf)).size, all.length, `две одинаковые кнопки, ${kind}: ${all.map(nameOf)}`);
+    if (kind === 'plain') for (const part of [w => w.slice(0, 2), w => w.slice(-3)]) assert.equal(new Set(all.map(k => part(k.text))).size, all.length, `на первом отрезке слова похожи: ${all.map(nameOf)}`);
     if (kind === 'sign') for (const part of [0, 1]) { const n = {}; for (const k of all) n[k.art.split('.')[part]] = (n[k.art.split('.')[part]] ?? 0) + 1; assert.ok(Object.values(n).every(x => x > 1), 'картинку можно назвать одним словом'); }
   }
 });
@@ -82,8 +88,8 @@ test('без ошибок долетает любой экипаж', () => {
 
 test('никто ничего не нажимает', () => {
   const time = [];
-  for (const crew of CREWS) for (let i = 0; i < 10; i++) { const g = play(make(crew, i), undefined, null); assert.equal(g.phase, 'lost'); assert.ok(g.done && g.last && g.missed > 3); time.push(g.time); }
-  assert.ok(Math.max(...time) < 110); return `корабль гибнет за ${Math.round(Math.min(...time))}–${Math.round(Math.max(...time))} с`;
+  for (const crew of CREWS) for (let i = 0; i < 10; i++) { const g = play(make(crew, i), undefined, null); assert.equal(g.phase, 'lost'); assert.ok(g.done && g.missed > 3 && g.gone === LOSS.length); time.push(g.time); }
+  assert.ok(Math.max(...time) < 130); return `корабль гибнет за ${Math.round(Math.min(...time))}–${Math.round(Math.max(...time))} с`;
 });
 
 test('любой выходит в любую секунду', () => {
@@ -103,7 +109,7 @@ test('входят и возвращаются в любую секунду', ()
   let n = 0;
   for (let at = .3; at < 330; at += 3.7) { const g = play(make(2 + n % 2, Math.round(at * 10)), x => x.time >= at); if (g.done) break; const hull = g.hull; g.join('p9'); g.join('p9'); honest(g); wait(g, .4, null); assert.ok(g.hull > hull - 12); play(g); assert.equal(g.phase, 'won'); n++; }
   // Вошёл за миг до астероида: этот камень ему не засчитывают
-  const g = make(2, 3), rock = play(g, x => x.event?.name === 'rock' && x.event.t > EVENTS.rock.first - .2); rock.join('p9'); for (const id of ['p1', 'p2']) rock.press(id, 'fire'); wait(rock, 1); assert.ok(rock.event.results[0].all);
+  const g = make(2, 3), rock = play(g, x => x.event?.name === 'rock' && x.event.t > EVENTS.rock.first - .2); rock.join('p9'); for (const id of ['p1', 'p2']) rock.press(id, 'fire'); wait(rock, 1); assert.equal(rock.event.results[0].late.length, 0);
   return `${n} партий`;
 });
 
@@ -143,18 +149,55 @@ test('двойные поручения', () => {
 
 test('астероид и кит', () => {
   for (const crew of CREWS) for (let i = 0; i < 12; i++) {
-    const legs = route(null, i), g = make(crew, i, { legs }); play(g, x => x.event?.name === 'rock'); g.hull = 60;
+    const legs = route(null, i), g = make(crew, i, { legs }); play(g, x => x.event?.name === 'rock'); wear(g, 60);
     for (const id of ids(crew)) g.press(id, 'fire');                       // рано: мимо, но попробовать ещё раз можно
     play(g, x => x.event.t >= EVENTS.rock.first - .2, null); const lazy = i % 2 ? null : 'p2'; for (const id of ids(crew)) if (id !== lazy) g.press(id, 'fire'); wait(g, 1);
     const r = g.event.results[0]; assert.deepEqual(r.late, lazy ? ['p2'] : []); assert.ok(lazy ? g.hull < 60 : g.hull > 60);
-    play(g, x => x.event?.name === 'whale'); g.hull = 60; for (const id of ids(crew)) g.press(id, 'hush'); assert.equal(g.event.woke, null, 'сначала дают убрать пальцы');
+    play(g, x => x.event?.name === 'whale'); wear(g, 60); for (const id of ids(crew)) g.press(id, 'hush'); assert.equal(g.event.woke, null, 'сначала дают убрать пальцы');
     wait(g, EVENTS.whale.grace + .2, null); if (i % 2) { g.press('p1', 'hush'); g.press('p2', 'hush'); assert.equal(g.event.woke, 'p1'); assert.ok(g.hull < 60); } else { wait(g, EVENTS.whale.hold); assert.equal(g.event.woke, null); assert.ok(g.hull > 60); }
     play(g, x => !x.event); assert.equal(g.phase, 'play');
   }
 });
 
+test('попали все: астероид рвётся сразу, а второй камень просит нажать заново', () => {
+  for (const crew of CREWS) {
+    const g = to(make(crew, 5), 'event'), [first] = g.event.waves; play(g, x => x.event.t >= first - .3, null); for (const id of ids(crew)) g.press(id, 'fire');
+    play(g, x => x.event.wave > 0, null); assert.ok(g.event.results[0].t < first + DT * 1.5, 'ждали зря'); assert.equal(g.view('p1').mode, 'good');
+    const two = play(make(crew, 6), x => x.leg === 4 && x.event?.waves.length === 2), old = two.view('p1').key; play(two, x => x.event.wave === 1); assert.notEqual(two.view('p1').key, old); assert.equal(two.view('p1').mode, 'fire');
+    play(two, x => x.event.wave === 2); assert.equal(two.phase, 'event'); play(two); assert.equal(two.phase, 'won');
+  }
+});
+
+test('кусок отвалился: слова замирают и получают секунду назад', () => {
+  for (const crew of CREWS) for (let i = 0; i < 12; i++) {
+    const g = make(crew, i + 60, { legs: route(null, i) }); play(g, x => x.leg === i % 4 && x.phase === 'play' && x.orders.length > 1); wear(g, LOSS[i % 3].below + .5); const { gone } = g;
+    play(g, x => x.phase !== 'play', null); if (g.phase !== 'shock') continue; assert.equal(g.gone, gone + 1); assert.equal(g.view('p1').mode, 'oops'); assert.equal(g.last.kind, 'slip');
+    const left = g.orders.map(o => o.left), fixed = g.fixed; wait(g, TIME.shock / 2, x => { for (const o of x.orders) x.press(o.owner, o.key, x.dealt); }); assert.deepEqual(g.orders.map(o => o.left), left, 'часы слов идут'); assert.equal(g.fixed, fixed);
+    if (i % 4 === 3 && crew < 4) { g.join('p9'); play(g, x => x.phase !== 'shock'); assert.equal(g.phase, 'redeal'); } else { play(g, x => x.phase !== 'shock', null); assert.equal(g.phase, 'play'); g.orders.forEach((o, k) => assert.ok(Math.abs(o.left - Math.min(o.total, left[k] + BACK)) < .1)); }
+    g.hull = 100; play(g); assert.equal(g.phase, 'won');
+  }
+});
+
+test('последняя капля названа честно', () => {
+  const g = to(make(3, 5), 'event'); wear(g, 1); for (const id of ['p1', 'p3']) play(g, x => x.event.t >= x.event.waves[0], null).press(id, 'fire'); play(g, undefined, null); assert.equal(g.phase, 'lost'); assert.deepEqual(g.last, { kind: 'rock', late: ['p2'] });
+  const w = play(make(3, 5), x => x.event?.name === 'whale'); wear(w, 2); wait(w, 2, null); w.press('p3', 'hush'); play(w, undefined, null); assert.deepEqual(w.last, { kind: 'whale', who: 'p3' });
+  const d = play(make(2, 5), x => x.event?.waves.length === 2); wear(d, 1); play(d, x => x.event?.results.length, null); assert.equal(d.event.waves.length, 1, 'корабля нет, а второй камень летит');
+});
+
+test('на каждой остановке телефон сперва молчит, потом показывает новые кнопки', () => {
+  const g = to(make(3, 11), 'break'); assert.equal(g.view('p1').mode, 'repair'); wait(g, TIME.briefing + .1, null); assert.equal(g.view('p1').look, 'break'); assert.equal(g.view('p1').keys.length, KEYS);
+  // Вышел за миг до старта: кнопки новые у всех, поэтому показываем их заново, а отрезок всё равно объявляем один раз
+  for (const phase of ['intro', 'break']) { const x = to(make(3, 12), phase); play(x, y => y.left < .5, null); x.leave('p1'); assert.equal(x.phase, 'redeal'); let go = 0; for (let i = 0; i < 6 / DT; i++) { x.step(DT); go += x.events.splice(0).filter(e => e.type === 'go').length; } assert.equal(go, 1); }
+});
+
+test('окно за человеком до конца партии', () => {
+  const g = make(4, 1), at = id => g.seats.get(id).window; assert.deepEqual(ids(4).map(at), [0, 1, 2, 3]); g.leave('p1'); g.join('p1'); assert.deepEqual(ids(4).map(at), [0, 1, 2, 3]);
+  const two = make(2, 1); assert.deepEqual(two.list().map(s => s.window), [1, 2]); two.join('p3'); two.join('p4'); assert.deepEqual(two.list().map(s => s.window), [1, 2, 0, 3]);
+});
+
 test('посадка', () => {
   for (const crew of CREWS) { const g = to(make(crew, 9), 'landing'); g.taps = 0; play(g, x => x.phase !== 'landing', null); assert.equal(g.phase, 'won', 'долетели, значит долетели: не тормозили, шлёпнулись'); assert.equal(g.landed, 0); }
+  const g = to(make(2, 9), 'landing'); g.leave('p1'); assert.equal(g.phase, 'won', 'второй вышел на посадке, а победа пропала'); assert.equal(g.events.filter(e => e.type === 'won').length, 1);
   assert.ok(BRAKE.taps / BRAKE.time < 5, 'чаще пяти раз в секунду жать нечестно');
 });
 

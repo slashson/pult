@@ -2,6 +2,7 @@
 // Модель стоит носом вверх (ось Y). fi: угол вокруг корпуса, ноль смотрит на зрителя.
 import { T, PI, clamp, smooth, lerp, pop, chase, rnd, paint, lit, add, group, mesh, box, ball, tube, hoop, pill, rod, glow, canvas, texture, NOISE } from './kit.js';
 import { seeded } from './luck.js';
+import { LOSS } from './rules.js';
 
 const TAIL = -2.55, NOSE = 3.32, RED = [[-1.35, -.85], [2.1, 9]], WINDOW = -.6;
 const PROFILE = new T.SplineCurve([[-2.55, .74], [-2.5, .87], [-2.36, .985], [-2, 1.07], [-1.35, 1.14], [-.4, 1.2], [.6, 1.2], [1.4, 1.125], [2.1, .955], [2.6, .745], [3, .495], [3.22, .275], [3.32, .001]].map(([y, r]) => new T.Vector2(y, r))).getPoints(260);
@@ -103,16 +104,18 @@ export function ship(root) {
   });
 
   /* ---------- окна и экипаж ---------- */
-  const rim = new T.MeshStandardMaterial({ color: 0xd8931a, roughness: .28, metalness: .85, emissive: 0xff9a14, emissiveIntensity: .55 }), pane = new T.MeshStandardMaterial({ color: 0xffffff, roughness: .04, metalness: 0, transparent: true, opacity: .1, depthWrite: false, envMapIntensity: 2 }), dome = new T.SphereGeometry(.285, 28, 12, 0, 2 * PI, 0, PI / 2.05); dome.rotateX(PI / 2);
+  const rim = new T.MeshStandardMaterial({ color: 0xd8931a, roughness: .28, metalness: .85, emissive: 0xff9a14, emissiveIntensity: .32 }), pane = new T.MeshStandardMaterial({ color: 0xffffff, roughness: .04, metalness: 0, transparent: true, opacity: .1, depthWrite: false, envMapIntensity: 2 }), dome = new T.SphereGeometry(.285, 28, 12, 0, 2 * PI, 0, PI / 2.05); dome.rotateX(PI / 2);
+  // За лицом стекло тёмно-синее, светится только ободок: так экипаж видно с дивана. Пустые места заняты кактусом и уточкой
+  const STAY = [g => { const c = paint(0x4cbf68, .8), pot = tube(g, paint(0xe08a45, .8), 0, -.15, 0, .1, .11, .075); pot.castShadow = false; pill(g, c, 0, .02, 0, .06, .17); rod(g, c, [.04, -.01, 0], [.12, 0, 0], .028); rod(g, c, [.12, 0, 0], [.12, .1, 0], .028); rod(g, c, [-.04, .03, 0], [-.12, .04, 0], .028); rod(g, c, [-.12, .04, 0], [-.12, .13, 0], .028); }, null, null, g => { const c = paint(0xffd23c, .35); ball(g, c, 0, -.09, 0, .16, .1, .12); ball(g, c, .06, .06, .02, .095); ball(g, paint(0xff8a2b, .4), .165, .045, .03, .05, .022, .035); for (const x of [.03, .11]) ball(g, paint(0x111111, .3), x, .09, .1, .016); }];
   const windows = [-.45, .27, .97, 1.66].map((y, i) => {
     const g = mount(group(i < 3 ? mid : nose), y, WINDOW, -.02), glass = new T.MeshBasicMaterial({ color: 0xffc24a });
     mesh(g, new T.CircleGeometry(.265, 32), glass, 0, 0, .03); const r = hoop(g, rim, 0, 0, .05, .285, .06); r.castShadow = true; const bubble = mesh(g, dome, pane, 0, 0, .06); bubble.renderOrder = 2;
-    const light = glow(g, 0xffa521, 0, 0, .2, 1.15, .5), seat = group(g), head = group(seat, 0, -.02, .12), coat = new T.MeshStandardMaterial({ roughness: .45, metalness: 0 }), ink = paint(0x120d16, .4), white = new T.MeshBasicMaterial({ color: 0xffffff });
+    const light = glow(g, 0xffa521, 0, 0, .02, 1.5, .5), stay = group(g, 0, 0, .12), seat = group(g), head = group(seat, 0, -.02, .12), coat = new T.MeshStandardMaterial({ roughness: .45, metalness: 0 }), ink = paint(0x120d16, .4), white = new T.MeshBasicMaterial({ color: 0xffffff });
     ball(head, coat, 0, 0, 0, .205, .2, .16); const eyes = [-.068, .068].map(x => { const e = ball(head, white, x * 1.15, .05, .13, .064, .072, .045), p = ball(head, ink, x * 1.1, .05, .168, .03, .035, .016); return [e, p]; });
     const mouth = ball(head, paint(0x2a0a12, .6), 0, -.075, .145, .06, .02, .03);
     // Искры, когда человек замкнул пульт
     const arcs = add(g, new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array(3 * 36), 3)), new T.LineBasicMaterial({ color: new T.Color(0x7fe6ff).multiplyScalar(3), transparent: true, blending: T.AdditiveBlending, depthWrite: false })), 0, 0, .3); arcs.frustumCulled = false; arcs.visible = false;
-    head.visible = false; return { g, seat, glass, light, head, coat, eyes, mouth, arcs, shout: 0, look: 0, hop: 0, zap: 0, seen: 0 };
+    STAY[i]?.(stay); head.visible = false; return { g, seat, stay, glass, light, head, coat, eyes, mouth, arcs, shout: 0, look: 0, hop: 0, zap: 0, seen: 0 };
   });
 
   /* ---------- пробоины и чем их лечат ---------- */
@@ -132,7 +135,7 @@ export function ship(root) {
   const cone = group(nose, 0, 2.62, 0); tube(cone, paint(0xff7a1c, .6), 0, .5, 0, .08, 1, .5); for (const [y, h] of [[.36, .16], [.7, .13]]) tube(cone, paint(0xffffff, .6), 0, y, 0, lerp(.505, .085, y + h / 2), h, lerp(.505, .085, y - h / 2)); box(cone, paint(0xe5620e, .7), 0, .02, 0, 1.25, .07, 1.25);
   const fan = group(tail); fan.rotation.y = -PI / 2; const plank = box(fan, wood, 0, -1.9, 1.75, .1, .42, 1.5); plank.castShadow = true; const wheel = group(fan, 0, -2.05, 2.5); hoop(wheel, chrome, 0, 0, 0, .46, .03); hoop(wheel, chrome, 0, 0, 0, .3, .018); ball(wheel, red, 0, 0, .05, .1); const blades = group(wheel); for (let i = 0; i < 4; i++) { const b = box(blades, paint(0x7fd8ff, .4), 0, 0, 0, .14, .38, .03); b.position.set(Math.cos(i * PI / 2) * .22, Math.sin(i * PI / 2) * .22, 0); b.rotation.z = i * PI / 2 + PI / 2; b.rotation.y = .5; } wheel.rotation.x = PI / 2;
   const broom = group(tail); broom.rotation.y = PI / 2; rod(broom, wood, [0, -1.5, .9], [0, -2.1, 2.25], .06); const brush = tube(broom, paint(0xe0b13c, .95), 0, -2.45, 2.52, .12, .95, .36, 14); brush.rotation.x = -.42; const tie = hoop(broom, red, 0, -2.13, 2.37, .15, .035); tie.rotation.x = PI / 2 - .42;
-  const spares = [{ lost: tip, own: cone, below: 64 }, { lost: wings[3], own: fan, below: 44 }, { lost: wings[1], own: broom, below: 24 }].map(s => { s.own.visible = false; return { ...s, state: 'ok', grow: 0 }; });
+  const spares = [{ lost: tip, own: cone }, { lost: wings[3], own: fan }, { lost: wings[1], own: broom }].map((s, i) => { s.own.visible = false; return { ...s, side: [0, 1, -1][i], state: 'ok', grow: 0 }; }); // порядок тот же, что у LOSS. side: сверху крыло или снизу
 
   let boom = 0, throttle = 1; const V = new T.Vector3();
   const it = {
@@ -141,23 +144,24 @@ export function ship(root) {
     hurt() { const free = wounds.filter(w => !w.open && !w.fixed), w = free[0] ?? wounds.filter(w => w.fixed)[0] ?? wounds[Math.floor(rnd(wounds.length))]; Object.assign(w, { open: true, fixed: 0, hot: 1, fire: 1 }); return w; },
     at(w, to = V) { return w.spot.getWorldPosition(to); },
     face(i, to = V) { return windows[i].arcs.getWorldPosition(to); },
-    lose(hull) { return spares.filter(s => s.state === 'ok' && hull < s.below && hull > 0).map(s => { s.state = 'lost'; return s; }); },
+    // count: сколько кусков уже потеряно по правилам
+    lose(count) { return spares.slice(0, count).filter(s => s.state === 'ok').map(s => { s.state = 'lost'; return s; }); },
     // Ремонт: заплатки ложатся по одной, u идёт от 0 до 1
     mend(u) { const open = wounds.filter(w => w.open || w.fixed === 2), done = []; open.forEach((w, i) => { if (w.open && u > (i + .5) / (open.length + 1)) { w.open = false; w.fixed = 2; w.pop = 0; done.push(w); } }); for (const s of spares) if (s.state === 'lost' && u > .55) { s.state = 'mended'; done.push(s); } return done; },
     settle() { for (const w of wounds) if (w.fixed) w.fixed = 1; },
     explode() { it.dead = true; boom = 0; chunks.forEach((c, i) => { const y = [-1.7, .2, 1.9, 3][i] ?? -2, side = i > 3 ? c.turn : rnd(6); c.v.set(Math.sin(side) * rnd(.8, 2.4), y * rnd(.7, 1.2), Math.cos(side) * rnd(.8, 2.6)); c.w.set(rnd(-1.6, 1.6), rnd(-1, 1), rnd(-1.6, 1.6)); }); },
     step(dt, { clock, hull, crew, power = 1, silent, calm }) {
-      const low = hull < 26 ? .5 + .5 * Math.sin(clock * 7) : 0, dim = it.dead ? 0 : 1; throttle = chase(throttle, it.throttle, 6, dt);
+      const low = hull < LOSS.at(-1).below + 2 ? .5 + .5 * Math.sin(clock * 7) : 0, dim = it.dead ? 0 : 1; throttle = chase(throttle, it.throttle, 6, dt);
       if (it.dead) { boom += dt; for (const c of chunks) { c.position.addScaledVector(c.v, dt); c.v.multiplyScalar(Math.exp(-dt * .28)); c.rotation.x += c.w.x * dt; c.rotation.y += c.w.y * dt; c.rotation.z += c.w.z * dt; } inner.emissiveIntensity = .55 * Math.exp(-boom * .6); }
       const flicker = 1 + .06 * Math.sin(clock * 53) + .05 * Math.sin(clock * 91), fire = power * throttle * dim;
       main.set(.4 + 2.3 * fire * flicker, clamp(fire * 1.15) * flicker, clock); hot.color.setRGB(.4, 1, 1.8).multiplyScalar(.12 + .8 * fire); halo.material.color.copy(halo.tint).multiplyScalar(.42 * fire * flicker); halo.scale.setScalar(3.2 + 1.5 * fire);
       jets.forEach((j, i) => { const f = fire * (wings[i].visible ? 1 : 0); j.fire.set(.2 + 1.05 * f * flicker, clamp(f), clock); j.bulb.material.color.setRGB(.7, 1.7, 2.4).multiplyScalar(.06 + .8 * fire); j.light.material.color.copy(j.light.tint).multiplyScalar(.6 * f * flicker); });
       windows.forEach((w, i) => {
         const c = crew[i]; w.head.visible = !!c; w.zap = Math.max(0, w.zap - dt); w.hop = Math.max(0, w.hop - dt * 2.2); w.seen = chase(w.seen, c ? 1 : 0, 6, dt);
-        const jam = w.zap > 0 && Math.sin(clock * 90 + i) > -.2, on = (jam ? .35 : 1) * (it.dead ? .08 : 1); w.glass.color.setRGB(...(c ? [lerp(.62, 1.5, low), lerp(.25, .06, low), lerp(.035, .04, low)] : [lerp(1.5, 2, low), lerp(.86, .14, low), lerp(.22, .08, low)])).multiplyScalar(on * (silent ? .55 : 1)); w.light.material.color.copy(w.light.tint).multiplyScalar(.5 * on * (1 - low)); w.arcs.visible = w.zap > 0;
+        const jam = w.zap > 0 && Math.sin(clock * 17 + i) > .2, on = (jam ? .3 : 1) * (it.dead ? .08 : 1); w.glass.color.setRGB(lerp(.012, .85, low), lerp(.035, .03, low), lerp(.1, .02, low)).multiplyScalar(it.dead ? .1 : 1); w.light.material.color.copy(w.light.tint).multiplyScalar((c ? .3 : .2) * on * (1 - low)); w.stay.visible = !c && !it.dead; w.stay.rotation.z = it.upright ? 0 : PI / 2; w.arcs.visible = w.zap > 0;
         if (w.zap > 0 && dt > 0) { const p = w.arcs.geometry.attributes.position; for (let k = 0; k < 6; k++) { let x = 0, y = 0; const a = rnd(2 * PI); for (let q = 0; q < 3; q++) { const nx = x + Math.cos(a) * .17 + rnd(-.08, .08), ny = y + Math.sin(a) * .17 + rnd(-.08, .08); p.setXYZ(k * 6 + q * 2, x, y, 0); p.setXYZ(k * 6 + q * 2 + 1, nx, ny, 0); x = nx; y = ny; } } p.needsUpdate = true; }
         if (!c) return; w.coat.color.set(c.color); w.coat.emissive.set(c.color); w.coat.emissiveIntensity = .3; w.seat.rotation.z = it.upright ? 0 : PI / 2; w.shout = chase(w.shout, c.shout ? 1 : 0, 14, dt); w.look = chase(w.look, c.look ?? 0, 5, dt);
-        const yell = w.shout * (.6 + .4 * Math.sin(clock * 17 + i * 2)) * (silent ? .25 : 1), bob = Math.sin(clock * 2.1 + i * 1.7) * .012; w.head.position.set(w.look * .05, -.02 + bob + w.hop * w.hop * .09 + yell * .03, .12); w.head.rotation.set(w.zap > 0 && !calm ? Math.sin(clock * 70) * .2 : -.1 * yell, w.look * .5, silent && c.shout ? Math.sin(clock * 6 + i) * .4 : w.look * -.12); w.head.scale.setScalar((c.online ? 1 : .8) * w.seen);
+        const yell = w.shout * (.6 + .4 * Math.sin(clock * 17 + i * 2)) * (silent ? .25 : 1), bob = Math.sin(clock * 2.1 + i * 1.7) * .012; w.head.position.set(w.look * .05, -.02 + bob + w.hop * w.hop * .09 + yell * .03, .12); w.head.rotation.set(w.zap > 0 && !calm ? Math.sin(clock * 70) * .2 : -.1 * yell, w.look * .5, silent && c.shout ? Math.sin(clock * 6 + i) * .4 : w.look * -.12); w.head.scale.setScalar((c.online ? .92 : .74) * w.seen);
         w.mouth.scale.set(.05 + .025 * yell, .016 + .07 * yell, .03); const blink = Math.sin(clock * .9 + i * 5) > .985 || !c.online ? .15 : 1; for (const [e, p] of w.eyes) { e.scale.y = .072 * blink; p.scale.y = .035 * blink; p.position.y = .05 + (w.zap > 0 ? .02 : 0); }
       });
       for (const w of wounds) { w.hot = chase(w.hot, w.open ? .16 : 0, .9, dt); w.fire = Math.max(0, w.fire - dt / 9); w.pop = Math.min(1, (w.pop ?? 1) + dt * 2.4); w.smut.visible = w.open || w.fixed > 0; w.blast.visible = w.open; w.mend.visible = w.fixed > 0; w.mend.scale.setScalar(w.fixed ? lerp(1.35, 1, pop(w.pop)) : 1); w.heat.color.setRGB(3.4 * w.hot + .4, 1.05 * w.hot ** 1.3 + .05, .22 * w.hot ** 2).multiplyScalar(.85 + .15 * Math.sin(clock * 13 + w.y * 9)); }
@@ -168,8 +172,10 @@ export function ship(root) {
   return it;
 }
 
-// Копия крыла или носа, которая улетает сама
-export function debris(root, part, speed) {
-  part.updateWorldMatrix(true, true); const clone = part.clone(true); clone.traverse(o => { if (o.isSprite || o.material?.isShaderMaterial) o.visible = false; }); root.add(clone); part.matrixWorld.decompose(clone.position, clone.quaternion, clone.scale);
-  return { it: clone, v: new T.Vector3(speed + rnd(1), rnd(-1, 1.6), rnd(.2, 2)), w: new T.Vector3(rnd(-3, 3), rnd(-3, 3), rnd(-3, 3)), age: 0, step(dt) { this.age += dt; this.v.x -= dt * 9; clone.position.addScaledVector(this.v, dt); clone.rotation.x += this.w.x * dt; clone.rotation.y += this.w.y * dt; clone.rotation.z += this.w.z * dt; if (this.age > 5) { clone.removeFromParent(); return false; } return true; } };
+// Копия крыла или носа, которая улетает сама. v: куда её вырвало
+export function debris(root, part, v) {
+  part.updateWorldMatrix(true, true); const clone = part.clone(true); clone.traverse(o => { if (o.isSprite || o.material?.isShaderMaterial) o.visible = false; });
+  // Кружится вокруг своей середины, а не вокруг середины корабля
+  const box = new T.Box3().setFromObject(part), it = group(root), mid = box.getCenter(new T.Vector3()); it.position.copy(mid); part.matrixWorld.decompose(clone.position, clone.quaternion, clone.scale); clone.position.sub(mid); it.add(clone);
+  return { it, v: new T.Vector3(...v), w: new T.Vector3(rnd(-2, 2), rnd(-2, 2), rnd(2, 4) * (rnd() < .5 ? -1 : 1)), age: 0, step(dt) { this.age += dt; this.v.x -= dt * 7; it.position.addScaledVector(this.v, dt); it.rotation.x += this.w.x * dt; it.rotation.y += this.w.y * dt; it.rotation.z += this.w.z * dt; if (this.age > 4) { it.removeFromParent(); return false; } return true; } };
 }

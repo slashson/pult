@@ -35,12 +35,20 @@ export const SHORT = { time: [1.1, 2.2, 3.5, 5], memory: 8, doneGrace: 1.2, late
 export const LEG = { time: 60, boost: .2, orders: [21, 28, 34] }; // длина отрезка; сколько пути дают верные нажатия хорошего экипажа
 
 export const EVENTS = {
-  rock: { first: 3.8, beat: .8, next: 2.4, window: .5, reload: .9, after: 1.7, damage: 10, heal: 4 },
+  rock: { first: 3.8, beat: .8, next: 2.8, window: .5, reload: .9, after: 1.7, damage: 10, heal: 4 },
   whale: { grace: 1.5, hold: 4.3, after: 2.4, damage: 8, heal: 5, gift: .06 },
 };
 export const BRAKE = { time: 7.5, taps: 30 };            // посадка: сколько длится и сколько раз каждому нажать для самой мягкой
 
-export const TIME = { intro: 7, briefing: 3.4, title: 4.6, redeal: 3.4, lost: 8.5, won: 8.5 };
+export const TIME = { intro: 7, briefing: 4.4, title: 4.4, redeal: 3.4, shock: 2.2, lost: 8.5, won: 8.5 };
+export const BACK = 1.2;                                 // смотрели на телевизор, а не в телефон: столько возвращаем каждому слову
+
+// Корпус просел ниже отметки, и кусок отваливается. На ближайшей остановке приделают что найдут: конус, вентилятор, веник
+export const LOSS = [
+  { below: 64, title: 'Нос отвалился!', tip: 'Летим дальше, потом приделаем' },
+  { below: 44, title: 'Крыло отвалилось!', tip: 'Ничего, остальные держатся' },
+  { below: 24, title: 'И ещё крыло!', tip: 'Дальше на честном слове' },
+];
 
 /* ---------- отрезки пути ---------- */
 // kind: что на кнопках. tip: одна строка на телевизоре. events: на какой доле отрезка что случится
@@ -48,7 +56,7 @@ export const LEGS = {
   start: { kind: 'plain', title: 'Взлёт', tip: 'Слово на телефоне? Кричите его! Кнопка у другого.', events: [] },
   echo: { kind: 'echo', title: 'Эхо', tip: 'Все слова похожи. Кричите чётче!', events: [[.45, 'rock']] },
   count: { kind: 'count', title: 'Сбой счётчика', tip: 'Вместо слов числа. Не перепутайте!', events: [[.45, 'rock']] },
-  stuff: { kind: 'stuff', title: 'Склероз компьютера', tip: 'Он забыл, что как называется. Кричите что есть!', events: [[.5, 'whale']] },
+  stuff: { kind: 'stuff', title: 'Компьютер всё забыл', tip: 'Вместо слов ерунда. Кричите как есть!', events: [[.5, 'whale']] },
   signs: { kind: 'sign', title: 'Надписи стёрлись', tip: 'Остались картинки. Описывайте словами!', events: [[.5, 'whale']] },
   vacuum: { kind: 'face', title: 'Вакуум', tip: 'Воздух вышел, звука нет. Молчите и корчите рожи!', events: [] },
   landing: { kind: 'mix', title: 'Посадка', tip: 'Теперь всё сразу и быстрее. Держитесь!', events: [[.3, 'rock'], [.72, 'rocks']] },
@@ -59,12 +67,12 @@ export const MIX = ['echo', 'count', 'stuff', 'sign', 'face'];
 
 // Что телефон просит сделать со словом
 export const SAY = { plain: 'Кричи!', echo: 'Кричи!', count: 'Кричи!', stuff: 'Кричи!', sign: 'Опиши словами!', face: 'Скорчи рожу!' };
-export const SAY_BOTH = 'Нажмите вместе!';           // поручение на двоих: чужая кнопка и своя разом
 export const SAY_SILENT = 'Молча покажи!';
+export const PAIR_TIP = 'Мигает своя кнопка? Жмите её вместе с чужой'; // строка на телевизоре перед первым отрезком с двойными
 
-// Куда летим. У каждого рейса своя планета, рейс прибавляется, когда долетели
+// Куда летим. У каждого рейса своя планета, рейс прибавляется, когда долетели. dusk: садимся вечером, это цвет заката
 export const PLANETS = [
-  { name: 'Пятница', land: '#d98a3d', dry: '#8a4a22', sea: '#0e5568', cloud: '#fff4e8', air: '#59c8ff' },
+  { name: 'Пятница', land: '#d98a3d', dry: '#8a4a22', sea: '#0e5568', cloud: '#fff4e8', air: '#59c8ff', dusk: '#ff6a5a' },
   { name: 'Отпуск', land: '#e8cf8a', dry: '#4f9a55', sea: '#0a86a8', cloud: '#ffffff', air: '#7df0ff' },
   { name: 'Дача', land: '#5f9e3c', dry: '#3c6b2a', sea: '#2d5f94', cloud: '#f4fbe9', air: '#a5f0a0' },
   { name: 'Борщ', land: '#c43b4d', dry: '#7d1f3b', sea: '#8c1230', cloud: '#fff0ea', air: '#ff9a8a' },

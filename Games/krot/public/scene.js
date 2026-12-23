@@ -26,7 +26,7 @@ export function stage(canvas, game, calm) {
   const world = cave(scene, w.winches.map(l => l.x), calm), fx = effects(scene, top, world, calm), chains = chainLinks(scene, w.winches.length), winches = w.winches.map((l, i) => winch(scene, l.x, i + 1, chains, fx)), beast = beastly(), rigs = new Map(game.seats.map((s, i) => [s.id, miner(scene, top, i, beast)]));
   put(scene, beast.head, 0, 0, -30); // первый кадр рисует крота далеко за стеной: видеокарта готовит его заранее
   for (const m of w.miners) Object.assign(rigs.get(m.id).state, { x: m.x, z: .5 });
-  const STAGE = 2.75; // под прожектором стоят между второй и третьей лебёдкой: за спиной чистая стена
+  const EDGE = 7.9, STAGE = 2.75; // под прожектором стоят между второй и третьей лебёдкой: за спиной чистая стена
 
   /* ---------- таблички над людьми и лебёдками ---------- */
   const board = (draw, a, b) => { const m = new T.Mesh(plane(), new T.MeshBasicMaterial({ map: texture(draw, a * 160, b * 160), transparent: true, depthTest: false, depthWrite: false })); m.scale.set(a, b, 1); m.renderOrder = 24; m.visible = false; top.add(m); return m; };
@@ -66,6 +66,7 @@ export function stage(canvas, game, calm) {
   const row = (i, n) => (i - (n - 1) / 2) * Math.min(1.5, 11 / n);
   // Кто бежит рядом, расходится на шаг: правила это не меняет, а людей видно всех
   const apart = (me, all) => all.reduce((sum, o) => { const d = me.x - o.x; return o.id === me.id || o.winch !== null || Math.abs(d) >= .6 ? sum : sum + Math.sign(d || (me.id > o.id ? 1 : -1)) * (.6 - Math.abs(d)) * .5; }, 0);
+  const seen = x => clamp(x, -EDGE, EDGE); // табличка с номером не уходит за край экрана
   let film = null, star = null; const gasped = new Set(); // какой повтор сейчас идёт, кто стоит под прожектором и кто уже ахнул
 
   function people(dt, open) {
@@ -76,7 +77,7 @@ export function stage(canvas, game, calm) {
     all.forEach(({ m, rig, player }, i) => {
       rig.dress(player); const clean = game.clean.has(m.id), pose = { x: m.x, z: .62, v: 0, turn: 0, soot: dirt(m), dark: night > .5, light: 1 - night, lid: clean ? 9 : 0 }; let face = clean ? 'man' : 'hood';
       if (working) {
-        const held = m.winch !== null; pose.v = held ? 0 : m.v; pose.z = held ? -.02 : .62 + (i % 3) * .28; pose.x += held ? 0 : apart(m, w.miners); pose.turn = held ? m.face * .62 : clamp(m.v / 3, -1, 1) * 1.1; if (held) { pose.knob = winches[m.winch].knob(m.slot); pose.tilt = m.work * .04 * m.face; }
+        const held = m.winch !== null; pose.v = held ? 0 : m.v; pose.z = held ? -.02 : .62 + (i % 3) * .28; pose.x = held ? m.x : seen(m.x + apart(m, w.miners)); pose.turn = held ? m.face * .62 : clamp(m.v / 3, -1, 1) * 1.1; if (held) { pose.knob = winches[m.winch].knob(m.slot); pose.tilt = m.work * .04 * m.face; }
       } else if (['drum', 'verdict', 'finale'].includes(phase)) {
         const others = all.filter(o => o.m.id !== on), n = others.length, k = others.findIndex(o => o.m.id === m.id), left = Math.ceil(n / 2), side = k < left ? -1 : 1, j = k < left ? left - 1 - k : k - left; pose.x = STAGE + side * (1.3 + j * Math.min(1.12, 3.5 / Math.max(1, left - 1))); pose.z = -.95 + (j % 2) * .3; pose.look = -side * .5; pose.dark = false;
         const t = game.now - game.since, late = phase === 'drum' ? -1 : t - (open?.reveal ?? 0), last = open?.act.type === 'end', free = open && open.how === 'escaped'; // late: сколько секунд прошло, как слетела каска
@@ -120,7 +121,7 @@ export function stage(canvas, game, calm) {
     winches.forEach((v, n) => { const c = a.carts[n], d = b.carts[n]; v.update(dt, { cart: c && { ...c, h: d?.n === c.n ? mix(c.h, d.h, k) : c.h, v: d?.n === c.n ? (d.h - c.h) / .05 : 0, crack: null } }, SLOTS.map((_, s) => [...folk.values()].find(p => p?.winch === n && p.slot === s)), { calm, back: folk.get(mole)?.spin && Math.sign(folk.get(mole).spin) !== c?.dir ? mole : null }); });
     if (!act.done && now >= trick.snap.at) { act.done = true; crash(trick.winch, trick.snap.ids, false); }
     const near = [...folk.values()].filter(Boolean); all.forEach(({ m, rig, player }, i) => {
-      rig.dress(player); const p = folk.get(m.id); if (!p) return; const held = p.winch !== null, guilty = m.id === mole; rig.face(guilty ? 'mole' : 'hood'); if (guilty) beast.head.scale.setScalar(1); rig.pose(dt, { x: p.x + (held ? 0 : apart(p, near)), z: held ? -.02 : guilty ? 1.18 : .62 + (i % 2) * .28, v: held ? 0 : p.v, turn: held ? p.face * .62 : clamp(p.v / 3, -1, 1) * 1.1, knob: held ? winches[p.winch].knob(p.slot) : null, soot: dirt(m), dark: false, lid: 0, fast: cut }, calm);
+      rig.dress(player); const p = folk.get(m.id); if (!p) return; const held = p.winch !== null, guilty = m.id === mole; rig.face(guilty ? 'mole' : 'hood'); if (guilty) beast.head.scale.setScalar(1); rig.pose(dt, { x: held ? p.x : seen(p.x + apart(p, near)), z: held ? -.02 : guilty ? 1.18 : .62 + (i % 2) * .28, v: held ? 0 : p.v, turn: held ? p.face * .62 : clamp(p.v / 3, -1, 1) * 1.1, knob: held ? winches[p.winch].knob(p.slot) : null, soot: dirt(m), dark: false, lid: 0, fast: cut }, calm);
     });
     names(dt, all, 1, 0, m => m.id === mole || folk.get(m.id)?.winch === trick.winch); const him = folk.get(mole), wrong = him?.winch === trick.winch && him.spin && Math.sign(him.spin) !== a.carts[trick.winch]?.dir; counter.visible = !!wrong; if (wrong) { const knob = w.winches[him.winch].x + SLOTS[him.slot] - Math.sign(SLOTS[him.slot]) * WHEEL.dx; counter.position.set(knob, WHEEL.y, .95); counter.scale.set(.46 * Math.sign(him.spin), .46, 1); counter.rotation.z = -act.turned.get(mole) * TAU * Math.sign(him.spin); }
     if (him) act.x = him.x;

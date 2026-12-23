@@ -15,8 +15,10 @@ export class Game {
   // crew: по одному на машину, { bot } у компьютера. Места на старте по порядку, слева направо.
   constructor(crew, { seed = 1, solo = false } = {}) {
     this.seed = seed; this.solo = solo; this.#rnd = random(seed * 7919 + 17); // solo: играет один человек, он на первом месте
-    this.cars = crew.map((who,
-      seat) => ({ seat, who, bot: who.bot ?? null, input: { x: 0, hold: false }, score: 0, best: 0, flights: 0, totals: { drift: 0, place: 0, air: 0, extra: 0 } }));
+    this.cars = crew.map((who, seat) => ({
+      seat, who, bot: who.bot ?? null, input: { x: 0, hold: false }, score: 0, best: 0, flights: 0,
+      totals: { drift: 0, place: 0, air: 0, extra: 0 },
+    }));
     // все сразу: картинка собирает их до начала партии
     this.tracks = Array.from({ length: RACES }, (_, n) => buildTrack(THEMES[n % THEMES.length], Math.floor(this.#rnd() * 1e9)));
     this.#lay(0);
@@ -159,7 +161,8 @@ export class Game {
 
     car.kerb = lim - Math.abs(car.d) < 1; car.scrape = Math.max(0, car.scrape - dt);
     const angle = car.twirl ? 4 : Math.abs(car.angle) / DRIFT.angle[1];
-    const top = DRIVE.speed * (1 + car.help) * (car.boost > 0 ? DRIVE.boost : 1) * (1 - DRIFT.drag * angle) * (car.kerb && !car.side ? DRIVE.kerb : 1) * (car.scrape ? .84 : 1);
+    const top = DRIVE.speed * (1 + car.help) * (car.boost > 0 ? DRIVE.boost : 1) * (1 - DRIFT.drag * angle)
+      * (car.kerb && !car.side ? DRIVE.kerb : 1) * (car.scrape ? .84 : 1);
     car.v += (top - car.v) * ease(dt, car.v < top ? DRIVE.gather * (car.boost > 0 ? .35 : .55) : .5);
     car.boost = Math.max(0, car.boost - dt);
     const before = car.s; car.s += car.v * Math.cos(Math.atan2(car.u, Math.max(8, car.v))) / Math.max(.5, 1 - k * car.d) * dt;
@@ -201,7 +204,8 @@ export class Game {
       return this.tell('burst', { car, lost });
     }
     // В повороте занос дороже, чем виляние на прямой
-    if (now > 14 && !car.scrape) car.base += POINTS.second * (now / 45) * (POINTS.straight + (1 - POINTS.straight) * clamp(Math.abs(this.track.curve(car.s)) / .0075)) * clamp(car.v / 20) * dt;
+    const bend = clamp(Math.abs(this.track.curve(car.s)) / .0075);
+    if (now > 14 && !car.scrape) car.base += POINTS.second * (now / 45) * (POINTS.straight + (1 - POINTS.straight) * bend) * clamp(car.v / 20) * dt;
     car.idle = now < 14 ? car.idle + dt : 0;
     if (car.idle > DRIFT.idle) { this.#bank(car, true); car.holding = true; car.side = 0; car.held = car.base = car.idle = 0; car.mult = 1; }
   }
@@ -250,8 +254,10 @@ export class Game {
   /* ---------- в воздухе ---------- */
   #leave(car, side, speed) {
     const lost = this.pot(car), by = this.raced - car.shovedAt < 1.2 && Math.abs(car.shove) > 1 ? car.shovedBy : null;
-    Object.assign(car,
-      { mode: 'air', air: 'off', off: side, vy: AIR.off, y: 0, roll: 0, spin: 0, tumble: 0, u: side * clamp(speed, AIR.side[0], AIR.side[1]), shove: 0, side: 0, holding: false, base: 0, mult: 1, held: 0, heat: 0, boost: 0, burnt: lost });
+    Object.assign(car, {
+      mode: 'air', air: 'off', off: side, vy: AIR.off, y: 0, roll: 0, spin: 0, tumble: 0, u: side * clamp(speed, AIR.side[0], AIR.side[1]),
+      shove: 0, side: 0, holding: false, base: 0, mult: 1, held: 0, heat: 0, boost: 0, burnt: lost,
+    });
     car.flights++; this.tell('off', { car, side, lost, by });
     // Полёт это шоу: одному замедляем каждый, компании только тот, в котором сгорело много
     if (this.solo ? car.seat === 0 : lost >= AIR.show * this.factor) this.slow(...(this.solo ? AIR.alone : AIR.crowd));
@@ -306,8 +312,10 @@ export class Game {
     const s = Math.min(this.track.finish - 5, Math.max(car.s, tail - 3)),
       free = d => others.every(c => Math.abs(c.s - s) > 6 || Math.abs(c.d - d) > 3), lanes = [this.lane(car.seat), -4, 0, 4],
       d = lanes.find(free) ?? 0;
-    Object.assign(car,
-      { mode: 'drop', s, d: clamp(d, -this.track.half + 2, this.track.half - 2), y: 5.5, vy: 0, u: 0, roll: 0, spin: 0, tumble: 0, angle: 0, air: '', x: 0, ghost: AIR.ghost + 1 });
+    Object.assign(car, {
+      mode: 'drop', s, d: clamp(d, -this.track.half + 2, this.track.half - 2), y: 5.5, vy: 0, u: 0,
+      roll: 0, spin: 0, tumble: 0, angle: 0, air: '', x: 0, ghost: AIR.ghost + 1,
+    });
     car.was = this.#pose(car); this.tell('back', { car });
   }
 
@@ -391,9 +399,10 @@ export class Game {
     if (this.clock - this.settled >= TIME.first) { this.settled = undefined; this.#to('results'); }
   }
 
-  // После финиша машина сама встаёт в ряд, а человек может крутить пончики. В конце партии победитель выезжает вперёд и крутит их сам.
+  // После финиша машины сами встают в шахматном порядке, чтобы не задеть друг друга, а человек может крутить пончики.
+  // В конце партии победитель выезжает вперёд и крутит их сам.
   #rest(car, dt) {
-    const n = this.heroes.indexOf(car), stop = this.track.finish + 92 + (n < 0 ? 0 : 11), left = stop - car.s,
+    const n = this.heroes.indexOf(car), stop = this.track.finish + (n >= 0 ? 103 : car.place % 2 ? 92.2 : 88.8), left = stop - car.s,
       top = left > 0 ? Math.min(DRIVE.speed * .9, Math.sqrt(left * 2 * 7) + .4) : 0;
     car.v += (top - car.v) * ease(dt, .3); car.s = Math.min(stop, car.s + car.v * dt); car.side = 0; car.boost = 0; car.y = 0; car.shove = 0;
     const want = n < 0 ? this.lane(car.place - 1) : (n - (this.heroes.length - 1) / 2) * 5.4, free = clamp((want - car.d) * 1.6, -7, 7);

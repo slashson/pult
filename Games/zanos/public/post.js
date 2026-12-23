@@ -35,7 +35,10 @@ const final = pass(`varying vec2 v;uniform sampler2D map,glow;uniform float blur
     float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.14);c=mix(c*shade,c*tint,smoothstep(0.,.65,l));
     c=curve(max(c,0.));c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
     c=mix(c,c*c*(3.-2.*c),.18)+(hash(gl_FragCoord.xy+.5)-.5)*.022;gl_FragColor=vec4(c,1.);
-  }`, { map: image(), glow: image(), blur: { value: 0 }, glare: { value: .7 }, seed: { value: 0 }, dark: { value: 0 }, at: { value: new T.Vector2(.5, .5) }, shade: { value: new T.Vector3(1, 1, 1) }, tint: { value: new T.Vector3(1, 1, 1) } });
+  }`, {
+  map: image(), glow: image(), blur: { value: 0 }, glare: { value: .7 }, seed: { value: 0 }, dark: { value: 0 },
+  at: { value: new T.Vector2(.5, .5) }, shade: { value: new T.Vector3(1, 1, 1) }, tint: { value: new T.Vector3(1, 1, 1) },
+});
 export const lens = final.uniforms;
 
 // Отражение: снимок сцены глазами камеры из-под дороги. Дорога и вода читают его через эти общие поля.

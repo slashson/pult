@@ -88,22 +88,19 @@ export class Effects {
     this.rings = new Swarm(24, plane, ring(now), NO_MIRROR); this.papers = new Swarm(260, plane, paper(now), NO_MIRROR);
     this.marks.mesh.renderOrder = 1; this.rings.mesh.renderOrder = 2; this.smoke.mesh.renderOrder = 6; this.sparks.mesh.renderOrder = 7;
     this.swarms = [this.marks, this.smoke, this.sparks, this.rings, this.papers]; for (const s of this.swarms) this.group.add(s.mesh);
-    // Пламя из труб, по два на машину, и столбы света там, где машина возвращается
-    this.flames = many(flameShape(), new T.ShaderMaterial({ ...additive, side: T.DoubleSide, vertexShader: `
-      varying float k; varying vec3 tone;
-      void main(){k=position.z;tone=instanceColor;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}`, fragmentShader: `
-      varying float k; varying vec3 tone;
-      void main(){gl_FragColor=vec4(mix(vec3(1.6,1.9,2.6),tone*2.4,smoothstep(0.,.5,k))*pow(clamp(1.-k,0.,1.),1.3),1.);}` }), Array.from({ length: 8 }, () => ({ at: [0, -9, 0], size: .001, color: '#ffffff' })));
-    this.beams = many((() => { const g = new T.CylinderGeometry(1.5, 1.5, 1, 26, 1, true); g.translate(0, .5, 0); return g; })(), new T.ShaderMaterial({ ...additive, side: T.DoubleSide, vertexShader: `
-      varying float k; varying vec3 tone;
-      void main(){k=position.y;tone=instanceColor;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}`, fragmentShader: `
-      varying float k;varying vec3 tone;void main(){gl_FragColor=vec4(tone*pow(clamp(1.-k,0.,1.),1.8)*.8,1.);}` }), Array.from({ length: 4 }, () => ({ at: [0, -9, 0], size: .001, color: '#ffffff' })));
-    // Лента «тандема» между машинами
-    this.link = many(plane, new T.ShaderMaterial({ ...additive, side: T.DoubleSide, uniforms: { now }, vertexShader: `
+    // Светящиеся вещи, которых то одна, то другая: пока не нужны, лежат под водой. k: что шейдеру знать о точке, light: какого она цвета.
+    const glow = (shape, n, k, light) => many(shape, new T.ShaderMaterial({ ...additive, side: T.DoubleSide, uniforms: { now }, vertexShader: `
       varying vec2 v; varying vec3 tone;
-      void main(){v=uv*2.-1.;tone=instanceColor;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}`, fragmentShader: `
+      void main(){v=${k};tone=instanceColor;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}`, fragmentShader: `
       varying vec2 v; varying vec3 tone; uniform float now;
-      void main(){float w=sin(v.x*9.+now*16.)*.28,a=exp(-abs(v.y-w)*7.)+.4*exp(-abs(v.y+w)*7.);gl_FragColor=vec4(tone*a*2.2,1.);}` }), Array.from({ length: 6 }, () => ({ at: [0, -9, 0], size: .001, color: '#ffffff' })));
+      void main(){gl_FragColor=vec4(${light},1.);}` }), Array.from({ length: n }, () => ({ at: [0, -9, 0], size: .001, color: '#ffffff' })));
+    // Пламя из труб, по два на машину, и столбы света там, где машина возвращается
+    this.flames = glow(flameShape(), 8, 'position.zz', 'mix(vec3(1.6,1.9,2.6),tone*2.4,smoothstep(0.,.5,v.x))*pow(clamp(1.-v.x,0.,1.),1.3)');
+    const pillar = new T.CylinderGeometry(1.5, 1.5, 1, 26, 1, true); pillar.translate(0, .5, 0);
+    this.beams = glow(pillar, 4, 'position.yy', 'tone*pow(clamp(1.-v.x,0.,1.),1.8)*.8');
+    // Лента «тандема» между машинами
+    const wave = 'sin(v.x*9.+now*16.)*.28';
+    this.link = glow(plane, 6, 'uv*2.-1.', `tone*2.2*(exp(-abs(v.y-${wave})*7.)+.4*exp(-abs(v.y+${wave})*7.))`);
     for (const m of [this.flames, this.beams, this.link]) { m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.renderOrder = 7; this.group.add(m); }
     this.link.layers.set(NO_MIRROR); this.cones = null; this.pins = []; this.last = []; this.lit = [0, 0, 0, 0];
     this.spot = [[0, 0], [0, 0], [0, 0], [0, 0]]; this.m = new T.Matrix4(); this.q = new T.Quaternion();

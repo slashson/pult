@@ -43,27 +43,28 @@ export function hud(game) {
   /* ---------- табель летучки: кто держал рукоять, когда лопалась цепь ---------- */
   let shown = 0; // столько обрывов люди уже видели на прошлой летучке: новые появляются по одному
   function sheet() {
-    const { phase, ballot } = game, people = seats(), voting = phase !== 'talk', votes = phase === 'count' ? ballot.votes : null, snaps = w.snaps, t = game.now - game.since, next = game.charges.find(c => game.best < c), left = ballot?.left ?? 0;
+    const { phase, ballot } = game, people = seats(), voting = phase !== 'talk', votes = phase === 'count' ? ballot.votes : null, snaps = w.snaps, t = game.now - game.since, told = votes && t > .5 + order.length * .2, /* голоса открылись все, можно говорить итог */ next = game.charges.find(c => game.best < c), left = ballot?.left ?? 0;
     text($('sheet-title'), voting ? 'Кто крот?' : 'Летучка');
-    text($('sheet-text'), votes ? verdict() : !voting ? `Прожектор не заряжен${next ? `: ${game.best} из ${next}` : ''}. Обсудите, кому верить, и жмите «Дальше» на телефоне.`
+    text($('sheet-text'), votes ? told ? verdict() : 'Считаем голоса…' : !voting ? `Прожектор не заряжен${next ? `: ${game.best} из ${next}` : ''}. Обсудите, кому верить, и жмите «Дальше» на телефоне.`
       : ballot.last ? `${left === 1 ? 'Последняя проверка' : `Последние проверки: ${left}`}. Спорьте вслух и голосуйте на телефоне.` : 'Прожектор заряжен. Кого проверим? Спорьте вслух и голосуйте на телефоне.');
-    if (!fresh('sheet', [phase, people.map(p => [p.number, p.name, p.color, p.online]), snaps.length, [...game.ready], [...game.clean], votes && [...votes], game.shift])) return;
+    if (!fresh('sheet', [phase, people.map(p => [p.number, p.name, p.color, p.online]), snaps.length, [...game.ready], [...game.clean], votes && [...votes], told, game.shift])) return;
     const cols = snaps.map((s, i) => ({ ...s, first: !i || snaps[i - 1].round !== s.round, wait: i < shown || votes ? null : .35 + (i - shown) * .22 - t })), grid = $('sheet-grid'), end = cols.length + 3; grid.className = `n${people.length}${votes ? ' votes' : ''}`; grid.style.setProperty('--n', Math.max(1, cols.length)); grid.style.setProperty('--rows', people.length);
-    const cell = (what, inside, col, row) => { const el = h(what, inside); el.style.gridArea = `${row} / ${col}`; return el; }, late = (el, c) => { if (c.wait !== null) { el.classList.add('new'); el.style.animationDelay = `${c.wait}s`; } return el; };
+    const cell = (what, inside, col, row) => { const el = h(what, inside); el.style.gridArea = `${row} / ${col}`; return el; }, ballots = who => [...votes].filter(([, v]) => v === who).map(([id]) => { const c = chip(person(id)); c.style.animationDelay = `${.2 + order.indexOf(id) * .2 - t}s`; return c; }), late = (el, c) => { if (c.wait !== null) { el.classList.add('new'); el.style.animationDelay = `${c.wait}s`; } return el; };
     const out = [cell('span.head.ask', cols.length ? 'Держали рукоять, когда лопнула цепь' : 'Ни одна цепь не лопнула', 1, 1), cell('span.head', 'Сажа', end, 1), cell('span.head', 'Подъёмы', end + 1, 1)];
     cols.forEach((s, i) => out.push(cell(`span.head.winch${s.first ? '.first' : ''}${s.dark ? '.dark' : ''}`, late(h('b', String(s.winch + 1)), s), i + 2, 1)));
     people.forEach((p, k) => {
-      const m = miner(p.id), row = k + 2, clean = game.clean.has(p.id), line = cell(`div.line${k % 2 ? '.odd' : ''}${clean ? '.clean' : ''}${ballot?.who === p.id && votes ? '.accused' : ''}`, null, 1, row); line.style.gridColumn = '1 / -1'; out.push(line);
+      const m = miner(p.id), row = k + 2, clean = game.clean.has(p.id), line = cell(`div.line${k % 2 ? '.odd' : ''}${clean ? '.clean' : ''}${told && ballot.who === p.id ? '.accused' : ''}`, null, 1, row); line.style.gridColumn = '1 / -1'; out.push(line);
       out.push(cell(`div.person${p.online ? '' : '.away'}`, [chip(p), h('span.name', p.name), clean ? h('em', 'не крот') : !votes && h(`i.done${game.ready.has(p.id) ? '.on' : ''}`)], 1, row));
       cols.forEach((s, i) => out.push(cell(`span.cell${s.first ? '.first' : ''}${s.dark ? '.dark' : ''}`, s.dark ? h('b', '?') : s.ids.includes(p.id) ? late(blot(i * 3 + k), s) : null, i + 2, row)));
       out.push(cell('b.sum', String(m?.soot ?? 0), end, row), cell('b.sum.soft', String(m?.loads ?? 0), end + 1, row));
-      if (votes) { const by = [...votes].filter(([, v]) => v === p.id).map(([id]) => id); if (by.length) out.push(cell('div.ballots', by.map(id => { const c = chip(person(id)); c.style.animationDelay = `${.2 + order.indexOf(id) * .2 - t}s`; return c; }), 2, row)); }
+      if (votes) { const by = ballots(p.id); if (by.length) out.push(cell('div.ballots', by, 2, row)); }
     });
     grid.replaceChildren(...out); fit(grid.querySelectorAll('.person .name')); show($('dark-note'), snaps.some(s => s.dark));
+    const waits = votes ? ballots(NOBODY) : []; show($('waiters'), !!waits.length); show($('legend'), !waits.length); $('waiters').replaceChildren('Пока никого:', ...waits);
   }
   let order = []; // в каком порядке открываются голоса
-  function verdict() { const { how, last, who, votes } = game.ballot, wait = [...votes.values()].filter(v => v === NOBODY).length;
-    return { accused: `Больше всего голосов: ${person(who)?.name ?? ''}`, tie: last ? `Голоса разделились. Жребий: ${person(who)?.name ?? ''}` : 'Голоса разделились. Прожектор ждёт следующей смены.', wait: `«Пока никого»: ${wait}. Прожектор ждёт следующей смены.`, silent: last ? 'Никто не голосовал. Крот уходит!' : 'Никто не голосовал. Прожектор ждёт следующей смены.' }[how]; }
+  function verdict() { const { how, last, who } = game.ballot;
+    return { accused: `Больше всего голосов: ${person(who)?.name ?? ''}`, tie: last ? `Голоса разделились. Жребий: ${person(who)?.name ?? ''}` : 'Голоса разделились. Прожектор ждёт следующей смены.', wait: 'Больше всего за «Пока никого». Прожектор ждёт следующей смены.', silent: last ? 'Никто не голосовал. Крот уходит!' : 'Никто не голосовал. Прожектор ждёт следующей смены.' }[how]; }
 
   /* ---------- кадр ---------- */
   return {

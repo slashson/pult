@@ -45,16 +45,16 @@ export class Hud {
       return { el, rank: el.children[0], num: el.children[1], name: el.children[2], drift: el.children[3], place: el.children[4],
         extra: el.children[5], sum: el.children[6] };
     });
-    $('#table div').append(make('div', 'row head', make('span'), make('span'), make('span'), make('span', '', 'Занос'), make('span', '', 'Место'), make('span', '', 'Трюки'), make('span', '', 'Всего')),
-      ...this.rows.map(r => r.el));
+    $('#table div').append(make('div', 'row head', make('span'), make('span'), make('span'), make('span', '', 'Занос'),
+      make('span', '', 'Место'), make('span', '', 'Трюки'), make('span', '', 'Всего')), ...this.rows.map(r => r.el));
     $('.head').children[2].style.textAlign = 'left';
   }
   say(i, words, tone = '#fff', seconds = 1.1) { Object.assign(this.tags[i], { said: words, saidAt: this.time, tone, saidFor: seconds }); }
   // Очки летят от машины к своей карточке
   fly(i, points) {
-    const f = this.flies[this.nextFly++ % this.flies.length], t = this.tags[i].at;
-    Object.assign(f,
-      { t: 0, i, from: [Math.max(innerWidth * .08, Math.min(innerWidth * .84, t.px ?? innerWidth / 2)), Math.max(innerHeight * .2, Math.min(innerHeight * .8, (t.py ?? innerHeight / 2) - 15 * Math.min(innerWidth / 192, innerHeight / 108)))] });
+    const f = this.flies[this.nextFly++ % this.flies.length], { px = innerWidth / 2, py = innerHeight / 2 } = this.tags[i].at,
+      rem = Math.min(innerWidth / 192, innerHeight / 108);
+    Object.assign(f, { t: 0, i, from: [clamp(px, innerWidth * .08, innerWidth * .84), clamp(py - 15 * rem, innerHeight * .2, innerHeight * .8)] });
     text(f.el, `+${number(points)}`);
   }
 
@@ -63,12 +63,13 @@ export class Hud {
     const { taught } = this, human = e.car && !e.car.bot;
     if (human && e.type === 'bank') taught.drift.add(i);
     if (human && e.type === 'stunt') taught.flip = true;
-    if (human && e.type === 'off' && !taught.fall.has(i)) { taught.fall.add(i); taught.falling = 2.4; }
+    if (human && e.type === 'off' && e.lost && !taught.fall.has(i)) { taught.fall.add(i); taught.falling = 4; }
+    if (human && e.type === 'splash') taught.falling = 0;
     if (e.type === 'bank') this.fly(i, e.points);
     if (e.type === 'raise') { this.say(i, WORDS[e.why], '#fff', .9); tag.pop = 1; }
     if (e.type === 'burst') this.say(i, 'Перегрев!', '#ff7a4a', 1.2);
     if (e.type === 'off') this.say(i, 'Улёт!', '#ff7a8a', 1.3);
-    if (e.type === 'splash') { this.say(i, `Судьи: ${String(e.mark.toFixed(1)).replace('.', ',')}`, '#8fe9ff', 1.9); this.fly(i, e.points); }
+    if (e.type === 'splash') { this.say(i, `Судьи: ${String(e.mark.toFixed(1)).replace('.', ',')}`, '#8fe9ff', 1.9); if (e.points) this.fly(i, e.points); }
     if (e.type === 'push') { this.say(i, 'Вытолкнули!', '#ffd25d', 1.3); this.fly(i, e.points); }
     if (e.type === 'stunt') { this.say(i, e.rolls > 1 ? `Сальто ×${e.rolls}` : 'Сальто!', '#8fe9ff', 1.3); this.fly(i, e.points); }
     if (e.type === 'flop') this.say(i, 'Мимо колёс', '#ff9a8a', 1.1);
@@ -85,7 +86,7 @@ export class Hud {
     this.time += dt; const racing = phase === 'race' || phase === 'finish', people = game.cars.map((c, i) => this.who(i));
     const tip = this.#lesson(dt), plate = $('#tip'); this.roof = tip && racing ? 27.5 : 18.5; // выше метки не поднимаются
     show(plate, tip); if (tip) text(plate, tip);
-    const gate = stage.world.start.position; // на старте подсказка под огнями, чтобы их не закрыть
+    const gate = stage.world.start.at; // на старте подсказка под огнями, чтобы их не закрыть
     style(plate, 'top', `${(racing ? 18.6 : Math.max(34, stage.spot(gate.x, 4.8, gate.z, this.lamp).y * H / rem + 2.4)).toFixed(1)}rem`);
     this.#cards(people, dt, rem); this.#tags(stage, people, dt, W, H, rem, racing || phase === 'lights'); this.#flies(dt, rem, people);
     // Дорога до финиша
@@ -168,8 +169,8 @@ export class Hud {
       if (was < 1 && f.t >= 1 && f.i !== undefined) this.cards[f.i].kick = 1; if (!on) continue;
       const k = f.t * f.t * (3 - 2 * f.t), to = [(9.6 + 16 + f.i * 37) * rem, 9 * rem]; style(f.el, '--c', people[f.i].color);
       style(f.el, 'opacity', String(clamp(4 - f.t * 4).toFixed(2)));
-      style(f.el, 'transform',
-        this.calm ? `translate(${to[0].toFixed(1)}px,${(16.4 * rem).toFixed(1)}px)` : `translate(${mix(f.from[0], to[0], k).toFixed(1)}px,${(mix(f.from[1], to[1], k) - Math.sin(k * 3.14) * 4 * rem).toFixed(1)}px) scale(${mix(1.15, .7, k).toFixed(3)})`);
+      const [x, y] = this.calm ? [to[0], 16.4 * rem] : [mix(f.from[0], to[0], k), mix(f.from[1], to[1], k) - Math.sin(k * 3.14) * 4 * rem];
+      style(f.el, 'transform', `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)${this.calm ? '' : ` scale(${mix(1.15, .7, k).toFixed(3)})`}`);
     }
   }
   #shout(people) {

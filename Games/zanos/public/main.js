@@ -73,7 +73,7 @@ function record() { // рекорд пишем сразу после каждо�
 function finish() {
   if (over) return; over = true; record(); sound.quiet();
   const here = seats.map((p, i) => ({ name: p.name, best: game.cars[i].gone ? 0 : game.cars[i].best })).sort((a, b) => b.best - a.best)[0],
-    text = !here.best ? '' : here.best > oldBest ? `Новый рекорд заноса${solo ? '' : `, ${here.name}`}: ${count(here.best)}`
+    text = here.best < 100 ? '' : here.best > oldBest ? `Новый рекорд заноса${solo ? '' : `, ${here.name}`}: ${count(here.best)}`
       : `Лучший занос${solo ? '' : `, ${here.name}`}: ${count(here.best)}. Рекорд: ${number(oldBest)}`;
   if (solo) {
     const n = place(game.cars[0]);

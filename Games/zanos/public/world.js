@@ -1,5 +1,5 @@
 // Мир вокруг дороги: небо, город, фонари, отбойники, знаки, трамплины, вещи темы. Всё одинаковое рисуется одним вызовом.
-import { T, PI, clamp, mix, hull, box, tube, put, join, picture, many, color } from './model.js';
+import { T, PI, clamp, smooth, mix, hull, box, tube, put, join, picture, many, color } from './model.js';
 import { random, FROM, STEP } from './track.js';
 import { NO_MIRROR } from './post.js';
 import { air, ribbon, roadMeshes, LAMP_GAP, EDGE } from './road.js';
@@ -89,8 +89,10 @@ function lamps(track, look, group) {
     }
   }
   const dark = solid('#2a2032', .5, .4);
-  const pole = join([put(tube(.13, 7, 10, .08), { at: [0, 3.5, 0] }), put(tube(.17, .7, 10), { at: [0, .35, 0] }), put(tube(.055, 2.1, 8), { at: [1.02, 7.16, 0], turn: [0, 0, -PI / 2 + .16] })],
-    ['position', 'normal']);
+  const pole = join([
+    put(tube(.13, 7, 10, .08), { at: [0, 3.5, 0] }), put(tube(.17, .7, 10), { at: [0, .35, 0] }),
+    put(tube(.055, 2.1, 8), { at: [1.02, 7.16, 0], turn: [0, 0, -PI / 2 + .16] }),
+  ], ['position', 'normal']);
   group.add(many(pole, dark, poles), many(hull([[.72, 0, .1]], .075, { detail: 3 }), basic(look.lamp, 5.2 * (look.shine ?? 1)), heads),
     halo(look.lamp, .5 * (look.shine ?? 1), halos));
   const beam = new T.ShaderMaterial({ uniforms: { hue: { value: color(look.lamp, .05) } }, transparent: true, depthWrite: false, side: T.DoubleSide,
@@ -161,16 +163,22 @@ const banner = (text, ink, paper, accent) => picture((c, w, h) => {
   c.fillStyle = ink; c.font = `800 ${h * .62}px Unbounded, "Arial Black", sans-serif`; c.textAlign = 'center';
   c.textBaseline = 'middle'; c.fillText(text, w / 2, h * .54, w * .66);
 }, 1024, 128);
+// Перед камерой вывеска поднимается: камера едет на её высоте, и буквы на миг закрыли бы пол-экрана. Запас столбов спрятан под водой.
+const LIFT = 4;
 function gate(track, s, text, tone, group, high = 7.4) {
-  const p = track.at(s), g = new T.Group(), h = track.half + 1.5; g.position.set(p.x, 0, p.z); g.rotation.y = -p.a;
-  const frame = join([...[-1, 1].flatMap(k => [put(box(.5, high + 1.2, .5), { at: [k * h, (high + 1.2) / 2 - .6, 0] }), put(box(1.2, .5, 1.2), { at: [k * h, .1, 0] })]), put(box(h * 2 + .5, .28, .5), { at: [0, high + 1.1, 0] }), put(box(h * 2 + .5, .28, .5), { at: [0, high - .7, 0] })],
-    ['position', 'normal']);
+  const p = track.at(s), g = new T.Group(), sign = new T.Group(), h = track.half + 1.5, metal = solid('#2c2338', .45, .5);
+  g.position.set(p.x, 0, p.z); g.rotation.y = -p.a;
+  const frame = join([
+    ...[-1, 1].map(k => put(box(.5, high + 1.2 + LIFT, .5), { at: [k * h, (high - LIFT) / 2, 0] })),
+    put(box(h * 2 + .5, .28, .5), { at: [0, high + 1.1, 0] }), put(box(h * 2 + .5, .28, .5), { at: [0, high - .7, 0] }),
+  ], ['position', 'normal']);
   const face = new T.Mesh(new T.PlaneGeometry(h * 2 - .6, 1.75),
     new T.MeshBasicMaterial({ map: banner(text, '#fff6e6', '#1a0f26', tone), color: color('#ffffff', 1.35) }));
   face.position.set(0, high + .2, .28);
-  g.add(new T.Mesh(frame, solid('#2c2338', .45, .5)), face,
-    new T.Mesh(join([-1, 1].map(k => put(box(.09, high, .09), { at: [k * (h - .3), high / 2, .27] })), ['position', 'normal']), basic(tone, 3.2)));
-  group.add(g); return g;
+  const tubes = join([-1, 1].map(k => put(box(.09, high + LIFT, .09), { at: [k * (h - .3), (high - LIFT) / 2, .27] })), ['position', 'normal']);
+  sign.add(new T.Mesh(frame, metal), face, new T.Mesh(tubes, basic(tone, 3.2)));
+  g.add(sign, new T.Mesh(join([-1, 1].map(k => put(box(1.2, .5, 1.2), { at: [k * h, .1, 0] })), ['position', 'normal']), metal));
+  group.add(g); return { s, sign, at: g.position };
 }
 function ramps(track, group) {
   const list = [], map = picture((c, w, h) => {
@@ -188,12 +196,16 @@ function ramps(track, group) {
     face.setAttribute('uv', new T.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), 2));
     face.computeVertexNormals();
     const body = new T.BufferGeometry();
-    body.setAttribute('position',
-      new T.BufferAttribute(new Float32Array([...[-w, w].flatMap(x => [x, 0, 0, x, 0, -L, x, H, -L]), -w, 0, -L, w, 0, -L, w, H, -L, -w, 0, -L, w, H, -L, -w, H, -L]), 3));
+    body.setAttribute('position', new T.BufferAttribute(new Float32Array([
+      ...[-w, w].flatMap(x => [x, 0, 0, x, 0, -L, x, H, -L]), -w, 0, -L, w, 0, -L, w, H, -L, -w, 0, -L, w, H, -L, -w, H, -L,
+    ]), 3));
     body.computeVertexNormals(); sideM.side = T.DoubleSide;
     const long = Math.hypot(L, H), tilt = Math.atan2(H, L);
     g.add(new T.Mesh(face, top), new T.Mesh(body, sideM),
-      new T.Mesh(join([...[-1, 1].map(k => put(box(.14, .14, long), { at: [k * w, H / 2 + .06, -L / 2], turn: [tilt, 0, 0] })), put(box(w * 2, .12, .12), { at: [0, H + .05, -L] })], ['position', 'normal']), rim));
+      new T.Mesh(join([
+        ...[-1, 1].map(k => put(box(.14, .14, long), { at: [k * w, H / 2 + .06, -L / 2], turn: [tilt, 0, 0] })),
+        put(box(w * 2, .12, .12), { at: [0, H + .05, -L] }),
+      ], ['position', 'normal']), rim));
     group.add(g);
     // Светящееся кольцо, сквозь которое летят
     const q = track.at(r.s + L + 22), ring = new T.Group(); ring.position.set(q.x, 0, q.z); ring.rotation.y = -q.a;
@@ -239,7 +251,9 @@ function boats(track, rnd, group, live, n = 14) {
     lights.push({ at: [x, 2.6 * k, z], size: 3, color: ['#ffd27a', '#ff6a5a', '#7df0c0'][i % 3] });
   }
   group.add(many(hull([[.2, .3, -4.2], [1.3, .9, -1.5], [1.3, .9, 3], [.8, .1, 3], [.5, .1, -2]], .22, { detail: 4 }), solid('#efe6f4', .5, .1), hulls),
-    many(join([put(hull([[.75, 1.3, -.6], [.7, 2.1, -.1], [.7, 2.1, 1.7], [.75, 1.3, 1.9]], .15, { detail: 4 })), put(tube(.05, 2.4, 6), { at: [0, 3.2, 1] })], ['position', 'normal']), solid('#5a4574', .5, .1), cabins),
+    many(join([
+      put(hull([[.75, 1.3, -.6], [.7, 2.1, -.1], [.7, 2.1, 1.7], [.75, 1.3, 1.9]], .15, { detail: 4 })), put(tube(.05, 2.4, 6), { at: [0, 3.2, 1] }),
+    ], ['position', 'normal']), solid('#5a4574', .5, .1), cabins),
     halo('#ffffff', 1.5, lights));
 }
 function trees(track, rnd, group) { // круглые деревья на островках вдоль набережной
@@ -275,8 +289,11 @@ function containers(track, rnd, group) {
 }
 function cranes(track, rnd, group, live) {
   const list = [], reds = [], leg = (x, z) => put(box(1, 34, 1), { at: [x, 16, z] });
-  const g = join([leg(-7, -5), leg(7, -5), leg(-7, 5), leg(7, 5), put(box(15, 1.2, 1.2), { at: [0, 14, -5] }), put(box(15, 1.2, 1.2), { at: [0, 14, 5] }), put(box(2.4, 2.2, 62), { at: [0, 34, -8] }), put(box(1, 16, 1), { at: [0, 42, 4] }), put(box(.3, .3, 40), { at: [0, 42, -14], turn: [-.36, 0, 0] }), put(box(4, 3.4, 5), { at: [0, 32, 8] }), put(box(.12, 16, .12), { at: [0, 25, -26] }), put(box(2.6, 2.5, 7), { at: [0, 17, -26] })],
-    ['position', 'normal']);
+  const g = join([
+    leg(-7, -5), leg(7, -5), leg(-7, 5), leg(7, 5), put(box(15, 1.2, 1.2), { at: [0, 14, -5] }), put(box(15, 1.2, 1.2), { at: [0, 14, 5] }),
+    put(box(2.4, 2.2, 62), { at: [0, 34, -8] }), put(box(1, 16, 1), { at: [0, 42, 4] }), put(box(.3, .3, 40), { at: [0, 42, -14], turn: [-.36, 0, 0] }),
+    put(box(4, 3.4, 5), { at: [0, 32, 8] }), put(box(.12, 16, .12), { at: [0, 25, -26] }), put(box(2.6, 2.5, 7), { at: [0, 17, -26] }),
+  ], ['position', 'normal']);
   for (let s = 90; s < track.finish; s += 210) {
     const side = rnd() < .5 ? -1 : 1;
     for (const d of [40, 52, 66, -40, -54]) {
@@ -373,8 +390,8 @@ export function buildWorld(track, calm) {
     const l = new T.PointLight(color(look.lamp).lerp(new T.Color('#ffffff'), .4), 0, 42, 1.5); scene.add(l); return l;
   });
   const drops = Array.from({ length: 3 }, (_, i) => new T.Mesh(new T.CircleGeometry(.62, 32), basic('#2a1020')));
-  drops.forEach((m, i) => { m.position.set((i - 1) * 1.75, 5.72, .34); start.add(m); });
-  const box3 = new T.Mesh(box(5.6, 1.7, .3), solid('#120b1c', .5)); box3.position.set(0, 5.72, .14); start.add(box3);
+  drops.forEach((m, i) => { m.position.set((i - 1) * 1.75, 5.72, .34); start.sign.add(m); });
+  const box3 = new T.Mesh(box(5.6, 1.7, .3), solid('#120b1c', .5)); box3.position.set(0, 5.72, .14); start.sign.add(box3);
 
   let flash = 0, wait = 4 + rnd() * 5;
   return {
@@ -387,9 +404,10 @@ export function buildWorld(track, calm) {
     lamps(n, green) {
       drops.forEach((m, i) => m.material.color.copy(green ? color('#2dff6a', 1.7) : i < n ? color('#ff1c08', 1.7) : color('#2a1020')));
     },
-    // s: около какого места дороги сейчас смотрим
-    step(time, dt, s, forward) {
+    // s: около какого места дороги сейчас смотрим, eye: над каким местом едет камера
+    step(time, dt, s, eye, forward) {
       air.time.value = time; for (const f of live) f(time, forward);
+      for (const g of [start, end]) g.sign.position.y = LIFT * smooth(eye, g.s - 30, g.s - 12);
       const row = Math.floor(s / LAMP_GAP) - 1;
       lights.forEach((l, i) => {
         const k = row + i, at = track.at(k * LAMP_GAP), far = Math.abs(k * LAMP_GAP - s - LAMP_GAP * .5) / (LAMP_GAP * 2);

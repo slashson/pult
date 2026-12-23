@@ -133,7 +133,7 @@ export function play(Pult, stage, rnd = Math.random) {
     const title = { plan: 'План готов! Бригада победила', caught: 'Крот пойман! Бригада победила', fled: 'Крот сбежал! Бригада победила', escaped: `Победа крота: ${him?.name}`, few: 'Бригада распалась' }[how];
     const loads = id => world.miners.find(m => m.id === id)?.loads ?? 0, many = (n, words) => `${n} ${Pult.plural(n, words)}`;
     Pult.finish({
-      title, ...(won ? { winners: won } : { win: false }), text: `${how === 'escaped' ? `Поднято кристаллов: ${world.crystals} из ${game.plan}. ` : him ? `Вредитель: ${him.name}. ` : ''}Всего побед: бригада ${total.crew}, крот ${total.mole}`,
+      title, ...(won ? { winners: won } : { win: false }), text: `${how === 'escaped' ? `Кристаллы: ${world.crystals} из ${game.plan}. ` : him ? `Вредитель: ${him.name}. ` : ''}Всего\u00a0побед: бригада\u00a0${total.crew}, крот\u00a0${total.mole}`,
       // У проигравших мест нет: «Второе место» после победы крота никого не порадует
       scores: people.map(p => ({ player: p, score: won && !won.includes(p) ? null : loads(p.id), label: p === him ? `Крот, ${many(tricks, ['обрыв', 'обрыва', 'обрывов'])}` : many(loads(p.id), ['подъём', 'подъёма', 'подъёмов']) })),
     });

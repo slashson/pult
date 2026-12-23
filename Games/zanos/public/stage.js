@@ -111,9 +111,10 @@ export class Stage {
       const v = this.view[i], slide = c.mode === 'road' && (c.side && Math.abs(c.angle) > 12 || c.twirl > 0 || Math.abs(c.whirl) > 1.5),
         power = slide ? clamp(Math.abs(c.angle) / DRIFT.angle[1], c.twirl > 0 || c.whirl ? .8 : 0, 1) : 0, heat = clamp(c.heat / DRIFT.burst);
       this.fx.trail(i, v, this.tones[i], power, heat);
-      this.fx.car(i, v, { x: v.vx, z: v.vz }, this.tones[i],
-        { slide: power, wet, heat, boost: c.mode === 'road' || c.air === 'jump' ? c.boost : 0, scrape: c.scrape > .2 && c.mode === 'road' ? Math.sign(c.d) : 0, pipes: this.cars[i].pipes },
-        dt);
+      this.fx.car(i, v, { x: v.vx, z: v.vz }, this.tones[i], {
+        slide: power, wet, heat, boost: c.mode === 'road' || c.air === 'jump' ? c.boost : 0,
+        scrape: c.scrape > .2 && c.mode === 'road' ? Math.sign(c.d) : 0, pipes: this.cars[i].pipes,
+      }, dt);
     });
     this.fx.step(dt, this.links);
   }
@@ -158,8 +159,8 @@ export class Stage {
     this.place(game, real); this.effects(game, real); this.shoot(game, dt, real); for (const v of this.view) this.spot(v.x, v.y + .8, v.z, v.screen);
     const s = this.camera.s + 12; this.camera.eye.getWorldDirection(this.forward);
     const lead = game.cars.reduce((a, c) => Math.max(a, c.v), 0);
-    this.world.step(this.time, real, game.phase === 'results' || game.phase === 'final' ? this.track.finish + 88 : s,
-      this.forward.multiplyScalar(lead));
+    const rest = game.phase === 'results' || game.phase === 'final';
+    this.world.step(this.time, real, rest ? this.track.finish + 88 : s, rest ? 0 : this.camera.s - this.camera.back, this.forward.multiplyScalar(lead));
     if (game.phase === 'lights' || game.phase === 'race' && game.raced < 2) this.world.lamps(game.lamps ?? 0, game.phase === 'race');
     else if (this.lampsOn) this.world.lamps(0, false); this.lampsOn = game.phase === 'lights' || game.phase === 'race';
     // Победителю конфетти, пока он крутит пончики

@@ -1,20 +1,35 @@
 // Кого встречаем по дороге: астероид и лазеры по нему, спящий кит, шлюпка с экипажем, космонавты на посадке.
-import { T, PI, NOISE, clamp, smooth, lerp, out, chase, rnd, paint, lit, add, group, mesh, box, ball, tube, hoop, pill, rod, glow, texture } from './kit.js';
+import { T, PI, NOISE, clamp, smooth, chase, rnd, paint, add, group, mesh, box, ball, tube, hoop, pill, rod, glow, canvas, texture } from './kit.js';
 import { stone, rockPaint } from './space.js';
 import { flame } from './ship.js';
+import { seeded } from './luck.js';
 
 /* ---------- астероид ---------- */
+// Раскалённые трещины: по ним камень видно издалека и не спутать с теми, что летят мимо
+const cracks = () => texture(1024, 512, (c, w, h) => {
+  c.fillStyle = '#000'; c.fillRect(0, 0, w, h); const r = seeded(9); c.lineCap = 'round'; c.shadowColor = '#fff';
+  const vein = (x, y, a, size, depth) => { for (let i = 0; i < 9 && size > .8; i++) { const nx = x + Math.cos(a) * (16 + r() * 26), ny = y + Math.sin(a) * (12 + r() * 20); c.lineWidth = size; c.shadowBlur = size * 2.2; c.strokeStyle = `rgb(255 255 255 / ${.55 + r() * .45})`; c.beginPath(); c.moveTo(x, y); c.lineTo(nx, ny); c.stroke(); if (depth && r() < .36) vein(nx, ny, a + (r() < .5 ? -1 : 1) * (.7 + r() * .7), size * .6, depth - 1); x = nx; y = ny; a += (r() - .5) * 1.1; size *= .9; } };
+  for (let i = 0; i < 17; i++) vein(r() * w, h * (.14 + r() * .72), r() * 2 * PI, 5 + r() * 6, 2);
+});
 export function asteroid(root) {
-  const all = group(root), geos = [stone(5, 21, .4), stone(5, 34, .46)], coat = rockPaint(); coat.color.set(0x6d5a50);
-  const rock = mesh(all, geos[0], coat, 0, 0, 0); rock.castShadow = true; const tail = glow(all, 0xff7a3a, 0, 0, 0, 5, .16);
-  const parts = Array.from({ length: 16 }, (_, i) => { const m = mesh(all, geos[i % 2], coat, 0, 0, 0); m.visible = false; return { m, v: new T.Vector3(), w: new T.Vector3(), size: rnd(.22, .6) }; });
-  const from = new T.Vector3(), to = new T.Vector3(), it = { all, rock, live: false, broke: -1, spin: new T.Vector3(.5, .8, .3), size: 1.35, hot: 0,
-    launch(k, target) { it.live = true; it.broke = -1; rock.visible = true; rock.geometry = geos[k % 2]; from.set(k ? 40 : 42, k ? -9 : 5, k ? -6 : -26); to.copy(target); it.spin.set(rnd(.3, .9), rnd(.4, 1), rnd(.2, .8)); for (const p of parts) p.m.visible = false; },
-    // u: сколько дороги пролетел, единица значит удар в борт
-    fly(u, dt) { if (!it.live) return; const k = clamp(u) ** .8; rock.position.lerpVectors(from, to, k); rock.position.y += Math.sin(k * PI) * 1.2; rock.scale.setScalar(it.size); rock.rotation.x += it.spin.x * dt; rock.rotation.y += it.spin.y * dt; tail.position.copy(rock.position); tail.visible = true; it.hot = chase(it.hot, 0, 5, dt); coat.emissive.setRGB(1, .4, .12); coat.emissiveIntensity = it.hot; },
-    burst(push = 1) { it.live = false; it.broke = 0; rock.visible = false; tail.visible = false; for (const p of parts) { p.m.visible = true; const a = rnd(2 * PI), z = rnd(-1, 1), r = Math.sqrt(1 - z * z); p.v.set(Math.cos(a) * r, z, Math.sin(a) * r).multiplyScalar(rnd(2, 7) * push); p.m.position.copy(rock.position).addScaledVector(p.v, .09); p.v.x -= 4; p.w.set(rnd(-4, 4), rnd(-4, 4), rnd(-4, 4)); } },
-    step(dt) { if (it.broke < 0) return; it.broke += dt; for (const p of parts) { p.m.position.addScaledVector(p.v, dt); p.v.x -= dt * 7; p.m.rotation.x += p.w.x * dt; p.m.rotation.y += p.w.y * dt; p.m.scale.setScalar(p.size * it.size * (1 - smooth((it.broke - 1.2) / 1.2))); if (it.broke > 2.5) p.m.visible = false; } if (it.broke > 2.5) it.broke = -1; },
-    hide() { it.live = false; it.broke = -1; rock.visible = tail.visible = false; for (const p of parts) p.m.visible = false; } };
+  const all = group(root), geos = [stone(5, 21, .4), stone(5, 34, .46)], coat = rockPaint(); coat.color.set(0x8a6a58); coat.emissive.setRGB(1, .36, .08); coat.emissiveMap = cracks();
+  const rock = mesh(all, geos[0], coat, 0, 0, 0); rock.castShadow = true; const halo = glow(all, 0xff6a2a, 0, 0, 0, 6.4, .34), tail = group(all), fire = flame(tail, 1.45, 0xff6a24, 0, .4, 0);
+  const parts = Array.from({ length: 20 }, (_, i) => { const m = mesh(all, geos[i % 2], coat, 0, 0, 0); m.visible = false; return { m, v: new T.Vector3(), w: new T.Vector3(), size: rnd(.16, .5) }; });
+  // from: откуда летит. mark: где его расстреливают, на счёт «Огонь!». to: борт, если кто-то проспал
+  const from = new T.Vector3(), mark = new T.Vector3(), to = new T.Vector3(), way = new T.Vector3(), up = new T.Vector3(0, 1, 0), show = on => { rock.visible = halo.visible = tail.visible = on; }, it = { all, rock, live: false, broke: -1, spin: new T.Vector3(), size: 1.75, hot: 0,
+    launch(k, target) { it.live = true; it.broke = -1; show(true); rock.geometry = geos[k % 2]; from.set(...(k ? [46, -9, -44] : [44, 6, -30])); mark.set(...(k ? [9.6, -.9, -1.2] : [10, .5, -3])); to.copy(target); it.spin.set(rnd(.3, .9), rnd(.4, 1), rnd(.2, .8)); for (const p of parts) p.m.visible = false; },
+    // u: сколько пролетел до выстрела. miss: сколько от выстрела до борта
+    fly(u, miss, dt, clock) {
+      if (!it.live) return; const near = clamp(miss); rock.position.lerpVectors(from, mark, clamp(u)).lerp(to, near); way.copy(near > 0 ? to : mark).sub(near > 0 ? mark : from).normalize(); rock.scale.setScalar(it.size); rock.rotation.x += it.spin.x * dt; rock.rotation.y += it.spin.y * dt;
+      halo.position.copy(rock.position); tail.position.copy(rock.position); tail.quaternion.setFromUnitVectors(up, way); fire.set(6.5, .8, clock); it.hot = chase(it.hot, 0, 5, dt); coat.emissiveIntensity = 2.1 + .5 * Math.sin(clock * 5) + 3 * it.hot;
+    },
+    // past: осколки расходятся кольцом и летят мимо корабля. Иначе рвётся прямо о борт
+    burst(past) {
+      it.live = false; it.broke = 0; show(false); coat.emissiveIntensity = 1.6;
+      for (const p of parts) { const a = rnd(2 * PI), r = past ? rnd(2.8, 7) : rnd(1.5, 5); p.m.visible = true; p.v.set(past ? rnd(-17, -7) : rnd(-7, 2), Math.cos(a) * r, Math.sin(a) * r + 1); p.m.position.copy(rock.position).addScaledVector(p.v, .05); p.w.set(rnd(-5, 5), rnd(-5, 5), rnd(-5, 5)); }
+    },
+    step(dt) { if (it.broke < 0) return; it.broke += dt; for (const p of parts) { p.m.position.addScaledVector(p.v, dt); p.v.x -= dt * 5; p.m.rotation.x += p.w.x * dt; p.m.rotation.y += p.w.y * dt; p.m.scale.setScalar(p.size * it.size * (1 - smooth((it.broke - 1.3) / 1.2))); if (it.broke > 2.5) p.m.visible = false; } if (it.broke > 2.5) it.broke = -1; },
+    hide() { it.live = false; it.broke = -1; show(false); for (const p of parts) p.m.visible = false; } };
   it.hide(); return it;
 }
 export function lasers(root) {
@@ -54,14 +69,24 @@ export function whale(root) {
 /* ---------- люди ---------- */
 export function critter(root, color, full = true) {
   const g = group(root), coat = new T.MeshStandardMaterial({ color, roughness: .5, emissive: color, emissiveIntensity: .18 }), ink = paint(0x120d16, .4), white = new T.MeshBasicMaterial({ color: 0xffffff }), head = group(g, 0, full ? 1.02 : 0, 0);
-  ball(head, coat, 0, 0, 0, .34, .33, .3); for (const x of [-.12, .12]) { ball(head, white, x, .06, .25, .095, .11, .05); ball(head, ink, x, .06, .295, .045, .052, .02); } const mouth = ball(head, paint(0x2a0a12, .6), 0, -.13, .27, .1, .06, .04), arms = [], legs = [];
-  if (full) { const suit = paint(0xf0f3f8, .55); pill(g, suit, 0, .5, 0, .24, .26).castShadow = true; box(g, paint(0xc6ccd8, .6), 0, .54, -.24, .36, .42, .18); hoop(g, coat, 0, .78, 0, .2, .055).rotation.x = PI / 2; for (const s of [-1, 1]) { const a = group(g, s * .24, .66, 0); pill(a, suit, 0, -.17, 0, .075, .24); ball(a, coat, 0, -.35, 0, .09); arms.push(a); const l = group(g, s * .12, .28, 0); pill(l, suit, 0, -.12, 0, .085, .14); ball(l, coat, 0, -.25, .04, .1, .08, .14); legs.push(l); } head.children[0].castShadow = true; }
-  return { g, head, coat, mouth, arms, legs, paint(c) { coat.color.set(c); coat.emissive.set(c); }, dance(t, k) { const up = Math.abs(Math.sin(t * 4.2 + k)); g.position.y = up * .55; arms.forEach((a, i) => { a.rotation.z = (i ? 1 : -1) * (2.5 + .4 * Math.sin(t * 9 + k)); }); legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 8.4 + k + i * PI) * .5 * up; }); mouth.scale.y = .05 + .06 * up; head.rotation.z = Math.sin(t * 4.2 + k) * .16; } };
+  ball(head, coat, 0, 0, 0, .34, .33, .3); for (const x of [-.12, .12]) { ball(head, white, x, .06, .25, .095, .11, .05); ball(head, ink, x, .06, .295, .045, .052, .02); } const mouth = ball(head, paint(0x2a0a12, .6), 0, -.13, .27, .1, .06, .04), arms = [], legs = []; let label = null;
+  if (full) {
+    mouth.visible = false; const smile = mesh(head, new T.CircleGeometry(.13, 20, PI, PI), new T.MeshBasicMaterial({ color: 0x5a0f1c }), 0, -.075, .285); smile.rotation.x = .28; const tongue = mesh(head, new T.CircleGeometry(.06, 14), new T.MeshBasicMaterial({ color: 0xff7a90 }), 0, -.15, .268); tongue.rotation.x = .28; tongue.scale.y = .62;
+    const suit = paint(0xf0f3f8, .55); pill(g, suit, 0, .5, 0, .24, .26).castShadow = true; box(g, paint(0xc6ccd8, .6), 0, .54, -.24, .36, .42, .18); hoop(g, coat, 0, .78, 0, .2, .055).rotation.x = PI / 2; for (const s of [-1, 1]) { const a = group(g, s * .24, .66, 0); pill(a, suit, 0, -.17, 0, .075, .24); ball(a, coat, 0, -.35, 0, .09); arms.push(a); const l = group(g, s * .12, .28, 0); pill(l, suit, 0, -.12, 0, .085, .14); ball(l, coat, 0, -.25, .04, .1, .08, .14); legs.push(l); } head.children[0].castShadow = true;
+    // Номер на груди: свою фигурку ищут по нему, а не по цвету
+    const sheet = canvas(96, 96, () => {}), map = new T.CanvasTexture(sheet); map.colorSpace = T.SRGBColorSpace; label = { text: '', sheet, map }; mesh(g, new T.CircleGeometry(.135, 24), new T.MeshBasicMaterial({ map }), 0, .53, .246).rotation.x = -.04;
+  }
+  return { g, head, coat, mouth, arms, legs,
+    paint(c, number) {
+      coat.color.set(c); coat.emissive.set(c); const text = `${number}${c}`; if (!label || label.text === text) return;
+      label.text = text; const k = label.sheet.getContext('2d'); k.fillStyle = c; k.fillRect(0, 0, 96, 96); k.fillStyle = '#12141c'; k.font = '800 62px "Golos Text"'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText(number, 48, 52); label.map.needsUpdate = true;
+    },
+    dance(t, k) { const up = Math.abs(Math.sin(t * 4.2 + k)); g.position.y = up * .55; arms.forEach((a, i) => { a.rotation.z = (i ? 1 : -1) * (2.5 + .4 * Math.sin(t * 9 + k)); }); legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 8.4 + k + i * PI) * .5 * up; }); head.rotation.z = Math.sin(t * 4.2 + k) * .16; } };
 }
 export function pod(root) {
   const all = group(root), red = paint(0xd22a16, .36, .25), chrome = paint(0xc9ced8, .22, 1); all.visible = false; const hull = group(all); hull.rotation.z = -PI / 2;
   ball(hull, paint(0xf2f4f8, .4, .1), 0, 0, 0, .74, 1.3, .8).castShadow = true; for (const y of [-.72, .72]) { const belt = hoop(hull, red, 0, y, 0, .64, .09); belt.rotation.x = PI / 2; belt.scale.set(1, 1.08, 1); } tube(hull, chrome, 0, -1.28, 0, .36, .3, .5); const fire = flame(hull, .34, 0xff9a3a, 0, -1.45, 0);
   const deck = group(all, 0, .3, 0), heads = [0, 1, 2, 3].map(i => { const c = critter(deck, 0xffffff, false); c.g.position.set((i - 1.5) * .46, .42, i % 2 ? .16 : -.04); c.g.scale.setScalar(.74); return c; }), dome = mesh(all, new T.SphereGeometry(1, 28, 16, 0, 2 * PI, 0, PI / 2), new T.MeshStandardMaterial({ color: 0xbfe8ff, transparent: true, opacity: .2, roughness: .05, depthWrite: false }), 0, .34, 0); dome.scale.set(1.12, .86, .68);
   const sos = add(all, new T.Mesh(new T.PlaneGeometry(1.5, .62), new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: .8, map: texture(384, 160, (c, w, h) => { c.fillStyle = '#fff4dc'; c.fillRect(0, 0, w, h); c.fillStyle = '#d22a16'; c.font = '800 104px Unbounded'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SOS', w / 2, h * .54); }) })), -.42, 1.95, 0); rod(all, chrome, [-1.16, .5, 0], [-1.16, 2.28, 0], .03);
-  return { all, heads, fire, step(dt, clock, crew) { if (!all.visible) return; fire.set(1.3 + .2 * Math.sin(clock * 31), 1, clock); sos.rotation.y = Math.sin(clock * 3) * .18; heads.forEach((h, i) => { const c = crew[i]; h.g.visible = !!c; if (!c) return; h.paint(c.color); h.g.position.y = .42 + Math.abs(Math.sin(clock * 7 + i * 1.3)) * .1; h.head.rotation.z = Math.sin(clock * 9 + i) * .2; h.mouth.scale.y = .08 + .04 * Math.sin(clock * 11 + i); }); } };
+  return { all, heads, fire, step(dt, clock, crew) { if (!all.visible) return; fire.set(1.3 + .2 * Math.sin(clock * 31), 1, clock); sos.rotation.y = Math.sin(clock * 3) * .18; heads.forEach((h, i) => { const c = crew[i]; h.g.visible = !!c; if (!c) return; h.paint(c.color, c.number); h.g.position.y = .42 + Math.abs(Math.sin(clock * 7 + i * 1.3)) * .1; h.head.rotation.z = Math.sin(clock * 9 + i) * .2; h.mouth.scale.y = .08 + .04 * Math.sin(clock * 11 + i); }); } };
 }

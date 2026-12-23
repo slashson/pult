@@ -3,8 +3,9 @@ import { pic } from './pics.js';
 
 const $ = id => document.getElementById(id), order = $('order'), keys = $('keys'), big = $('big'), word = $('word');
 const BOLT = '<svg viewBox="0 0 24 24" fill="#54d3f3"><path d="M13.5 1 4 13.5h6L8.5 23 20 9.5h-6.5z"/></svg>';
-const BIG = { fire: ['ОГОНЬ!', 'Жми, когда на телевизоре кольцо сойдётся'], hush: ['НЕ ЖМИ', 'Правда, не надо'], brake: ['ТОРМОЗИ!', 'Жми часто-часто!'] };
-const REST = { won: ['Долетели!', 'Смотри на телевизор'], lost: ['Ой', 'Смотри на телевизор'] };
+const BIG = { fire: ['ОГОНЬ!', 'Жми по счёту'], hush: ['НЕ ЖМИ', 'Правда, не надо'], brake: ['ТОРМОЗИ!', 'Жми часто-часто!'] };
+const REST = { repair: 'Ремонт!', good: 'Есть!', oops: 'Ой!' };  // самое интересное сейчас на телевизоре
+const LOOK = { intro: ['Это твои кнопки', 'Слово появится здесь'], break: ['Новые кнопки', 'Рассмотри'], redeal: ['Кнопки сменились', 'Рассмотри'] };
 let data = null, shown = {};
 
 /* ---------- слово во всю ширину ---------- */
@@ -33,7 +34,7 @@ function draw(next) {
   document.body.className = [mode, next.look && 'look', (one || rest) && 'whole'].filter(Boolean).join(' ');
   big.hidden = !one; $('rest').hidden = !rest;
   if (one) { $('big-word').textContent = one[0]; $('big-tip').textContent = one[1]; if (shown.big !== next.key + mode) big.className = ''; shown.big = next.key + mode; measure(); }
-  if (rest) { $('rest-word').textContent = rest[0]; $('rest-tip').textContent = rest[1]; }
+  if (rest) $('rest-word').textContent = rest;
   if (next.keys) { drawKeys(next); drawOrder(next); }
   const f = next.flash;
   if (f && f.n !== shown.flash) { shown.flash = f.n; if (!first) flash(f); }
@@ -43,7 +44,7 @@ function drawKeys({ n, keys: list, jam, order: o }) {
   if (shown.n !== n) {
     shown.n = n; shown.jam = null;
     keys.replaceChildren(...list.map(k => { const b = document.createElement('button'), s = document.createElement('span'); b.type = 'button'; b.className = `key${k.art ? ' art' : ''}`; b.dataset.id = k.id; b.setAttribute('aria-label', k.text ?? k.art); if (k.art) s.innerHTML = pic(k.art); else s.textContent = k.text; b.append(s); return b; }));
-    const j = document.createElement('div'); j.id = 'jam'; j.innerHTML = `${BOLT}Замкнуло<i></i>`; keys.append(j); measure();
+    const j = document.createElement('div'); j.id = 'jam'; j.innerHTML = `${BOLT}<b>Не та кнопка</b>Пульт замкнуло<i></i>`; keys.append(j); measure();
   }
   for (const el of keys.querySelectorAll('.key')) el.classList.toggle('pair', !!o?.own && el.dataset.id === o.own);
   keys.classList.toggle('jam', !!jam);
@@ -52,15 +53,15 @@ function drawKeys({ n, keys: list, jam, order: o }) {
 
 function drawOrder({ order: o, look, flash: f }) {
   const id = o ? `${o.id}/${o.sync}` : `-${look ?? ''}`, mine = o?.own && data.keys.find(k => k.id === o.own);
-  if (mine) { order.classList.toggle('half', !!o.half); $('own').textContent = HALF[o.half] ?? (mine.text ? `Твоя: ${mine.text}` : 'Твоя мигает'); }
+  if (mine) { order.classList.toggle('half', !!o.half); $('own').textContent = HALF[o.half] ?? `Жмём вместе! ${mine.text ? `Твоя: ${mine.text}` : 'Твоя мигает'}`; }
   if (shown.order === id) return;
   const fresh = !o || shown.id !== o.id; shown.order = id; shown.id = o?.id;
-  const end = look || !f ? 'idle' : f.kind === 'lost' ? 'lost' : 'done';
-  order.className = o ? `on${o.art ? ' art' : ''}${o.own ? ' own' : ''}${o.half ? ' half' : ''}` : end;
+  // Большим шрифтом пишем только слово, которое надо крикнуть. Остальное мельче, чтобы не крикнули его
   if (!o) {
-    $('say').textContent = look ? { intro: 'Это твои кнопки', break: 'Новые кнопки', redeal: 'Кнопки сменились' }[look] : ''; word.textContent = look ? 'Запоминай' : { idle: 'Слушай', done: 'Есть!', lost: 'Поздно' }[end];
-    word.style.fontSize = '30px'; return;
+    const [title, tip] = LOOK[look] ?? [], end = look ? 'look' : !f ? 'idle' : f.kind === 'lost' ? 'lost' : 'done'; order.className = end;
+    word.textContent = title ?? { idle: 'Слушай', done: 'Есть!', lost: 'Поздно' }[end]; $('say').textContent = tip ?? ''; word.style.fontSize = ''; return;
   }
+  order.className = `on${o.art ? ' art' : ''}${o.own ? ' own' : ''}${o.half ? ' half' : ''}`;
   $('say').textContent = o.say; if (o.art) word.innerHTML = pic(o.art); else word.textContent = o.text;
   order.style.setProperty('--total', `${o.total}s`); order.style.setProperty('--from', `${o.left - o.total}s`);
   const fuse = $('fuse'); fuse.replaceWith(fuse.cloneNode()); measure();

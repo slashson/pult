@@ -63,7 +63,7 @@ export function effects(root, calm) {
   let nf = 0, nr = 0, nl = 0;
   const api = {
     all, sparks, smoke, wires, chips,
-    flash(p, size, color = 0xffa040, span = .16) { const f = flashes[nf++ % 9]; Object.assign(f, { life: span, span, size: size * (calm ? .7 : 1) }); f.m.position.copy(p); f.g.position.copy(p); f.m.material.rotation = rnd(6); f.m.material.color.set(0xffffff).multiplyScalar(calm ? .9 : 1.7); f.g.tint.set(color); },
+    flash(p, size, color = 0xffa040, span = .16) { const f = flashes[nf++ % 9]; Object.assign(f, { life: span, span, size: size * (calm() ? .7 : 1) }); f.m.position.copy(p); f.g.position.copy(p); f.m.material.rotation = rnd(6); f.m.material.color.set(0xffffff).multiplyScalar(calm() ? .9 : 1.7); f.g.tint.set(color); },
     ring(p, size, color, span = .5, face = null, power = 1.8) { const r = rings[nr++ % 9]; Object.assign(r, { life: span, span, size }); r.m.position.copy(p); r.m.material.color.set(color).multiplyScalar(power); r.face = face; if (face === 'x') r.m.rotation.set(0, PI / 2, 0); else if (face === 'floor') r.m.rotation.set(-PI / 2, 0, 0); },
     light(p, color, power) { const l = lamps[nl++ % 2]; l.l.position.copy(p); l.l.color.set(color); l.heat = Math.max(l.heat, power); },
     // Огненный шар: вспышка, искры, дым, осколки
@@ -76,9 +76,9 @@ export function effects(root, calm) {
     spray(p, count, color, force = 1, dir = null, fall = 0) { for (let i = 0; i < count; i++) { const a = rnd(2 * PI), z = rnd(-1, 1), r = Math.sqrt(1 - z * z), s = rnd(1.5, 6) * force; V.set(Math.cos(a) * r * s, z * s, Math.sin(a) * r * s); if (dir) V.addScaledVector(dir, s * 1.4); wires.spawn(p, V.x, V.y, V.z, i % 3 ? color : 0xffffff, rnd(.01, .022), rnd(.16, .34), 0, rnd(.2, .5), fall); if (i % 2) sparks.spawn(p, V.x * .5, V.y * .5, V.z * .5, color, rnd(.07, .16), rnd(.3, .8), { drag: 1.4, fall }); } },
     step(dt, wind, floor = false) {
       sparks.step(dt, wind, floor); smoke.step(dt, wind, false); wires.step(dt, wind, floor); chips.step(dt, wind, floor);
-      for (const f of flashes) { f.life -= dt; f.m.visible = f.g.visible = f.life > 0; if (f.life > 0) { const u = 1 - f.life / f.span; f.m.scale.setScalar(f.size * (.55 + .8 * Math.sqrt(u))); f.m.material.opacity = 1 - u ** 3; f.g.scale.setScalar(f.size * (2 + 1.6 * u)); f.g.material.color.copy(f.g.tint).multiplyScalar((1 - u) * (calm ? .5 : 1)); } }
+      for (const f of flashes) { f.life -= dt; f.m.visible = f.g.visible = f.life > 0; if (f.life > 0) { const u = 1 - f.life / f.span; f.m.scale.setScalar(f.size * (.55 + .8 * Math.sqrt(u))); f.m.material.opacity = 1 - u ** 3; f.g.scale.setScalar(f.size * (2 + 1.6 * u)); f.g.material.color.copy(f.g.tint).multiplyScalar((1 - u) * (calm() ? .5 : 1)); } }
       for (const r of rings) { r.life -= dt; r.m.visible = r.life > 0; if (r.life > 0) { const u = 1 - r.life / r.span; r.m.scale.setScalar(r.size * (.12 + .95 * Math.sqrt(u))); r.m.material.opacity = (1 - u) ** 2 * .9; } }
-      for (const l of lamps) { l.heat *= Math.exp(-dt * 7); l.l.intensity = l.heat * (calm ? 12 : 30); }
+      for (const l of lamps) { l.heat *= Math.exp(-dt * 7); l.l.intensity = l.heat * (calm() ? 12 : 30); }
     },
     aim(camera, tall) { sparks.mat.uniforms.tall.value = smoke.mat.uniforms.tall.value = tall; for (const r of rings) if (r.m.visible && !r.face) r.m.quaternion.copy(camera.quaternion); },
     clear() { sparks.clear(); smoke.clear(); },

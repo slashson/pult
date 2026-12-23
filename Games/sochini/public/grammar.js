@@ -79,7 +79,7 @@ const yo = (word, many) => { const at = word.toLowerCase().indexOf('ё'); return
 /* ---------- прилагательные ---------- */
 const ADJ = /(ыми|ими|ого|его|ому|ему|ый|ий|ой|ая|яя|ое|ее|ые|ие|ым|им|ом|ем|ую|юю|ых|их|ей|ою|ею)$/;
 const stressed = new Set(STRESSED.map(norm)), YE = /(лис|медвеж|волч|птич|рыб|коз|заяч|кошач|собач|охотнич)$/;
-export const isAdj = w => { const n = norm(w); return n.length > 4 && ADJ.test(n); };
+export const isAdj = w => { const n = norm(w); return n.length > 3 && ADJ.test(n); };
 // «белых» + медведи → «белые», «злого» + волк → «злой». Не похоже на прилагательное: вернёт null
 export function adjective(form, g) {
   const n = String(form).toLowerCase(), m = ADJ.exec(n); if (!m) return null;
@@ -111,11 +111,4 @@ const DEAF = { б: 'п', в: 'ф', г: 'к', д: 'т', ж: 'ш', з: 'с' };
 export function sound(word) {
   const s = norm(word).replace(/[^а-яіїєґў]/g, '').replace(/[тд]ь?ся$/, 'ца').replace(/[ьъ]/g, '').replace(/стн/g, 'сн').replace(/здн/g, 'зн').replace(/сч|зч/g, 'щ').replace(/[оа]/g, 'а').replace(/[еиыэяіїє]/g, 'и').replace(/ю/g, 'у');
   return [...s].map((c, i, a) => DEAF[c] && (i === a.length - 1 || 'пфктшсчщцх'.includes(a[i + 1])) ? DEAF[c] : c).join('').replace(/(.)\1+/g, '$1');
-}
-// Отличаются на одну букву: лишняя, пропущенная, не та или две соседние поменялись местами
-export function near(a, b) {
-  if (a === b) return true; const d = a.length - b.length; if (Math.abs(d) > 1) return false;
-  let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
-  if (d === 1) return a.slice(i + 1) === b.slice(i); if (d === -1) return a.slice(i) === b.slice(i + 1);
-  return a.slice(i + 1) === b.slice(i + 1) || a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
 }

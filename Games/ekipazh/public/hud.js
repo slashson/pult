@@ -1,5 +1,5 @@
 // Табло поверх корабля: корпус, путь, экипаж, большие слова. Рисуется из состояния игры, свои таймеры не заводит.
-import { LEGS, EVENTS, TIME, ORDER, BRAKE } from './rules.js';
+import { LEGS, EVENTS, TIME, ORDER, BRAKE, LOSS, PAIR_TIP } from './rules.js';
 import { pic } from './pics.js';
 
 const clamp = x => Math.max(0, Math.min(1, x)), out = u => 1 - (1 - clamp(u)) ** 3, spring = u => u <= 0 ? 0 : u >= 1 ? 1 : 1 - Math.cos(u * Math.PI * 1.5) * Math.exp(-u * 3.4);
@@ -33,8 +33,10 @@ aim.box.classList.add('aim');
 const badge = p => { const el = h('span.badge', String(p.number)); el.style.setProperty('--c', p.color); return el; };
 const who = p => { const el = h('span.who', badge(p), h('span', p.name)); return el; };
 const face = key => { const el = h(key.text ? 'span.word' : 'span.word.art'); if (key.text) el.textContent = key.text; else el.innerHTML = pic(key.art); return el; };
-// Кто кричал, что и у кого была кнопка
-const story = (s, people) => h('.story', who(people.get(s.by)), h('span.says', 'кричит'), face(s.key), h('span.says', 'кнопка тут:'), who(people.get(s.owner)));
+// Проспанное слово: на чьём телефоне оно было и у кого кнопка
+const story = (s, people) => h('.story', face(s.key), h('.duties', h('.duty', h('span.says', 'слово:'), who(people.get(s.by))), h('.duty', h('span.says', 'кнопка:'), who(people.get(s.owner)))));
+// Что добило корабль
+const CAUSE = { slip: (last, people) => [h('p.over', 'Последняя капля'), story(last, people)], rock: ({ late }, people) => [h('.story', h('span.says', 'Добил астероид. Мимо:'), ...late.filter(id => people.has(id)).map(id => who(people.get(id))))], whale: ({ who: id }, people) => [h('.story', h('span.says', 'Добил кит. Кита будит:'), who(people.get(id)))] };
 
 /* ---------- экипаж ---------- */
 const R = 27, ROUND = 2 * Math.PI * R;
@@ -44,14 +46,14 @@ function chip(id) {
   c.time = c.ring.querySelector('.time'); c.box.append(h('.dial', c.ring, c.num), c.name, c.note); crew.append(c.box); chips.set(id, c); return c;
 }
 function drawCrew({ game, people, clock, calm }) {
-  const show = !['lost', 'won'].includes(game.phase); set(crew, 'opacity', show ? '1' : '0');
+  const t = game.time - game.since, show = ['lost', 'won'].includes(game.phase) ? 0 : game.phase !== 'break' ? 1 : game.briefing ? 1 - clamp(t / .3) : clamp((t - TIME.briefing) / .3); set(crew, 'opacity', show.toFixed(2)); // «Разбор» читают без фишек
   for (const c of chips.values()) if (!game.seats.has(c.id)) { c.box.remove(); chips.delete(c.id); }
   for (const [id, s] of game.seats) {
-    const c = chip(id), p = people.get(id), o = game.phase === 'play' ? s.order : null, part = o ? clamp(o.left / o.total) : 0, jam = game.phase === 'play' && s.lock > 0, late = o && part < .3;
+    const c = chip(id), p = people.get(id), o = game.phase === 'play' ? s.order : null, part = o ? clamp(o.left / o.total) : 0, jam = game.phase === 'play' && s.lock > 0, late = o && part < .3, lit = clock - c.good < .35 || clock - c.bad < .5;
     const shake = calm ? 0 : jam ? Math.sin(clock * 60) * .35 : late ? Math.sin(clock * 44) * .18 : 0, pop = 1 + .1 * (1 - clamp((clock - c.good) / .3)) ** 2;
-    set(c.box, 'class', `chip${o ? ' loud' : ''}${jam ? ' jam' : ''}${late ? ' late' : ''}${p.online ? '' : ' away'}`); set(c.box, '--c', p.color);
+    set(c.box, 'class', `chip${o ? ' loud' : ''}${jam ? ' jam' : ''}${late ? ' late' : ''}${lit ? ' lit' : ''}${p.online ? '' : ' away'}`); set(c.box, '--c', p.color); set(c.box, 'order', String(s.window)); // фишки стоят в том же порядке, что и лица в окнах
     set(c.box, 'transform', `translateX(${shake.toFixed(2)}rem) scale(${pop.toFixed(3)})`); set(c.box, '--good', (.9 * (1 - clamp((clock - c.good) / .5))).toFixed(2)); set(c.box, '--bad', (.9 * (1 - clamp((clock - c.bad) / .7))).toFixed(2));
-    set(c.num, 'text', String(p.number)); set(c.name, 'text', p.name); set(c.note, 'text', !p.online ? 'нет связи' : jam ? 'замкнуло' : o ? game.silent ? 'показывает' : 'кричит' : '');
+    set(c.num, 'text', String(p.number)); set(c.name, 'text', p.name); set(c.note, 'text', !p.online ? 'нет связи' : jam ? 'замкнуло' : o ? o.own ? 'нужны двое' : game.silent ? 'показывает' : 'кричит' : '');
     set(c.time, 'strokeDashoffset', (ROUND * (1 - part)).toFixed(1)); set(c.time, 'stroke', part > .3 ? '#ffc52e' : '#ff4b34');
   }
 }
@@ -64,7 +66,7 @@ function drawHull({ game, clock, calm }, dt) {
   const u = state.hull / 100, hit = state.drop ? clamp(1 - (clock - state.drop.at) / .5) : 0, low = target < 25 && target > 0 ? .5 + .5 * Math.sin(clock * 7) : 0;
   set(hull.num, 'text', String(Math.ceil(target))); set(hull.fill, 'transform', `scaleX(${u.toFixed(3)})`); set(hull.fill, 'background', heat(u)); set(hull.ghost, 'transform', `scaleX(${(state.ghost / 100).toFixed(3)})`); set(hull.num, 'color', hit > 0 ? '#ff6250' : target < 25 ? heat(u) : '#f4f1ea');
   set(hull.box, 'transform', `translate(${calm ? 0 : (Math.sin(clock * 70) * hit * .9).toFixed(2)}rem, 0) scale(${(1 + hit * .06 + low * .015).toFixed(3)})`);
-  const d = state.drop && clock - state.drop.at < 1.3 ? state.drop : null; set(hull.drop, 'text', d ? `−${Math.max(1, Math.round(d.n))}` : ''); if (d) set(hull.drop, 'opacity', String(clamp((1.3 - (clock - d.at)) * 2).toFixed(2)));
+  const d = state.drop && clock - state.drop.at < 1.3 ? state.drop : null; set(hull.drop, 'text', d ? `−${d.n}` : ''); if (d) set(hull.drop, 'opacity', String(clamp((1.3 - (clock - d.at)) * 2).toFixed(2)));
   set(alarm, 'opacity', (Math.max(hit * .75, low * .3) * (game.phase === 'won' ? 0 : 1)).toFixed(2));
 }
 function drawRoute({ game, planet }) {
@@ -79,19 +81,19 @@ function drawRoute({ game, planet }) {
 // Длинные имена и слова: строку уменьшаем целиком, чтобы не залезла на корабль
 const fit = () => { const most = innerWidth * .55; for (const row of card.rows.children) { row.style.zoom = 1; const w = row.getBoundingClientRect().width; if (w > most) row.style.zoom = most / w; } };
 function rows(key, make) { if (state.last === key) return; state.last = key; card.rows.replaceChildren(...make()); if (key !== 'none') state.fit = true; }
-function drawCard({ game, people, planet, rank, clock, fresh }) {
+function drawCard({ game, people, planet, next, rank, fresh }) {
   const { phase, time, since } = game, t = time - since; let over = '', title = '', tip = '', at = t, list = 'none', make = () => [];
   if (phase === 'intro') { over = `Рейс ${rank + 1}. Планета ${planet.name}`; title = game.now.title; tip = game.now.tip; }
   if (phase === 'break') {
     const r = game.report;
-    if (t < TIME.briefing) { over = `Отрезок ${r.leg + 1} из ${game.legs.length} позади`; title = r.count ? 'Разбор' : 'Чисто!'; tip = r.count ? `Проспали: ${r.count}. ${r.healed ? `Подлатали: +${r.healed} %` : ''}` : `Ни одного промаха${r.healed ? `. Подлатали: +${r.healed} %` : ''}`; list = `r${r.leg}`; make = () => r.slips.map(s => story(s, people)); }
-    else { at = t - TIME.briefing; over = `Отрезок ${game.leg + 1} из ${game.legs.length}`; title = game.now.title; tip = game.now.tip; }
+    if (game.briefing) { over = `Отрезок ${r.leg + 1} из ${game.legs.length} позади`; title = r.count ? 'Разбор' : 'Чисто!'; tip = r.count ? `Проспали: ${r.count}. ${r.healed ? `Подлатали: +${r.healed} %` : ''}` : `Ни одного промаха${r.healed ? `. Подлатали: +${r.healed} %` : ''}`; list = `r${r.leg}`; make = () => r.slips.map(s => story(s, people)); }
+    else { at = t - TIME.briefing; over = `Отрезок ${game.leg + 1} из ${game.legs.length}`; title = game.now.title; tip = game.now.tip; if (game.leg === ORDER.pairFrom) { list = 'pair'; make = () => [h('p.new', PAIR_TIP)]; } }
   }
   if (phase === 'redeal') { over = game.reason === 'left' ? 'Экипажа стало меньше' : 'В экипаже пополнение'; title = 'Кнопки новые'; tip = 'Посмотрите на телефоны'; }
-  if (phase === 'lost') { at = t - 2.6; over = `До планеты ${planet.name} оставалось ${Math.max(1, Math.round((1 - game.total) * 100))} %`; title = 'Корабль погиб'; tip = 'Экипаж успел прыгнуть в шлюпку'; list = 'lost'; make = () => game.last ? [h('p.over', 'Последняя капля'), story(game.last, people)] : []; }
-  if (phase === 'won') { at = t - 1.6; over = `Рейс ${rank + 1}. Планета ${planet.name}`; title = 'Долетели!'; tip = `${game.landed > .85 ? 'Мягкая посадка' : game.landed > .4 ? 'Сели' : 'Шлёпнулись'}, корпус ${Math.ceil(game.hull)} %${fresh ? '. Рекорд!' : ''}`; list = 'won'; make = () => awards({ game, people }).map(a => h('.story', h('span.says', a.label), who(a.player))); }
+  if (phase === 'lost') { at = t - 2.6; over = `До планеты ${planet.name} оставалось ${Math.max(1, Math.round((1 - game.total) * 100))} %`; title = 'Не долетели!'; tip = 'Экипаж успел прыгнуть в шлюпку'; list = 'lost'; make = () => game.last ? CAUSE[game.last.kind](game.last, people) : []; }
+  if (phase === 'won') { at = t - 1.6; over = `Рейс ${rank + 1}. Планета ${planet.name}${fresh ? '. Рекорд!' : ''}`; title = 'Долетели!'; tip = `${game.landed > .85 ? 'Мягкая посадка' : game.landed > .4 ? 'Сели' : 'Шлёпнулись'}, корпус ${Math.ceil(game.hull)} %`; list = 'won'; make = () => [...awards({ game, people }).map(a => h('.story', h('span.says', a.label), who(a.player))), h('p.over', `Дальше планета ${next.name}!`)]; }
   rows(list, make);
-  const on = !!title && at > 0, a = out(at / .35), long = phase === 'intro' ? TIME.intro : phase === 'break' ? (t < TIME.briefing ? TIME.briefing : TIME.title) : phase === 'redeal' ? TIME.redeal : 99, bye = clamp((long - at) / .3);
+  const on = !!title && at > 0, a = out(at / .35), long = phase === 'intro' ? TIME.intro : phase === 'break' ? (game.briefing ? TIME.briefing : TIME.title) : phase === 'redeal' ? TIME.redeal : 99, bye = clamp((long - at) / .3);
   set(card.box, 'hidden', !on); if (!on) return; if (state.fit) { state.fit = false; fit(); }
   set(card.over, 'text', over); set(card.title, 'text', title); set(card.tip, 'text', tip); set(card.box, 'class', `card ${phase}`);
   set(card.box, 'opacity', Math.min(a, bye).toFixed(2)); set(card.title, 'transform', `translateX(${(-(1 - spring(at / .5)) * 9).toFixed(2)}rem)`); set(card.tip, 'transform', `translateX(${(-(1 - out((at - .12) / .4)) * 6).toFixed(2)}rem)`);
@@ -99,22 +101,24 @@ function drawCard({ game, people, planet, rank, clock, fresh }) {
 }
 
 function drawCall({ game, people, aim: spot, clock, calm }) {
-  const e = game.event; let title = '', tip = [], tone = '', big = 1, count = '', ring = null;
-  if (game.phase === 'play' && game.leg === 0 && !game.fixed && game.time - game.since > .5 && !(state.slip && clock - state.slip.at < 2.2)) { title = 'Кричите слово!'; tip = ['Оно сверху на телефоне, а кнопка у другого']; tone = 'hint'; }
+  const e = game.event, side = game.phase === 'landing' || e?.name === 'rock' ? ' side' : ''; let title = '', tip = [], tone = '', big = 1, count = '', ring = null;
+  // Подсказка висит, пока каждый хоть раз не докричится или не нажмёт сам
+  if (game.phase === 'play' && !game.leg && game.time < TIME.intro + 24 && game.time - game.since > .5 && game.list().some(s => !s.yelled && !s.pressed) && !(state.slip && clock - state.slip.at < 2.2)) { title = 'Кричите слово!'; tip = ['Оно сверху на телефоне, а кнопка у другого']; tone = 'hint'; }
+  if (game.phase === 'shock') { const part = LOSS[game.gone - 1]; title = part.title; tip = [part.tip]; tone = 'bad'; }
   if (game.phase === 'redeal') return void [call.box, aim.box, aim.count].forEach(x => set(x, x === aim.box ? 'visibility' : 'hidden', x === aim.box ? 'hidden' : true));
   if (e?.name === 'rock') {
-    const E = EVENTS.rock, last = e.results.at(-1), since = last ? e.t - (e.waves[e.wave - 1] + E.window) : 9, at = e.waves[e.wave];
-    title = 'Астероид!'; tip = ['Все вместе жмите «Огонь» по счёту']; tone = 'rock';
-    if (last && since < 1.5) { title = last.all ? 'В щепки!' : 'Зацепило!'; tip = last.all ? ['Попали все'] : ['Мимо:', ...last.late.flatMap(id => people.has(id) ? [who(people.get(id))] : [])]; tone = last.all ? 'good' : 'bad'; big = spring(since / .35); }
-    if (at !== undefined && !(last && since < .5)) { const left = at - e.t, n = Math.ceil(left / E.beat - .001); ring = clamp(left / (E.beat * 3.4)); count = left > E.beat * 3.02 ? '' : left > .02 ? String(n) : left > -E.window ? 'Огонь!' : ''; }
+    const E = EVENTS.rock, last = e.results.at(-1), since = last ? e.t - last.t : 9, at = e.waves[e.wave], all = !last?.late.length;
+    title = last ? 'Ещё один!' : 'Астероид!'; tip = ['Все вместе жмите «Огонь» по счёту']; tone = 'rock';
+    if (last && (at === undefined || since < 1)) { title = all ? 'Вдребезги!' : 'Зацепило!'; tip = all ? ['Попали все'] : ['Мимо:', ...last.late.flatMap(id => people.has(id) ? [who(people.get(id))] : [])]; tone = all ? 'good' : 'bad'; big = spring(since / .35); }
+    if (at !== undefined && !(last && since < .5)) { const left = at - e.t, n = Math.ceil(left / E.beat - .001); ring = clamp(left / (E.beat * 3.4)); count = left > E.beat * 3.001 ? '' : left > .02 ? String(n) : left > -E.window ? 'Огонь!' : ''; }
   }
   if (e?.name === 'whale') {
     title = 'Тсс! Кит спит'; tip = ['Никому ничего не жать']; tone = 'calm';
     if (e.woke) { title = 'Кит проснулся!'; tip = ['Кита будит', who(people.get(e.woke))]; tone = 'bad'; } else if (e.end !== null) { title = 'Не разбудили'; tip = ['Кит подтолкнул корабль хвостом']; tone = 'good'; }
   }
-  if (game.phase === 'landing') { title = 'Тормозите!'; tip = ['Все вместе, часто-часто']; tone = 'rock'; }
-  const key = title + tone + (e ? e.wave + (e.woke ?? '') : ''); if (state.call !== key) { state.call = key; state.callAt = clock; set(call.title, 'text', title); call.tip.replaceChildren(...tip); set(call.box, 'class', `call ${tone}`); }
-  const u = spring((clock - state.callAt) / .4); set(call.box, 'hidden', !title); if (title) set(call.box, 'transform', `${game.phase === 'landing' ? '' : 'translateX(-50%) '}scale(${(calm ? 1 : .7 + .3 * u * big).toFixed(3)})`);
+  if (game.phase === 'landing') { title = 'Тормозите!'; tip = ['Все вместе жмите часто-часто']; tone = 'rock'; }
+  const key = title + tone + (e ? e.wave + (e.woke ?? '') : ''); if (state.call !== key) { state.call = key; state.callAt = clock; set(call.title, 'text', title); call.tip.replaceChildren(...tip); set(call.box, 'class', `call ${tone}${side}`); }
+  const u = spring((clock - state.callAt) / .4); set(call.box, 'hidden', !title); if (title) set(call.box, 'transform', `${side ? '' : 'translateX(-50%) '}scale(${(calm ? 1 : .7 + .3 * u * big).toFixed(3)})`);
   // Кольцо сходится к прицелу: сошлось, значит огонь
   set(aim.box, 'visibility', ring === null ? 'hidden' : 'visible'); set(aim.count, 'hidden', !count);
   if (ring !== null) {
@@ -124,8 +128,9 @@ function drawCall({ game, people, aim: spot, clock, calm }) {
   }
 }
 
-function drawSlip({ clock, people }) {
-  const s = state.slip, on = s && clock - s.at < 1.9; set(slip, 'hidden', !on); if (!on) return;
+function drawSlip({ game, clock }) {
+  const s = state.slip, on = s && clock - s.at < 1.9 && !['break', 'redeal', 'landing'].includes(game.phase); // там на этом месте титры
+  set(slip, 'hidden', !on); if (!on) return;
   if (state.slipShown !== s) { state.slipShown = s; slip.replaceChildren(h('small', 'Проспали'), face(s.key)); }
   const u = spring((clock - s.at) / .3); set(slip, 'transform', `translateX(${(-(1 - u) * 12).toFixed(2)}rem) rotate(-2deg)`); set(slip, 'opacity', clamp((1.9 - (clock - s.at)) * 4).toFixed(2));
 }
@@ -137,11 +142,12 @@ function drawBrake({ game }) {
 /* ---------- награды за партию ---------- */
 function awards({ game, people }) {
   const seats = game.list().filter(s => people.has(s.id)), top = (value, least) => { const s = [...seats].sort((a, b) => value(b) - value(a))[0]; return s && value(s) >= least ? people.get(s.id) : null; };
-  return [['Громче всех', top(s => s.yelled, 3)], ['Быстрые руки', top(s => s.pressed, 3)], ['Замыкает чаще всех', top(s => s.shorts, 3)]].filter(a => a[1]).map(([label, player]) => ({ label, player }));
+  return [['Громче всех', top(s => s.yelled, 3)], ['Золотые руки', top(s => s.pressed, 3)], ['Замыкает чаще всех', top(s => s.shorts, 3)]].filter(a => a[1]).map(([label, player]) => ({ label, player }));
 }
 
 export const hud = {
   awards,
+  show(on) { root.style.visibility = on ? '' : 'hidden'; }, // под правилами, паузой и итогами лаунчера табло только мешает читать
   step(dt, world) {
     drawHull(world, dt); drawRoute(world); drawCrew(world); drawCard(world); drawCall(world); drawSlip(world); drawBrake(world);
     const { game } = world; set(visor, 'opacity', world.game.silent ? '1' : '0'); set(root, 'class', `${game.phase}${game.silent ? ' silent' : ''}`);
@@ -149,7 +155,7 @@ export const hud = {
   },
   react(e, { clock }) {
     if (e.type === 'fix') { for (const id of [e.by, e.owner]) if (chips.has(id)) chips.get(id).good = clock; }
-    if (e.type === 'miss') { if (chips.has(e.by)) chips.get(e.by).bad = clock; state.slip = { key: e.key, at: clock }; }
+    if (e.type === 'miss') { for (const id of [e.by, e.owner]) if (chips.has(id)) chips.get(id).bad = clock; state.slip = { key: e.key, at: clock }; }
     if (e.type === 'short' && chips.has(e.who)) chips.get(e.who).bad = clock;
     if (e.damage) state.drop = { n: e.damage, at: clock };
   },
