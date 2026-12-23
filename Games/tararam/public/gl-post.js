@@ -2,7 +2,7 @@
 import { DOWN_FS, UP_FS, FINAL_FS } from './gl-shaders.js';
 
 export function createPost(G) {
-  const down = G.program(null, DOWN_FS, 'сияние вниз'), up = G.program(null, UP_FS, 'сияние вверх'), final = G.program(null, FINAL_FS, 'кадр'), steps = [], scene = G.target(4, 4);
+  const down = G.program(null, DOWN_FS, 'сияние вниз'), up = G.program(null, UP_FS, 'сияние вверх'), final = G.program(null, FINAL_FS, 'кадр'), steps = [], scene = G.target(4, 4, { wrap: G.gl.MIRRORED_REPEAT });
   return {
     scene,
     size(w, h) { scene.size(w, h); let a = w, b = h; for (let i = 0; i < 6; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); if (steps[i]) steps[i].size(a, b); else steps[i] = G.target(a, b); } },

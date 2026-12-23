@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{width:100vw;height:100vh;display:block}</style><canvas id="view"></canvas>
+<script type="module">
+// Арт для меню, кладёт public/art.jpg и public/thumb.jpg:
+// node Games/tararam/tools/shot.mjs "art.html?save=1" art.png 2560 1440 && node Games/tararam/tools/shot.mjs "art.html?save=1&thumb=1" thumb.png 1536 864
+// Слева сонная синь под название игры, справа двое летят в неё, и за ними расходится цвет
+import { createStage } from '/stage.js'; import { demo } from '/demo-level.js'; 
+const q = new URLSearchParams(location.search), num = (k, d) => +(q.get(k) ?? d), DT = 1 / 60, canvas = document.getElementById('view');
+const X = num('x', 2700), TOP = x => -90 - Math.sin((x - 1720) * .002) * 160;
+const stage = await createStage(canvas, { colors: ['#ff5a5f', '#2ec4ff'], names: ['', ''] });
+const level = { ...demo('bor'), id: q.get('id') ?? 'art', n: 1, bpm: 112, kind: 'free', song: 'bor', start: { x: X, y: TOP(X) }, things: [], ledges: [] };
+await stage.open(level); stage.scene.quality = 1; for (const k of ['behind', 'actors', 'front', 'fx', 'light']) if (stage.tsyts[k]) stage.tsyts[k] = () => {}; const { scene } = stage;
+// Кто где и в какой позе: [поза, x, y, vx, vy, секунд в позе]
+const PLAY = { tara: [q.get('tp') ?? 'jump', num('ax', -60), num('ay', 150), -420, num('av', -700), num('at', .16)], ram: [q.get('rp') ?? 'jump', num('bx', 130), num('by', 60), -420, num('bv', -500), num('bt', .45)] };
+async function shoot(cam, wake) {
+  stage.time = 6; stage.beat = 12; Object.assign(stage.sim.cam, cam); stage.sim.meter = 0; const n = 110, list = [[stage.sim.heroes[0], PLAY.tara], [stage.sim.heroes[1], PLAY.ram]];
+  for (let i = 0; i < n; i++) {
+    const left = (n - 1 - i) * DT;
+    for (const [h, [pose, x, y, vx, vy, t]] of list) { const now = left <= t ? pose : pose === 'jump' ? 'run' : 'jump'; if (h.pose !== now) { h.pose = now; h.t = 0; if (now === 'jump') stage.fx.event?.({ type: 'jump', hero: h.i, x: h.x, y: h.y }, stage.ctx); } h.t += DT; Object.assign(h, { face: -1, vx, vy, x: X + x - vx * left, y: TOP(X) - y - (left <= t ? vy * left : vy * t), ground: now === 'run', slope: 0, land: 0, safe: 0, power: false, on: null }); }
+    if (i === n - Math.round(num('wt', .5) / DT)) for (const [dx, dy, r, pw] of wake) scene.wake(X + dx, TOP(X) + dy, r, pw);
+    stage.time += DT; stage.beat += DT * 1.87; stage.draw(DT); if (i % 20 === 0) await new Promise(r => setTimeout(r));
+  }
+}
+const jpeg = async (file, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(canvas, 0, 0, w, h); const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)); await fetch(`/public/${file}`, { method: 'PUT', body: blob }); return `${file} ${Math.round(blob.size / 1024)} КБ`; };
+const WAKE = [[num('wx', q.has('thumb') ? 490 : 420), -120, num('wr', 420), num('wp', 1)], [1000, -100, 700, 1]];
+const wide = { x: X - num('dx', 170), y: TOP(X) - num('dy', 190), h: num('h', 560) }, near = { x: X - num('tx', 115), y: TOP(X) - num('ty', 185), h: num('th', 460) };
+const thumb = q.has('thumb'); await shoot(thumb ? near : wide, WAKE);
+if (q.get('save')) window.report = await (thumb ? jpeg('thumb.jpg', 768, 432) : jpeg('art.jpg', 1920, 1080));
+window.done = true;
+</script>

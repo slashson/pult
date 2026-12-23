@@ -8,7 +8,7 @@ const CELL = 16, REACH = 640, HALF = 540;   // точка карты пробу�
 export async function createScene(canvas, { calm = false, quality = 1 } = {}) {
   const G = createGL(canvas), { gl } = G, post = createPost(G), noise = G.image(grain(), {});
   const P = { sprite: G.program(SPRITE_VS, SPRITE_FS, 'вещи'), solid: G.program(SOLID_VS, SOLID_FS, 'земля'), mask: G.program(SOLID_VS, MASK_FS, 'маска'), sky: G.program(null, SKY_FS, 'небо'), air: G.program(null, AIR_FS, 'воздух'), wake: G.program(null, WAKE_FS, 'пробуждение'), blur: G.program(null, BLUR_FS, 'размытие') };
-  let art = null, world = null, map = null, brush = null, stage = null, wake = [], solid = null, left = 0, stamps = [], lights = [], loaded = '';
+  let art = null, world = null, map = null, brush = null, stage = null, wake = [], solid = null, left = 0, stamps = [], lights = [], loaded = '', clock = 0;
   const scene = { G, calm, quality, lights, get art() { return art; }, get world() { return world; } };
 
   scene.load = async w => {
@@ -24,15 +24,15 @@ export async function createScene(canvas, { calm = false, quality = 1 } = {}) {
     G.into(c); G.full(P.blur, { t: a, px: [1.05 / w, 0] }); G.into(a); G.full(P.blur, { t: c, px: [0, 1.05 / h] }); solid = a; c.free();
   };
   // Разбудить круг мира. power: насколько дальше обычного побежит цвет (1 как от шага, 3 на весь экран)
-  scene.wake = (x, y, r = 60, power = 1) => { if (stamps.length < 24) stamps.push([x, y, r, power]); };
-  scene.asleep = () => { for (const t of wake) G.into(t, [0, 0, 0, 0]); };
+  scene.wake = (x, y, r = 60, power = 1) => { if (stamps.length < 24) stamps.push([x, y, r, power]); const far = r + (power - .35) * REACH; for (const l of map?.lights ?? []) if (l.at === undefined) { const d = Math.hypot(l.x - x, l.y - y); if (d < far) l.at = clock + d / 820; } }; // лампы мира зажигаются, когда до них дошёл цвет
+  scene.asleep = () => { for (const t of wake) G.into(t, [0, 0, 0, 0]); for (const l of map?.lights ?? []) l.at = undefined; };
   scene.light = (x, y, r, color, power = 1) => { lights.push({ x, y, r, color, power }); };
 
   function spread(dt) {
     left = Math.min(left + dt, .06); const [x0, y0, W, H] = map.rect;
     while (left >= 1 / 60) {
       left -= 1 / 60; const [from, to] = wake, u = new Float32Array(96); stamps.forEach(([x, y, r, p], i) => u.set([x - x0, y - y0, r, p], i * 4));
-      G.blend(null); G.into(to); G.full(P.wake, { t: from, px: [1 / from.w, 1 / from.h], uSize: [W, H], uFall: CELL / REACH, uDt: 1 / 60, uCount: stamps.length, uStamp: u }); stamps = []; wake.reverse();
+      G.blend(null); G.into(to); G.full(P.wake, { t: from, uNoise: noise, px: [1 / from.w, 1 / from.h], uSize: [W, H], uFall: CELL / REACH, uDt: 1 / 60, uCount: stamps.length, uStamp: u }); stamps = []; wake.reverse();
     }
   }
 
@@ -40,16 +40,16 @@ export async function createScene(canvas, { calm = false, quality = 1 } = {}) {
   scene.frame = ({ cam, time, dt, beat = 0, heroes = [], fx = {}, draw = {} }) => {
     const k = Math.min(devicePixelRatio || 1, 2), W = Math.max(1, Math.round(innerWidth * k)), H = Math.max(1, Math.round(innerHeight * k)); if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
     const w = Math.max(2, Math.round(W * scene.quality)), h = Math.max(2, Math.round(H * scene.quality)), aspect = W / H; post.size(w, h); if (!map) { G.into(null, [.02, .02, .05, 1]); return; }
-    spread(dt); const L = world.look, shake = fx.shake ?? [0, 0, 0], hh = cam.h / 2 * (1 - (fx.zoom ?? 0)), view = [cam.x + shake[0], cam.y + shake[1], hh * aspect, hh], pulse = Math.max(0, 1 - (beat % 1) * 2.2) ** 2;
-    lights.length = 0; for (const l of map.lights) if (Math.abs(l.x - view[0]) < view[2] + l.r && Math.abs(l.y - view[1]) < view[3] + l.r) lights.push(l);
+    clock += dt; spread(dt); const L = world.look, shake = fx.shake ?? [0, 0, 0], hh = cam.h / 2 * (1 - (fx.zoom ?? 0)), view = [cam.x + shake[0], cam.y + shake[1], hh * aspect, hh], pulse = Math.max(0, 1 - (beat % 1) * 2.2) ** 2;
+    lights.length = 0; for (const l of map.lights) if (Math.abs(l.x - view[0]) < view[2] + l.r && Math.abs(l.y - view[1]) < view[3] + l.r) { const k = l.always ? 1 : l.at === undefined ? 0 : Math.max(0, Math.min(1, (clock - l.at) * 2)); if (k > 0) lights.push(k < 1 ? { ...l, power: l.power * k * (1.6 - .6 * k) } : l); }
     draw.light?.(scene.light); const lamps = lights.map(l => ({ ...l, far: Math.hypot(l.x - view[0], l.y - view[1]) / l.r - l.power })).sort((a, b) => a.far - b.far).slice(0, 16), uL = new Float32Array(64), uLC = new Float32Array(48); lamps.forEach((l, i) => { uL.set([l.x, l.y, l.r, l.power], i * 4); uLC.set(l.color, i * 3); });
     const hero = new Float32Array(8); heroes.slice(0, 2).forEach((q, i) => hero.set([q.x, q.y, q.vx ?? 0, 1], i * 4)); if (heroes.length < 2) hero.set([-1e6, 0, 0, 0], 4);
     const base = { uCam: view, uWorld: map.rect, uWake: wake[0], uSolid: solid, uNoise: noise, uTime: time, uBeat: pulse, uWind: L.wind ?? 1, uAspect: aspect, uRef: map.ref, uSleepA: L.sleep[0], uSleepB: L.sleep[1], uSleepC: L.sleep[2], uEdge: L.edge, uHero: hero, uN: lamps.length, uL, uLC };
     const sprite = { ...base, uColor: art.color, uNormal: art.normal };
-    const paint = (batch, o, from, count) => { G.use(P.sprite, { ...sprite, uView: o.view ?? view, uPlay: o.play ?? 1, uFog: o.fog ?? [0, 0, 0, 0], uFogS: o.fogS ?? o.fog ?? [0, 0, 0, 0], uFogLow: o.fogLow ?? 0, uLit: o.lit ?? 1, uShade: o.shade ?? 1, uTone: o.tone ?? [1, 1, 1] }); G.blend('over'); batch.draw(from, count); };
+    const paint = (batch, o, from, count) => { G.use(P.sprite, { ...sprite, uView: o.view ?? view, uPlay: o.play ?? 1, uFog: o.fog ?? [0, 0, 0, 0], uFogS: o.fogS ?? o.fog ?? [0, 0, 0, 0], uFogLow: o.fogLow ?? 0, uLit: o.lit ?? 1, uShade: o.shade ?? 1, uTone: o.tone ?? [1, 1, 1], uNear: o.f > 1 ? 1 : 0 }); G.blend('over'); batch.draw(from, count); };
     const air = (a, par) => { G.blend('over'); G.full(P.air, { ...base, uMist: a.mist, uMistS: a.mistS ?? a.mist, uRays: a.rays ?? [0, 0, 0, 0], uSun: L.sky.sun, uPar: par, uLow: a.low ?? .1 }); };
     const layer = l => {
-      if (l.kind !== 'play') { const z = 1 + (hh / HALF - 1) * Math.min(1, l.f + .1), v = [view[0] * l.f, (view[1] - map.ref) * l.fy, HALF * z * aspect, HALF * z]; const [from, count] = l.range(v); if (count) paint(l.batch, { ...l, view: v, play: 0, lit: 0, shade: 0 }, from, count); }
+      if (l.kind !== 'play') { const z = 1 + (hh / HALF - 1) * Math.min(1, l.f + .1), v = [view[0] * l.f, l.f > 1 ? Math.max(-70, Math.min(70, (view[1] - map.ref) * .12)) : (view[1] - map.ref) * l.fy, HALF * z * aspect, HALF * z]; /* ближний план держится у края экрана, на какой бы высоте ни бежали */ const [from, count] = l.range(v); if (count) paint(l.batch, { ...l, view: v, play: 0, lit: 0, shade: 0 }, from, count); }
       else { const [from, count] = l.range(view); if (count) paint(l.batch, l, from, count); }
       if (l.air) air(l.air, l.f);
     };
@@ -59,7 +59,7 @@ export async function createScene(canvas, { calm = false, quality = 1 } = {}) {
     for (const l of map.far) layer(l);
     layer(map.back); live(draw.behind);
     G.blend(null); for (const f of map.fills) { const t = art.tiles.get(f.tile); G.use(P.solid, { ...base, uView: view, uTile: t.color, uTileN: t.normal, uSize: [t.w, t.h], uDeep: f.deep, uTone: f.tone ?? [1, 1, 1] }); f.draw(); }
-    layer(map.edge); layer(map.mid); live(draw.actors); layer(map.front); live(draw.fx, { shade: 0 });
+    layer(map.edge); layer(map.mid); live(draw.actors, { shade: .25 }); layer(map.front); live(draw.fx, { shade: 0 });
     for (const l of map.near) layer(l); if (L.air) air(L.air, 1);
     post.render(noise, { ...L.grade, time, punch: fx.punch, flash: fx.flash, flashColor: fx.flashColor, speed: calm ? undefined : fx.speed, fade: fx.fade, waves: calm ? [] : (fx.waves ?? []).map(q => [(q.x - view[0]) / view[2] * .5 + .5, .5 - (q.y - view[1]) / view[3] * .5, q.r / view[3] * .5, q.power]) });
     scene.view = view;

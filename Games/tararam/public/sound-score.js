@@ -8,10 +8,12 @@ const hash = n => { let x = Math.imul(n ^ n >>> 15, 0x2c1b3c6d); x = Math.imul(x
 
 export function chord(name, up = 0) {
   const [, l, sign, kind] = /^([A-G])([#b]?)(.*)$/.exec(name), root = mod(PC[l.toLowerCase()] + (sign === '#') - (sign === 'b') + up);
-  if (!KIND[kind]) throw new Error(`Аккорд ${name}`); return { name, root, steps: KIND[kind], tones: KIND[kind].map(s => mod(root + s)), minor: KIND[kind][1] === 3 };
+  if (!KIND[kind]) throw new Error(`Аккорд ${name}`);
+  const steps = KIND[kind], tones = steps.map(s => mod(root + s)); // open: чем играть аккорд рукой, без соседних полутонов: в maj7 тонику берёт бас, в m9 нона у мелодии
+  return { name, root, steps, tones, minor: steps[1] === 3, open: tones.filter((_, i) => !(steps[i] === 0 && steps.includes(11)) && !(steps[i] === 14 && steps[1] === 3)) };
 }
 // i-й снизу звук аккорда, начиная с ноты low и вверх сколько угодно
-export function rung(ch, low, i) { const list = []; for (let m = low; list.length <= i; m++) if (ch.tones.includes(mod(m))) list.push(m); return list[i]; }
+export function rung(ch, low, i) { const list = []; for (let m = low; list.length <= i; m++) if (ch.open.includes(mod(m))) list.push(m); return list[i]; }
 export const above = (pc, low) => low + mod(pc - low); // ближайшая такая нота не ниже low
 // Сдвиг по ступеням лада: вторые голоса в терцию
 function walk(scale, m, steps) { let n = m; const dir = Math.sign(steps); for (let k = Math.abs(steps); k > 0;) { n += dir; if (scale.includes(mod(n))) k--; } return n; }
@@ -26,7 +28,7 @@ export function compile(song) {
   for (const [index, name] of song.form.entries()) {
     const part = song.parts[name], { up = 0, dyn = 1, swing = song.swing ?? [.25, .5] } = part, names = bars(part.chords), n = names.length, plan = names.map(b => { const list = b.split(/\s+/); return list.map((c, i) => ({ b: i * 4 / list.length, d: 4 / list.length, ch: chord(c, up) })); });
     if (index === (song.loop ?? 0)) loop = at; marks.push({ beat: at, name, bars: n });
-    plan.forEach((bar, i) => bar.forEach(c => chords.push({ b: at + i * 4 + c.b, d: c.d, ...c.ch })));
+    plan.forEach((bar, i) => bar.forEach(c => chords.push({ b: at + i * 4 + c.b, d: c.d, ...c.ch, home: mod(song.home + up), sad: part.minor ?? song.minor })));
     const chordAt = b => { const bar = plan[Math.min(n - 1, Math.floor(b / 4 + 1e-6))]; return bar.findLast(c => c.b <= b % 4 + 1e-6).ch; };
     const nextRoot = b => { const now = chordAt(b); for (let q = Math.floor(b) + 1; q < n * 4; q++) if (chordAt(q).root !== now.root) return chordAt(q).root; return chord(bars(song.parts[song.form[(index + 1) % song.form.length]].chords)[0].split(/\s+/)[0], song.parts[song.form[(index + 1) % song.form.length]].up ?? 0).root; };
     const tune = (text, who) => { // ноты: имя с октавой, /длина в шестнадцатых (держится до следующей), знаки ' коротко, ! громко, , тихо, ^ подъезд, ~ съезд
@@ -42,7 +44,9 @@ export function compile(song) {
       };
       const copy = /^@(\w+)([+-]\d+)$/.exec(text);
       if (copy) { // второй голос: та же мелодия на столько ступеней в стороне, длинные ноты только из аккорда
-        const scale = song.scale.map(p => mod(p + up)), steps = +copy[2]; for (const q of tune(part[copy[1]], copy[1])) { const ch = chordAt(q.b); let m = walk(scale, scale.includes(mod(q.m)) ? q.m : q.m + Math.sign(steps), steps); if (q.d >= .5 || q.b % 1 < .01) for (let k = 1; !ch.tones.includes(mod(m)) && k < 5; k++) m += (k % 2 ? 1 : -1) * k * -Math.sign(steps); put(q.b, q.d, q.s.includes('!') ? 1 : .8, m, q.s); }
+        const scale = (part.scale ?? song.scale).map(p => mod(p + up)), steps = +copy[2]; for (const q of tune(part[copy[1]], copy[1])) { const ch = chordAt(q.b), aim = walk(scale, scale.includes(mod(q.m)) ? q.m : q.m + Math.sign(steps), steps); let m = aim;
+          if (q.d >= .5 || q.b % 1 < .01) for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) if (ch.tones.includes(mod(aim + k)) && Math.abs(aim + k - q.m) > 2) { m = aim + k; break; }
+          put(q.b, q.d, q.s.includes('!') ? 1 : .8, m, q.s); }
         return;
       }
       if (as === 'tune') { for (const q of tune(text, track)) put(q.b, q.d * (q.s.includes('\'') ? .5 : strip.short ?? .96), q.s.includes('!') ? 1.12 : q.s.includes(',') ? .55 : .85, q.m, q.s); return; }
@@ -52,7 +56,10 @@ export function compile(song) {
         cells.forEach((c, k) => {
           if (c === '.' || c === '-') return; const b = i * 4 + k * step, ch = chordAt(b); let hold = 1; while (cells[k + hold] === '-') hold++; const d = (hold - 1 + short) * step;
           if (as === 'hit') { if (c === 'r') for (let j = 0; j < 4; j++) put(b + j * step / 4, step / 4, .3 + .12 * j, -1); else put(b, d, VEL[c], -1); }
-          if (as === 'stab') for (let j = 0; j < size; j++) put(b + j * (strip.roll ?? 0) * (k * step % 1 === .5 ? .5 : 1), d, VEL[c] / Math.sqrt(size), rung(ch, low + up, j));
+          if (as === 'stab') for (let from = b, end = b + d; from < end - .01;) { // аккорд сменился посреди такта: берём новый
+            const now = chordAt(from), turn = plan[i].find(p => i * 4 + p.b > from + .01 && i * 4 + p.b < end - .3), to = turn ? i * 4 + turn.b : end;
+            for (let j = 0; j < size; j++) put(from + j * (strip.roll ?? 0) * (k * step % 1 === .5 ? .5 : 1), to - from, VEL[c] / Math.sqrt(size), rung(now, low + up, j)); from = to;
+          }
           if (as === 'arp') put(b, d, .85, rung(ch, low + up, parseInt(c, 16)));
           if (as === 'bass') {
             const root = above(ch.root, low), next = above(nextRoot(b), low), near = Math.abs(next - 12 - root) < Math.abs(next - root) && next - 12 >= low - 5 ? next - 12 : next;

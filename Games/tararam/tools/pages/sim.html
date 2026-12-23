@@ -1,0 +1,42 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Полигон физики</title>
+<style>body { margin: 0; overflow: hidden; background: #f4f1ea; } canvas { display: block; width: 100vw; height: 100vh; }</style>
+<canvas id="c"></canvas>
+<script type="module">
+/* Полигон линиями. Играть: ?level=0 (или 1, или bor-1 из levels-bor-1.js). Первый: WASD бег, пробел прыжок (держать: парить, клубок), F бац, S плюх. Второй: стрелки, Enter прыжок, правый Shift бац, вниз плюх.
+   Проиграть запись: ?run=poligon   Снимки в моменты: ?run=poligon&at=1,2.5,4 (секунды)   Посмотреть место: ?level=0&look=120,4,1600 (клетка, высота, высота вида) */
+import { createSim, DT } from '/sim.js'; import { LEVELS } from '/levels-test.js'; import { draw } from './sim-draw.js';
+const q = new URLSearchParams(location.search), canvas = document.getElementById('c'), ctx = canvas.getContext('2d'), shotMode = q.has('at');
+async function find(id) {
+  const all = LEVELS.map(f => f()); if (/^\d+$/.test(id)) return all[+id]; const own = all.find(l => l.id === id); if (own) return own;
+  return (await import(`/levels-${id}.js`)).default;
+}
+const run = q.has('run') ? await (await fetch(`/tools/runs/${q.get('run')}.json`)).json() : null, level = await find(run?.level ?? q.get('level') ?? '0');
+const size = () => { canvas.width = innerWidth; canvas.height = innerHeight; };
+let sim = createSim(level), frame = 0, trails = [[], []]; const beatOf = f => (run?.beat0 ?? 0) + f * DT * level.bpm / 60;
+// Запись: { level, inputs: [[шагов, a, b], …] }, a и b: [x, hold, up, side, down, tap]; свайпы только на первом шаге куска
+const flat = run ? run.inputs.flatMap(([n, a, b]) => Array.from({ length: n }, (_, i) => [a, b].map(([x, hold, up = 0, side = 0, down = 0, tap = 0]) => i ? { x, hold } : { x, hold, up, side, down, tap }))) : [];
+const play = () => { sim.step(DT, flat[frame] ?? [], beatOf(frame + 1)); frame++; sim.events.length = 0; sim.heroes.forEach((h, i) => trails[i].push([h.x, h.y - 52])); };
+const show = () => { size(); sim.aspect = canvas.width / canvas.height; draw(ctx, sim, { w: canvas.width, h: canvas.height, trails: trails.map(t => t.slice(-240)) }); };
+
+if (shotMode) {
+  const marks = q.get('at').split(','); window.shots = marks; size();
+  window.show = async t => { if (+t / DT < frame) { sim = createSim(level); frame = 0; trails = [[], []]; } while (frame < +t / DT) play(); show(); window.report = `${t} с: ${sim.heroes.map(h => `${h.pose} ${(h.x / 60).toFixed(1)},${(-h.y / 60).toFixed(1)}`).join(' | ')}`; };
+  window.done = true;
+} else if (q.has('look')) { // просто посмотреть место
+  const [c, h, high = 1080] = q.get('look').split(',').map(Number); size(); Object.assign(sim.cam, { x: c * 60, y: -h * 60, h: high }); draw(ctx, sim, { w: canvas.width, h: canvas.height }); window.done = true;
+} else {
+  const keys = new Set(), hit = [{}, {}], since = [0, 0]; let old = 0, beat = 0;
+  const ACT = { Space: [0, 'up'], KeyF: [0, 'tap'], KeyS: [0, 'down'], Enter: [1, 'up'], ShiftRight: [1, 'tap'], ArrowDown: [1, 'down'] }, HOLD = [['Space', 'KeyC'], ['Enter', 'Slash']], RUN = [['KeyA', 'KeyD'], ['ArrowLeft', 'ArrowRight']];
+  addEventListener('keydown', e => { e.preventDefault(); if (e.repeat) return; keys.add(e.code); const a = ACT[e.code]; if (a) hit[a[0]][a[1]] = 1; if (e.code === 'KeyR') sim = createSim(level); }); addEventListener('keyup', e => keys.delete(e.code));
+  const tick = now => {
+    const dt = Math.min(.05, (now - old) / 1000 || 0); old = now;
+    if (run) { for (let i = 0; i < Math.round(dt / DT) && frame < flat.length; i++) play(); }
+    else {
+      const inputs = [0, 1].map(i => { const held = HOLD[i].some(k => keys.has(k)); since[i] = held ? since[i] + dt : 0; const me = { x: (keys.has(RUN[i][1]) ? 1 : 0) - (keys.has(RUN[i][0]) ? 1 : 0), hold: held ? since[i] > .12 ? 2 : 1 : 0, ...hit[i] }; hit[i] = {}; return me; });
+      beat += dt * level.bpm / 60; sim.step(dt, inputs, beat); for (const e of sim.events) if (e.type === 'rewind') { beat = e.beat; sim.jump(beat); } sim.events.length = 0; sim.heroes.forEach((h, i) => trails[i].push([h.x, h.y - 52]));
+    }
+    show(); requestAnimationFrame(tick);
+  };
+  window.done = true; requestAnimationFrame(tick);
+}
+</script></html>

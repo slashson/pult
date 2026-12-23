@@ -27,10 +27,10 @@ const scratch = (sr, seed, path) => { // иголку дёрнули: шум и 
 const bubble = (sr, f, up, seed) => { const x = make(sr, .22); osc(x, sr, SINE, { f: t => f * (1 + up * (t / .12) ** 1.6), level: env([[0, 0], [.012, 1], [.1, .7], [.13, 0], [1, 0]]) }); osc(x, sr, SINE, { at: .1, f: t => f * 2.1 * (1 + up * t * 9), level: fall(.02), }); return noise(x, sr, { dur: .1, level: fall(.03, .01), cut: f * 2, q: 3, gain: .12, seed }); };
 
 const DRUMS = {
-  kickWood: [1, (sr) => { const x = drop(sr, .5, 150, 58, .022, .13); ring(x, sr, 176, .35, .045); noise(x, sr, { dur: .03, level: fall(.005), cut: 1500, gain: .55 }); return drive(x, 1.5); }],
-  kickRoom: [1, (sr) => { const x = drop(sr, .5, 170, 52, .02, .15); noise(x, sr, { dur: .03, level: fall(.004), cut: 2800, gain: .6 }); noise(x, sr, { dur: .2, level: fall(.05, .004), cut: 220, gain: .4 }); return drive(x, 1.7); }],
-  kickHouse: [1, (sr) => { const x = drop(sr, .55, 240, 49, .026, .19); noise(x, sr, { dur: .02, level: fall(.0025), cut: 3600, gain: .8 }); return drive(x, 2.4); }],
-  kickBig: [1, (sr) => { const x = drop(sr, 1.1, 120, 44, .035, .3); ring(x, sr, 92, .4, .16); noise(x, sr, { dur: .3, level: fall(.06), cut: 300, gain: .8 }); noise(x, sr, { dur: .03, level: fall(.005), cut: 1900, gain: .5 }); return drive(x, 1.8); }],
+  kickWood: [1, (sr) => { const x = drop(sr, .5, 150, 58, .022, .13); ring(x, sr, 188, .6, .045); ring(x, sr, 412, .35, .02); noise(x, sr, { dur: .03, level: fall(.006), cut: 1700, gain: 1.3 }); return drive(x, 1.9); }],
+  kickRoom: [1, (sr) => { const x = drop(sr, .5, 170, 52, .02, .15); ring(x, sr, 210, .45, .035); noise(x, sr, { dur: .03, level: fall(.005), cut: 2800, gain: 1.4 }); noise(x, sr, { dur: .2, level: fall(.05, .004), cut: 260, gain: .5 }); return drive(x, 2.1); }],
+  kickHouse: [1, (sr) => { const x = drop(sr, .55, 240, 49, .026, .19); ring(x, sr, 165, .5, .05); noise(x, sr, { dur: .02, level: fall(.0035), cut: 3300, gain: 1.8 }); return drive(x, 3); }],
+  kickBig: [1, (sr) => { const x = drop(sr, 1.1, 120, 44, .035, .3); ring(x, sr, 96, .5, .16); ring(x, sr, 205, .5, .07); noise(x, sr, { dur: .3, level: fall(.06), cut: 360, gain: 1.2 }); noise(x, sr, { dur: .03, level: fall(.007), cut: 1900, gain: 1.5 }); return drive(x, 2.3); }],
   stomp: [2, (sr, s) => { const x = drop(sr, .4, 130, 66 + s * 5, .02, .08); noise(x, sr, { dur: .16, level: fall(.03), cut: 420 + s * 60, gain: 1, seed: s + 3 }); return noise(x, sr, { dur: .03, level: fall(.006), cut: 1700, gain: .3, seed: s }); }],
   snare: [2, (sr, s) => wire(sr, .4, 186 + s * 5, .11, .7, s + 40)],
   march: [3, (sr, s) => wire(sr, .24, 232 + s * 7, .06, .85, s + 50, .8)],

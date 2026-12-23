@@ -14,7 +14,7 @@ export const N = {
   // прыжок
   jump: 4.2 * 60, up: 3300, down: 3900, fall: 1350, apex: 140, soft: .6,
   air: 3000, drift: 1300, airOver: 650,        // в воздухе: рулим, палец отпущен, скорость выше обычной
-  late: .12, early: .15,                       // простить: прыжок после края, раннее нажатие
+  late: .12, early: .15, earlyRun: .2,                       // простить: прыжок после края, раннее нажатие
   corner: 16, lift: 20,                        // угол потолка обойти, до края подтянуть
   glide: 190, glideBrake: 9000, glideWait: .13,
 
@@ -31,7 +31,8 @@ export const N = {
   roll: 900, rollBrake: 210, rollStick: 900, rollWalk: 300, rollHit: 300, slopePull: 2600,
 
   // вдвоём
-  boing: 8.5 * 60, boingPlukh: 11 * 60, head: 4.6 * 60, boingGrace: .16, pull: 150, pullSpeed: 300,
+  boing: 8.5 * 60, boingPlukh: 11 * 60, head: 4.6 * 60, // батут: от земли под клубком, голова: от головы
+   boingGrace: .16, guide: 180, guideSpeed: 260, // guide: на сколько промах ещё подправим и с какой скоростью
   shotX: 1500, shotY: 420, shotTime: .55, shotG: 520, shotOut: 900,
   shoveX: 720, shoveY: 420, shoveTime: .28,
   five: .35, wide: 1400, wideTime: .55, courageTime: 6,
@@ -43,12 +44,14 @@ export const N = {
   // пузырь
   hurt: .5, pop: 1.5, bubbleWait: .55, bubbleTouch: 104, wipe: 1, far: 1.2,
 
-  // уровень-бег
-  sway: 260, lag: 700, runBubble: 6, runUp: 4
+  // уровень-бег. lane: первый бежит на столько впереди своей доли, второй позади, иначе на картинке сливаются
+  lane: 70, sway: 260, lag: 700, runBubble: 6, runUp: 4
 };
 
 // Время вверх до высоты h и обратно вниз на drop ниже вершины: у вершины тяготение мягче
-export const launchSpeed = h => { const soft = N.apex ** 2 / (2 * N.up * N.soft); return h <= soft ? Math.sqrt(2 * N.up * N.soft * h) : Math.sqrt(N.apex ** 2 + 2 * N.up * (h - soft)); };
+export const launchSpeed = h => {
+  const soft = N.apex ** 2 / (2 * N.up * N.soft); return h <= soft ? Math.sqrt(2 * N.up * N.soft * h) : Math.sqrt(N.apex ** 2 + 2 * N.up * (h - soft));
+};
 export const riseTime = h => { const v = launchSpeed(h), a = Math.min(v, N.apex); return a / (N.up * N.soft) + (v - a) / N.up; };
 export const fallTime = h => {
   const g = N.down * N.soft, soft = N.apex ** 2 / (2 * g); if (h <= soft) return Math.sqrt(2 * h / g);

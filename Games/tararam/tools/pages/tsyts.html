@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{width:100vw;height:100vh;display:block}</style><canvas id="view"></canvas>
+<script type="module">
+// Лист поз Цыца. ?pose=fly&n=6&step=.12&from=.6: полоса кадров одной позы; без pose: все позы. &s=1 размер, &face=-1, &wake=1 мир проснулся, &wave=1 волна погони, &world=chas
+import { createScene } from '/scene.js'; import { createTsyts } from '/tsyts.js';
+const q = new URLSearchParams(location.search), num = (k, d) => +(q.get(k) ?? d), base = (await import(`/world-${q.get('world') ?? 'chas'}.js`)).default;
+const plain = q.get('bg') !== 'world', world = { ...base, atlas: [...base.atlas, 'tsyts'], build: plain ? () => {} : base.build };
+const { demo } = await import('/demo-level.js'), flat = { ...demo(world.id), solids: [], ledges: [], bounds: { x0: 0, y0: -1400, x1: 7000, y1: 900 } };
+const scene = await createScene(document.getElementById('view')); await scene.load(world); scene.level(plain ? flat : demo(world.id));
+const ALL = ['fly', 'hush', 'throw', 'sweep', 'hit', 'shake', 'fall', 'dance'], one = q.get('pose'), n = one ? num('n', 6) : ALL.length, cols = num('cols', one ? n : 4), s = num('s', 1), face = num('face', 1), rows = Math.ceil(n / cols), cw = num('cw', 520) * s, ch = num('ch', 640) * s;
+const cam = { x: num('x', 1500), y: num('y', -300), h: num('h', Math.max(ch * rows, cw * cols * innerHeight / innerWidth)) };
+const dolls = Array.from({ length: n }, () => createTsyts(scene, {})), wave = q.get('wave'), W = createTsyts(scene, {});
+const at = i => plain ? [cam.x + (i % cols - (cols - 1) / 2) * cw, cam.y + (Math.floor(i / cols) - (rows - 1) / 2) * ch + ch * .4] : [num('px', cam.x), num('py', 0)];
+let time = 3; const dt = 1 / 60; if (q.get('wake')) scene.wake(cam.x, cam.y, 200, 9);
+for (let i = 0; i < 90; i++) { time += dt; scene.frame({ cam, time, dt, beat: time * 2 }); }
+const end = i => one ? num('from', .8) + i * num('step', .12) : { throw: .42, hit: .4, fall: .32, hush: 1.4 }[ALL[i]] ?? 1.6, beat0 = num('beat', .25);
+dolls.forEach((d, i) => { const T = end(i), [x, y] = at(i), pose = one ?? ALL[i], moving = pose === 'fly' || pose === 'sweep' ? num('v', 420) : 0; for (let t = 0; t < T + 1e-6; t += dt) { d.act({ x: x - moving * (T - t) * face, y, s, pose, face, look: q.get('look') ? q.get('look').split(',').map(Number) : pose === 'hush' ? [x + 30, y - 200] : null, t }); d.update(dt, { beat: beat0 + t * 1.9, time: t }); } });
+const wx = num('wx', cam.x - 200); time += dt; const draw = { [wave ? 'fx' : 'actors'](b) { if (wave) W.wave(b, wx, cam.y - cam.h / 2, cam.y + cam.h / 2, num('wt', 2)); if (wave !== '2' && !q.get('empty')) dolls.forEach(d => d.actors(b)); } };
+scene.frame({ cam, time, dt, beat: time * 2, draw });
+if (q.get('time')) { const cpu0 = []; const { gl } = scene.G, px = new Uint8Array(4), t0 = performance.now(); for (let i = 0; i < 120; i++) { time += dt; const c0 = performance.now(); dolls.forEach(d => d.update(dt, { beat: time * 2 })); scene.frame({ cam, time, dt, beat: time * 2, draw }); cpu0.push(performance.now() - c0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } window.report = `кадр ${((performance.now() - t0) / 120).toFixed(2)} мс, сценарий ${(cpu0.reduce((a, c) => a + c, 0) / 120).toFixed(2)}`; }
+window.done = true;
+</script>

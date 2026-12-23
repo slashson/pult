@@ -1,0 +1,3 @@
+// Пустышка вместо части картинки, которой ещё нет: только для play.html?stub=…
+const make = () => ({ level() {}, event() {}, update() {}, behind() {}, actors() {}, front() {}, fx() {}, light() {} });
+export const createThings = make, createTsyts = make, createHeroes = make, createFx = make;

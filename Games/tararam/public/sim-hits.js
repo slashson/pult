@@ -35,7 +35,8 @@ export function wave(sim, h) {
   h.struck = []; strike(sim, h, { x0: h.x - N.wave, x1: h.x + N.wave, y0: h.y - 70, y1: h.y + 40 }, 'plukh', h.face);
   if (sim.run) return;
   for (const pal of sim.heroes) if (pal !== h && pal.ground && !caught(pal) && pal.pose !== 'ball' && Math.abs(pal.x - h.x) < N.waveFriend && Math.abs(pal.y - h.y) < 50) {
-    lift(pal); pal.vy = -launchSpeed(N.friendUp); pal.dash = true; pal.coy = 0; pal.met = 0; setPose(pal, 'shove'); sim.say('shove', pal, { up: true, by: h.i });
+    lift(pal); pal.vy = -launchSpeed(N.friendUp); pal.dash = true; pal.coy = 0; pal.met = 0; setPose(pal, 'shove');
+    sim.say('shove', pal, { up: true, by: h.i });
   }
 }
 
@@ -47,14 +48,17 @@ export function hitThing(sim, th, how, h, dir) {
 const middle = th => ({ x: th.x, y: th.y - (th.h ?? 90) / 2 });
 
 function cage(sim, th, how, h) {
-  th.gone = true; th.on = 1; th.hit = 0; sim.got.push(th.id); sim.fill(N.perCage); sim.say('cage', h, { ...middle(th), id: th.id, voice: th.voice }); return true;
+  th.gone = true; th.on = 1; th.hit = 0; sim.got.push(th.id); sim.fill(N.perCage);
+  sim.say('cage', h, { ...middle(th), id: th.id, voice: th.voice }); return true;
 }
 export function breakWall(sim, th, h, dir) {
-  th.gone = true; th.solid = false; th.on = 1; th.hit = 0; th.dir = dir; sim.say('break', h, { ...middle(th), id: th.id, kind: 'wall', hard: !!th.hard, dir }); return true;
+  th.gone = true; th.solid = false; th.on = 1; th.hit = 0; th.dir = dir;
+  sim.say('break', h, { ...middle(th), id: th.id, kind: 'wall', hard: !!th.hard, dir }); return true;
 }
 function wall(sim, th, how, h, dir) {
   if (!th.hard || how === 'shot' || how === 'wave') return breakWall(sim, th, h, dir);
-  th.hit = 0; th.crack = Math.min(1, th.crack + .34); th.dir = dir; sim.say('crack', h, { x: dir > 0 ? th.x - th.w / 2 : th.x + th.w / 2, y: h.y - 52, id: th.id }); return false;
+  th.hit = 0; th.crack = Math.min(1, th.crack + .34); th.dir = dir;
+  sim.say('crack', h, { x: dir > 0 ? th.x - th.w / 2 : th.x + th.w / 2, y: h.y - 52, id: th.id }); return false;
 }
 
 function bell(sim, th, how, h, dir) {
@@ -83,6 +87,8 @@ function gong(sim, th, how, h) {
 
 function cannon(sim, th, how, h) {
   if (how === 'wave' || th.rider < 0 || th.rider === h?.i) return false;
-  th.left = 0; th.hit = 0; return true; // выстрелит на своём шаге
+  th.left = 0; th.hit = 0; // выстрелит на своём шаге
+  if (h) h.struck = [...h.struck, -1]; // тем же бацем вылетевшего друга не сбить с пути
+  return true;
 }
 export { T };

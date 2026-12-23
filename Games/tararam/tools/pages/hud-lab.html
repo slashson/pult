@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Лепка экранов крупно</title><link rel="stylesheet" href="/sdk/pult.css">
+<style>body{overflow:hidden;background:linear-gradient(100deg,#2b3a8f,#1b1f5c 45%,#58b7c9 60%,#a9d36a);display:flex;flex-wrap:wrap;align-content:flex-start;align-items:flex-start;gap:12px;padding:12px}canvas,img{display:block}</style>
+<script type="module">
+// ?only=logo,frames…&w=ширина : отдельные рисунки экранов крупно, с временем лепки
+import * as A from '/hud-art.js'; import * as B from '/hud-props.js'; import * as C from '/hud-views.js';
+const letters = (t, o) => A.word(t, o).list.map(l => l.el), LAB = {
+  logo: () => [A.logo(1.25)], big: () => A.logoLetters(2).slice(0, 3).map(l => l.el), splash: () => [A.splash(900, 420, 1, '#13b8a6', 3)], digits: () => letters('0123456789', { size: 90, k: 1.3, wild: .5 }),
+  name: () => letters('ПОДЪЁМ!', { size: 150 }), name2: () => letters('Щебёнка й Фуга', { size: 120, paint: 'sea' }), voices: () => [0, 1, 2, 3, 4].flatMap(i => [A.voice(i, 200, 1), A.voice(i, 130, 1, false)]), busts: () => Promise.all([A.bust('tara', '#4fd8e8', 420, 1), A.bust('ram', '#ff9a3d', 420, 1)]),
+  note: () => [B.note(200, 1), B.note(80, 1.3)], palm: () => [B.palm('#4fd8e8', 220, 1), B.palm('#ff9a3d', 220, 1, true)], ribbon: () => [['Лера', '#ff9a3d'], ['Константинов', '#4fd8e8'], ['Wwwwwwwwwwww', '#8273ff'], ['Ян', '#edee31', { size: 60 }]].map(q => B.ribbon(...q).el),
+  curtain: () => [B.curtain(330, 500, 1, B.WORLDS.bor.cloth), B.curtain(330, 500, 1, B.WORLDS.chas.cloth, 4)], cotton: () => [B.cotton(880, 495, 1, 3), B.cotton(880, 240, 1, 5, { from: .45, n: 60, big: .34 })],
+  frameA: () => ['bor', 'gory'].map(w => B.frame(w, 1)), frameB: () => ['disko', 'chas'].map(w => B.frame(w, 1)), views: () => ['bor', 'gory', 'disko', 'chas'].map(w => C.view(w)), horn: () => Object.values(C.horn(1)), horns: () => [C.wing(1)],
+};
+const q = new URLSearchParams(location.search), T = []; await A.fonts();
+for (const n of (q.get('only') ?? 'logo').split(',')) { const from = performance.now(); for (const el of await LAB[n]()) { if (q.get('w')) { el.style.width = `${q.get('w')}px`; el.style.height = 'auto'; } document.body.append(el); } T.push(`${n}: ${(performance.now() - from).toFixed(0)} мс`); }
+window.report = T.join(', '); window.done = true;
+</script>

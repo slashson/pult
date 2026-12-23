@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>Звук: измерения</title><body style="margin:0;background:#111;color:#eee;font:14px monospace"><canvas id="c" width="1900" height="1060"></canvas>
+<script type="module">
+// ?songs=bor,gory  целиком и по слоям · ?mix=bor  каждая дорожка отдельно · ?play  все звуки · ?beat  точность, перемотка, пауза, слои · ?heap  все звуки разом
+import { createSound, BPM, forms } from '/sound.js';
+import { needs } from '/sound-band.js';
+import { SONGS } from '/sound-songs.js';
+import { compile } from '/sound-score.js';
+import { PLAY_KIT } from '/sound-play.js';
+import { clicks, db, loudness, measure, r2, render, spectrogram, SR, wave } from '/sound-lib.js';
+const q = new URLSearchParams(location.search), out = [], say = s => out.push(s), ctx = document.getElementById('c').getContext('2d'), pick = k => q.get(k)?.split(',').filter(Boolean), ids = Object.keys(SONGS);
+const beats = id => forms(id).reduce((a, m) => Math.max(a, m.beat + m.bars * 4), 0), follow = (id, o = {}) => { let b = o.from ?? 0, last = 0; return (s, t) => { const dt = Math.min(.05, t - last); last = t; b += (o.exact ? t - (follow.t ?? 0) : dt) * BPM[id] / 60; if (o.exact) b = (o.from ?? 0) + t * BPM[id] / 60; s.update(dt, { beat: b, ...o.more?.(t) }); }; };
+// Излом законный, если ровно в этот миг вступил ударный или щипок: у них такая атака. Остальное щелчки
+const sharp = (id, x) => { const { notes, tracks } = compile(SONGS[id]), spb = 60 / BPM[id], bad = [], fair = {}; for (const t of clicks(x)) { const near = notes.filter(n => t - n.b * spb > -.008 && t - n.b * spb < .03).map(n => SONGS[id].band[tracks[n.t]]), who = near.find(b => b.as === 'hit' || /box|glock|pizz|uke|clav|marimba|kalimba|piano|upright|steel|nylon|cimb|timp|chop/.test(b.on)); if (who) fair[who.on] = (fair[who.on] ?? 0) + 1; else bad.push(`${t}(${near.map(b => b.on)})`); } return `${bad.join(' ') || 'нет'}; резких атак ${JSON.stringify(fair)}`; };
+try {
+  if (q.has('songs')) { let row = 0; const list = pick('songs') ?? []; for (const id of list.length ? list : ids) {
+    const sec = beats(id) * 60 / BPM[id], accents = SONGS[id].run && q.has('accents') ? Array.from({ length: 50 }, (_, i) => ({ beat: 16 + i * 4, kind: ['jump', 'drum', 'wall', 'foe'][i % 4] })) : undefined;
+    const r = await render(createSound, sec + 1, follow(id, { exact: true }), { need: needs(id), before: s => { s.layers(+(q.get('layers') ?? 6)); s.song(id, { accents }); } }), m = measure(r.music), l = loudness(r.music), marks = forms(id).map(f => ({ at: f.beat * 60 / BPM[id], name: f.name }));
+    say(`${id.padEnd(9)} ${sec.toFixed(0)} с  LUFS ${l.lufs} (громче всего ${l.top})  пик ${m.peak} дБ  rms ${m.rms}  полосы <120/<500/<3к/выше ${m.bands.join('/')}  центр ${m.hz} Гц  голосов ${r.voices}  update ${r.update} мс, 99% ${r.p99}, худший ${r.worst}  набор за ${r.wait} мс ${(r.stats.bytes / 1e6).toFixed(0)} МБ ${m.nan ? 'НЕ ЧИСЛА' : ''} щелчки ${sharp(id, r.music[0])}`);
+    say(`   по частям: ${marks.map((p, i) => { const a = Math.round(p.at * SR), b = Math.min(r.music[0].length, Math.round((marks[i + 1]?.at ?? sec) * SR)), part = r.music.map(x => x.subarray(a, b)), n = measure(part); return `${p.name} ${loudness(part).lufs}/${n.peak}/${n.bands.join('-')}`; }).join('  ')}`);
+    if (q.has('sec')) { const per = []; for (let s = 0; s + SR <= r.music[0].length; s += SR) per.push(`${measure(r.music, s, s + SR).rms}`); say(`   rms по секундам: ${per.join(' ')}`); }
+    const h = list.length === 1 ? 700 : 105; if (row < 10) { spectrogram(ctx, r.music[0], 0, row * (h + 8), 1900, h, { label: id, marks, seconds: sec }); row++; }
+  } }
+  for (const id of pick('mix') ?? []) { // громкость каждой дорожки по отдельности
+    const sec = beats(id) * 60 / BPM[id], rows = []; for (const t of Object.keys(SONGS[id].band)) { const layer = [SONGS[id].band[t].layer ?? 0].flat(), r = await render(createSound, sec, follow(id, { exact: true }), { steady: true, need: ['hall', ...needs(id)], before: s => { s.solo(t); s.layers(layer.length > 1 ? layer[0] : 6); s.song(id); } }), l = loudness(r.music), m = measure(r.music); rows.push([l.lufs, `${t.padEnd(9)} ${SONGS[id].band[t].on.padEnd(10)} слой ${layer.join('-')}  ${SONGS[id].band[t].db} дБ → LUFS ${l.lufs} (${l.top}) пик ${m.peak} центр ${m.hz}`]); }
+    say(`${id}:`); rows.sort((a, b) => b[0] - a[0]).forEach(x => say(`  ${x[1]}`));
+  }
+  if (q.has('play')) await (await import('./sound-tests.js')).plays({ q, say, ctx, pick });
+  if (q.has('beat')) await (await import('./sound-tests.js')).beats({ say, ctx, follow });
+  if (q.has('heap')) await (await import('./sound-tests.js')).heap({ say, ctx, follow });
+} catch (e) { say(`ОШИБКА ${e.stack ?? e}`); console.error(e.stack ?? e); }
+window.report = out.join('\n'); window.done = true;
+</script>

@@ -101,10 +101,10 @@ export function pluck(sr, f, dur, { bright = .5, hold = 1, spot = .2, soft = 300
   const out = make(sr, dur), period = sr / f, damp = .5 - .5 * bright, delay = period - damp - .5, size = Math.floor(delay), frac = delay - size + .5; // задержка фильтра входит в длину
   const ap = (1 - frac) / (1 + frac), line = new Float32Array(size), kick = new Float32Array(size), rnd = dice(seed);
   for (let i = 0; i < size; i++) kick[i] = rnd() * 2 - 1;
-  let mean = 0, z = 0; const k = 1 - Math.exp(-TAU * soft / sr); for (let pass = 0; pass < 2; pass++) for (let i = 0; i < size; i++) { z += k * (kick[i] - z); kick[i] = z; }
+  let mean = 0; const k = 1 - Math.exp(-TAU * soft / sr); for (let pass = 0; pass < 2; pass++) { let z = 0; for (let i = 0; i < size; i++) z += k * (kick[i] - z); for (let i = 0; i < size; i++) { z += k * (kick[i] - z); kick[i] = z; } } // по кругу: на стыке щипка нет ступеньки
   const notch = Math.max(1, Math.round(size * spot)); for (let i = 0; i < size; i++) line[i] = kick[i] - kick[(i + size - notch) % size]; for (const v of line) mean += v / size;
   let top = 1e-6; for (let i = 0; i < size; i++) { line[i] -= mean; top = Math.max(top, Math.abs(line[i])); } for (let i = 0; i < size; i++) line[i] /= top;
-  const keep = Math.exp(-6.9 / (hold * f)); let last = 0, x1 = 0, y1 = 0;
+  const keep = Math.exp(-6.9 / (hold * f)); let last = line[size - 1], x1 = (1 - damp) * last + damp * line[size - 2], y1 = x1;
   for (let i = 0, j = 0; i < out.length; i++) {
     const v = line[j]; out[i] = v; let y = ((1 - damp) * v + damp * last) * keep; last = v;
     const a = ap * y + x1 - ap * y1; x1 = y; y1 = a; y = a; // дробная часть длины: струна строит

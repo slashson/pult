@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{width:100vw;height:100vh;display:block}</style><canvas id="view"></canvas>
+<script>addEventListener('error', () => { window.done = true; }); addEventListener('unhandledrejection', () => { window.done = true; });</script>
+<script type="module">
+// Предметы и враги. ?mode=sheet&group=a..f&state=sleep,idle,hit  лист;  ?mode=world&at=1300,5200&wake=1|0  полигон в настоящем мире;  &time=1 время кисти
+import { createScene } from '/scene.js'; import { createThings } from '/things.js'; import { createSim } from '/sim.js'; import { Build } from '/build.js'; import { playground } from '/levels-test.js'; import { SOFT } from '/world-soft.js'; import bor from '/world-bor.js';
+const q = new URLSearchParams(location.search), sheet = q.get('mode') !== 'world', scene = await createScene(document.getElementById('view')), things = createThings(scene, { calm: q.get('calm') === '1' });
+const world = sheet ? { ...bor, atlas: ['common'], look: { ...bor.look, sky: { ...bor.look.sky, clouds: 0 } }, terrain: { main: SOFT, alt: SOFT, soft: SOFT }, build() {} } : { ...bor, atlas: ['bor', 'common'], terrain: { ...bor.terrain, soft: SOFT } };
+await scene.load(world);
+
+const GROUPS = {
+  a: b => { b.put('note', 2, 1.5).put('note', 3, 1.5).put('note', 4.4, 1.6, { big: true }); for (let v = 0; v < 5; v++) b.put('cage', 7 + v * 2.6, v < 3 ? 0 : 2.4, { voice: v }); b.put('drum', 21, 0, { w: 2, power: 6 }).put('drum', 24.5, 0, { w: 2, power: 6, deg: 35 }).put('checkpoint', 28, 0, { n: 1 }); },
+  b: b => { b.string([[1, 3], [6, 1.6], [11, 3.4]]).sling(13, 2, 3, {}).pipe([[18.5, 1.2], [21, 4], [26, 5.6], [29.5, 3]], { vx: 300, vy: -500 }).put('cannon', 24, 0, { deg: 25, power: 14 }); },
+  c: b => { b.put('wall', 1.5, 0, { w: 1, h: 5 }).put('wall', 5, 0, { w: 1.4, h: 6, hard: true }).put('bell', 9, 2.4, { gate: 'g' }).put('bell', 13, 2.4, { gate: 'g', duo: true }).put('gate', 17.5, 0, { id: 'g', w: 1, h: 6 }).put('thorns', 21.5, 0, { w: 3, h: .8 }).put('thorns', 26, 0, { w: 4, h: .7 }).put('seesaw', 30.5, .7, { half: 2.4 }); },
+  d: b => { b.put('bloom', 2.5, 2.6, { w: 3, bell: 'g' }).put('mover', 0, 0, { w: 3, path: [[8, 3], [8.01, 3]], beats: 8 }).put('crumble', 13, 2.5, { w: 2.5 }).put('disc', 18, 3, { r: 2, beats: 8 }).put('eq', 22.5, 0, { w: 1.6, h: 6, beats: 8, phase: .2 }).put('eq', 25, 0, { w: 1.6, h: 6, beats: 8, phase: .45 }).put('wind', 29.5, 0, { w: 4, h: 7, force: 520 }); },
+  e: b => { ['tsyk', 'mol', 'ezh', 'pod'].forEach((k, i) => b.foe(k, 3 + i * 4, k === 'mol' ? 2 : 0)); b.gong(25); },
+  h: b => { b.island(1, 4, 6.4, 2.4, { mat: 'soft' }).island(9, 5, 3.6, 1.5, { mat: 'soft', round: .7 }).island(14, 3, 5, 1, { mat: 'soft' }).block(21, 0, 2, 5, { mat: 'soft' }).island(26, 5, 4, 1.4, { mat: 'soft', round: .6 }); },
+  f: b => { ['jump', 'glide', 'bac', 'plukh', 'ball'].forEach((s, i) => b.sign(s, 3.5 + i * 6.6, 0)); }, g: b => { ['boing', 'shot', 'five', 'run'].forEach((s, i) => b.sign(s, 3.5 + i * 6.6, 0)); }
+};
+const group = q.get('group') ?? 'a'; let level;
+if (sheet) { const b = new Build({ id: 'list', name: 'Лист', world: 'bor', song: 'bor', bpm: 112 }); b.flat(34).start(1); GROUPS[group](b); level = b.done({ soft: true }); } else level = playground();
+scene.level(level); const sim = createSim(level, { heroes: 2 }); things.level(level);
+let time = 3, beat = 5; const cam = { x: +(q.get('x') ?? 1020), y: +(q.get('y') ?? -230), h: +(q.get('h') ?? (sheet ? 760 : 1080)) }, ctx = { sim, level, colors: ['#ff5a5f', '#2ec4ff'], names: ['', ''], calm: q.get('calm') === '1', meter: 0, get beat() { return beat; }, get time() { return time; }, get view() { return scene.view ?? [cam.x, cam.y, cam.h * .888, cam.h / 2]; } };
+const NO = () => ({ x: +(q.get('go') ?? 0), hold: 0, up: 0, side: 0, down: 0, tap: 0 }), draw = { actors: b => things.actors(b), fx: b => things.fx(b), light: add => things.light(add) };
+const frame = (dt, step = true) => { time += dt; beat += dt * 112 / 60; if (step) { sim.step(dt, [NO(), NO()], beat); for (const e of sim.events.splice(0)) things.event(e, ctx); } things.update(dt, ctx); scene.frame({ cam, time, dt, beat, heroes: q.get('hero') === '1' ? sim.heroes : [], draw }); };
+const settle = n => { for (let i = 0; i < n; i++) frame(1 / 60, !sheet || i < 0); };
+const HIT = { // момент отклика: ставим поля так, как их ставит физика
+  note: t => { t.gone = true; t.hit = .08; }, drum: t => { t.hit = .06; t.on = .8; t.power2 = 1; }, string: t => { t.on = 1; t.hit = 0; t.riders = [{ x: t.pts[t.pts.length >> 1][0] - 60, d: 24 }, null]; t.at = t.riders[0].x; }, sling: t => { t.on = 1; t.hit = 0; t.bend = 74; t.at = (t.pts[0][0] + t.pts.at(-1)[0]) / 2 + 16; }, pipe: t => { t.load = [.45, -1]; t.on = 1; }, cannon: t => { t.rider = 0; t.left = .9; }, wall: t => { t.crack = .7; t.hit = .05; }, cage: () => {}, bell: t => { t.on = 1; t.hit = .16; t.left = 4; }, gate: t => { t.on = 1; t.want = true; t.left = 3; t.k = .5; }, bloom: t => { t.on = 1; t.want = true; }, crumble: t => { t.on = .8; }, seesaw: t => { t.a = .28; t.hit = .2; }, gong: t => { t.on = .5; t.who = 0; t.hit = .12; }, checkpoint: t => { t.on = 1; t.now = true; t.hit = 2; }, sign: t => { t.on = 1; }
+};
+if (q.get('time')) {
+  settle(30); let brush; const real = draw.actors; draw.actors = b => { brush = b; real(b); }; const spots = sheet ? [cam.x] : (q.get('at') ?? '1300').split(',').map(Number), out = [];
+  for (const x of spots) { cam.x = x; settle(10); let up = 0, dr = 0, n = 0, worst = 0; for (let i = 0; i < 240; i++) { const a = performance.now(); things.update(1 / 60, ctx); const c = performance.now(); brush.clear(); things.actors(brush); things.fx(brush); const e = performance.now(); n = brush.n; if (i > 40) { up += c - a; dr += e - c; } time += 1 / 60; beat += .03; } out.push(`x ${x}: ${(up / 200).toFixed(3)} + ${(dr / 200).toFixed(3)} мс, вершин ${n}`); } window.report = out.join('\n');
+} else if (sheet) {
+  window.shots = (q.get('state') ?? 'sleep,idle,hit').split(','); settle(4);
+  window.show = s => {
+    scene.asleep(); if (s !== 'sleep') { for (let x = 0; x < 2200; x += 200) scene.wake(x, -200, 400, 9); } sim.heroes.forEach((h, i) => { h.x = s === 'hit' ? 800 + i * 100 : -3000; });
+    for (const t of sim.things) { if (s === 'sleep') continue; if (['bell', 'checkpoint'].includes(t.type) && s === 'idle') continue; if (s === 'hit') HIT[t.type]?.(t); }
+    if (s === 'hit' && group === 'e') { const f = sim.things.filter(t => t.type === 'foe'); f[0].do = 'notice'; f[0].dt = .2; f[2].do = 'bristle'; f[3].do = 'bonk'; f[3].dt = .05; f[3].hit = .05; }
+    if (s === 'end' && group === 'e') { const f = sim.things.filter(t => t.type === 'foe'); ['stomp', 'bac', 'wave', 'stomp'].forEach((how, i) => { settle(1); Object.assign(f[i], { gone: true, how, hit: how === 'stomp' ? .16 : .02, kx: how === 'bac' ? 900 : 0, ky: how === 'bac' ? -520 : 300 }); }); settle(3); for (const t of f) t.hit += how(t); } else if (s === 'end') { for (const t of sim.things) if (['wall', 'cage', 'crumble'].includes(t.type)) { t.gone = true; t.hit = .12; t.dir = 1; } settle(+(q.get('n') ?? 9)); }
+    else settle(+(q.get('n') ?? 40)); if (s === 'hit' && q.get('beat')) { beat = +q.get('beat'); frame(0, false); }
+  }; const how = t => t.how === 'bac' ? .14 : 0;
+} else {
+  const at = (q.get('at') ?? '1300').split(','); window.shots = at; const wake = q.get('wake') !== '0';
+  window.show = s => { cam.x = +s; const ys = level.things.filter(t => Math.abs(t.x - cam.x) < 800 && t.type !== 'note').map(t => t.y).sort((a, b) => a - b); cam.y = q.get('y') ? +q.get('y') : (ys[ys.length >> 1] ?? 0) - 170; for (const [i, h] of sim.heroes.entries()) if (q.get('hero') === '1') { h.x = cam.x - 200 + i * 90; h.y = cam.y; } scene.asleep(); if (wake) scene.wake(cam.x, cam.y, 1300, 9); if (q.get('free')) for (const t of sim.things) if (t.type === 'cage') t.gone = true; if (q.get('free') === '5') for (let v = 0; v < 5; v++) things.choir.free(v, sim.heroes[0].x, sim.heroes[0].y - 100, 'v' + v); for (let i = 0; i < +(q.get('n') ?? 70); i++) { if (q.get('free')) cam.x = (sim.heroes[0].x + sim.heroes[1].x) / 2; frame(1 / 60, q.get('step') === '1'); } if (q.get('free')) window.report = `звучиков ${things.choir.list.length}: ${things.choir.list.map(v => `${v.voice} ${(v.x - cam.x).toFixed(0)},${(v.y - cam.y).toFixed(0)}`).join(' | ')}, герои ${sim.heroes.map(h => `${(h.x - cam.x).toFixed(0)},${(h.y - cam.y).toFixed(0)}`).join(' | ')}`; };
+}
+window.done = true;
+</script>

@@ -1,0 +1,46 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Игра без «Пульта»</title>
+<link rel="stylesheet" href="/sdk/pult.css"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/hud.css"><canvas id="view"></canvas><div id="hud"></div>
+<script>
+/* Настоящая картинка игры по записи прохождения. Снимки: ?run=bor-1&at=5,20.5,40 (секунды). Ещё: &calm=1  &hud=0  &names=Паша,Юля  &speed=1 (измерить кадр)
+   &save=levels/bor-1.webp сложить последний кадр в public (картинка уровня для карты)
+   &stub=things,tsyts подставить пустышки вместо частей, которых ещё нет.  Живьём: ?level=bor-1 (клавиши как на sim.html) или ?run=bor-1 */
+for (const n of ['error', 'unhandledrejection']) addEventListener(n, () => { window.shots = null; window.done = true; }); // упало: снимок не ждёт десять минут
+const q = new URLSearchParams(location.search), stubs = (q.get('stub') ?? '').split(',').filter(Boolean);
+if (stubs.length) document.write(`<script type="importmap">${JSON.stringify({ imports: Object.fromEntries(stubs.map(s => [`/${s}.js`, '/stub.js'])) })}<\/script>`);
+if (stubs.includes('tsyts')) { const real = fetch; window.fetch = (u, ...a) => String(u).includes('tsyts.json') ? Promise.resolve(new Response('{"pages":0,"art":{}}')) : real(u, ...a); }
+</script>
+<script type="module">
+const { createStage } = await import('/stage.js'), { DT } = await import('/sim.js'), { createHud } = await import('/hud.js');
+const canvas = document.getElementById('view'), calm = !!q.get('calm'), names = (q.get('names') ?? 'Паша,Юля').split(','), colors = ['#ff5a5f', '#2ec4ff'];
+const list = async file => { try { const m = await import(file); return Object.values(m.LEVELS ?? [m.default]).map(l => typeof l === 'function' ? l() : l); } catch (e) { return []; } };
+const run = q.has('run') ? await (await fetch(`/tools/runs/${q.get('run')}.json`)).json() : null, id = run?.level ?? q.get('level');
+const level = (await list(`/levels-${id}.js`)).find(l => l?.id === id) ?? [...await list('/levels.js'), ...await list('/levels-test.js')].find(l => l.id === id); if (!level) throw new Error(`нет уровня ${id}`);
+const stage = await createStage(canvas, { calm, colors, names }), hud = createHud(document.getElementById('hud'), { calm }); await hud.ready; if (q.get('hud') === '0') document.getElementById('hud').style.display = 'none';
+const flat = run ? run.inputs.flatMap(([n, a, b]) => Array.from({ length: n }, (_, i) => [a, b].map(([x, hold, up = 0, side = 0, down = 0, tap = 0]) => i ? { x, hold } : { x, hold, up, side, down, tap }))) : [];
+let frame = 0; const ctx = () => ({ sim: stage.sim, level, beat: stage.beat, time: stage.time, colors, names, heroes: ['tara', 'ram'], where: stage.where, calm, phase: 'play' });
+const open = async () => { await stage.open(level); stage.scene.quality = +(q.get('q') ?? 1); frame = 0; };
+// Запись идёт шагами физики, поэтому удары не замирают: иначе прохождение уедет
+function tick(show = true) {
+  for (let k = 0; k < 2; k++) { stage.stop = 0; stage.beat = (run?.beat0 ?? 0) + frame * DT * level.bpm / 60; for (const e of stage.step(DT, flat[frame] ?? [{}, {}])) hud.event(e, ctx()); frame++; }
+  stage.stop = 0; stage.draw(1 / 60); if (q.get('hud') !== '0') hud.update(1 / 60, ctx());
+}
+// &event=tararam&at=.05,.3: секунды считаем от первого такого события (второго: &event=tararam:2)
+let from = 0; if (q.has('event')) { const { createSim } = await import('/sim.js'), [type, n = 1, how] = q.get('event').split(':'), sim = createSim(level, { heroes: 2 }); let left = +n; sim.aspect = 16 / 9; out: for (let i = 0; i < flat.length; i++) { sim.step(DT, flat[i], (run.beat0 ?? 0) + (i & ~1) * DT * level.bpm / 60); for (const e of sim.events.splice(0)) if (e.type === type && (!how || e.how === how) && --left <= 0) { from = i * DT; break out; } } if (!from) throw new Error(`нет события ${type}`); }
+await open();
+if (q.has('at')) {
+  window.shots = q.get('at').split(',').map(t => from ? (from + +t).toFixed(2) : t); window.show = async t => { if (+t / DT < frame) await open(); while (frame < +t / DT) tick(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); tick();
+    window.report = `${t} с: ${stage.sim.heroes.map(h => `${h.pose} ${(h.x / 60).toFixed(1)},${(-h.y / 60).toFixed(1)}`).join(' | ')} сила ${(stage.sim.meter ?? 0).toFixed(2)} нот ${stage.sim.notes}`;
+    if (q.has('save')) { const c = document.createElement('canvas'); c.width = 960; c.height = 540; tick(); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(canvas, 0, 0, 960, 540); const blob = await new Promise(r => c.toBlob(r, 'image/webp', .86)); await fetch(`/public/${q.get('save')}`, { method: 'PUT', body: blob }); window.report += ` · ${Math.round(blob.size / 1024)} КБ`; } };
+} else if (q.has('speed')) {
+  const { gl } = stage.scene.G, b = new Uint8Array(4), all = []; while (frame < Math.min(flat.length, +q.get('speed') * 120)) { const t = performance.now(); tick(); if (frame % 20 === 0) { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); } all.push(performance.now() - t); if (all.length % 60 === 0) await new Promise(r => setTimeout(r)); }
+  const s = [...all].sort((a, b) => a - b), at = k => s[Math.floor(s.length * k)].toFixed(1); window.report = `кадров ${all.length}, среднее ${(all.reduce((a, b) => a + b, 0) / all.length).toFixed(2)} мс, 95 % ${at(.95)}, 99 % ${at(.99)}, худший ${s.at(-1).toFixed(1)}`;
+} else {
+  const keys = new Set(), hit = [{}, {}], since = [0, 0]; let old = 0;
+  const ACT = { Space: [0, 'up'], KeyF: [0, 'tap'], KeyS: [0, 'down'], Enter: [1, 'up'], ShiftRight: [1, 'tap'], ArrowDown: [1, 'down'] }, HOLD = [['Space', 'KeyC'], ['Enter', 'Slash']], RUN = [['KeyA', 'KeyD'], ['ArrowLeft', 'ArrowRight']];
+  addEventListener('keydown', e => { e.preventDefault(); if (e.repeat) return; keys.add(e.code); const a = ACT[e.code]; if (a) hit[a[0]][a[1]] = 1; }); addEventListener('keyup', e => keys.delete(e.code));
+  const loop = now => { const dt = Math.min(.05, (now - old) / 1000 || 0); old = now;
+    if (run) { if (frame < flat.length) tick(); } else { const inputs = [0, 1].map(i => { const held = HOLD[i].some(k => keys.has(k)); since[i] = held ? since[i] + dt : 0; const me = { x: (keys.has(RUN[i][1]) ? 1 : 0) - (keys.has(RUN[i][0]) ? 1 : 0), hold: held ? since[i] > .12 ? 2 : 1 : 0, ...hit[i] }; hit[i] = {}; return me; }); for (const e of stage.step(dt, inputs)) hud.event(e, ctx()); stage.draw(dt); hud.update(dt, ctx()); }
+    requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+}
+window.done = true;
+</script></html>

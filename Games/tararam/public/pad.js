@@ -1,13 +1,13 @@
 // Пульт на телефоне: две половины, ни одной кнопки. Что показать, присылает телевизор, что делают пальцы, понимает gestures.js.
 // Мир на экране спит, а палец его будит: под ним распускается цвет. Рисунки лежат в marks.js, здесь только жизнь.
 import { Hands } from './gestures.js';
-import { HEROES, PICS, blot, hash, paintWorld, portrait, sparks, stroke } from './marks.js';
+import { HEROES, PICS, blot, face as faceOf, hash, paintWorld, portrait, sparks, stroke } from './marks.js';
 
 const $ = id => document.getElementById(id), stage = $('stage'), world = $('world'), ink = $('ink'), said = $('said'), hero = $('hero'), face = hero.querySelector('.face'), c = ink.getContext('2d');
 const awake = document.createElement('canvas'), wet = document.createElement('canvas'), m = wet.getContext('2d'); // мир в цвете и место, где его вырезают по кляксам
 const now = () => performance.now(); // у событий на старых iPhone своё время, ему нельзя верить
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let d = null, W = 0, H = 0, K = 1, turned = false, color = '#ff9a3d', painted = '', tints = [];
+let d = null, W = 0, H = 0, K = 1, turned = false, color = '#ff9a3d', painted = '', size = '', tints = [];
 const blots = [0, 1, 2].map(blot);
 for (const el of stage.querySelectorAll('[data-arrow]')) el.innerHTML = stroke(el.dataset.arrow, el.closest('.pick') ? 84 : el.closest('.run') ? 72 : 44);
 for (const el of stage.querySelectorAll('[data-pic]')) el.innerHTML = PICS[el.dataset.pic]();
@@ -23,10 +23,10 @@ function insets() {
 }
 // Поворот экрана на телефоне бывает выключен: тогда страница стоит, а пульт поворачиваем сами
 function layout() {
-  const w = innerWidth, h = innerHeight, [r, b, l] = insets(); turned = h > w; [W, H] = turned ? [h, w] : [w, h]; hands.w = W;
-  const [T, R, B, L] = turned ? [r, b, l, 0] : [0, r, b, l], edge = v => `${Math.max(12, v)}px`, size = Math.round(Math.max(92, Math.min(150, H * .37)));
-  stage.style.cssText = `width:${W}px;height:${H}px;transform:${turned ? `translateX(${w}px) rotate(90deg)` : 'none'};--t:${edge(T)};--r:${edge(R)};--b:${edge(B)};--l:${edge(L)};--c:${color};--hero:${size}px;--rise:${Math.round(H * .6 - size * .5)}px`;
-  stage.classList.toggle('slim', W < 720 || H < 330); stage.classList.toggle('low', H < 262);
+  const w = innerWidth, h = innerHeight, [r, b, l] = insets(); size = [w, h].join(); turned = h > w; [W, H] = turned ? [h, w] : [w, h]; hands.w = W;
+  const [T, R, B, L] = turned ? [r, b, l, 0] : [0, r, b, l], edge = v => `${Math.max(12, v)}px`, tall = Math.round(Math.max(92, Math.min(150, H * .37)));
+  stage.style.cssText = `width:${W}px;height:${H}px;transform:${turned ? `translateX(${w}px) rotate(90deg)` : 'none'};--t:${edge(T)};--r:${edge(R)};--b:${edge(B)};--l:${edge(L)};--c:${color};--hero:${tall}px;--rise:${Math.round(H * .6 - tall * .5)}px`;
+  stage.classList.toggle('slim', W < 720 || H < 330); stage.classList.toggle('low', H < 250);
   paint();
 }
 function paint() {
@@ -52,21 +52,12 @@ function feel(next) {
 }
 function look(old) {
   stage.dataset.kind = d.kind;
-  if (d.kind === 'play') { const id = HEROES[d.hero] ? d.hero : 'ram'; if (hero.dataset.id !== id) { hero.dataset.id = id; face.innerHTML = portrait(id); $('name').textContent = HEROES[id].name; } feel(d.state); return; }
-  clearTimeout(moodLater); mood = stage.dataset.state = 'free';
+  if (d.kind === 'play') { const id = HEROES[d.hero] ? d.hero : 'ram'; if (hero.dataset.id !== id + color) { hero.dataset.id = id + color; if (!face.firstChild) face.innerHTML = portrait(id); /* рисунок, пока едет снимок куклы */ faceOf(id, color).then(el => { if (hero.dataset.id === id + color) face.replaceChildren(el); }, () => { face.innerHTML = portrait(id); }); $('name').textContent = HEROES[id].name; } feel(d.state); return; }
+  clearTimeout(moodLater); mood = stage.dataset.state = 'free'; wake(); // свет был у героя, а теперь внизу
   const box = stage.querySelector(`.${d.kind}`); if (!box) return;
   const words = box.querySelector('.words'), flip = words && old?.kind === d.kind && old.title !== d.title; text(box.querySelector('h2'), d.title); text(box.querySelector('p'), d.text);
   if (flip && !calm) words.animate([{ transform: `translateX(${paged * 46}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' });
 }
-Phone.on('data', next => {
-  if (!next || typeof next !== 'object') return;
-  const old = d, tint = next.color ?? color; d = next; hands.play = d.kind === 'play';
-  if (!old || tint !== color) { color = tint; if (old) { stage.style.setProperty('--c', color); paint(); } else layout(); }
-  look(old);
-  // Экран сменился, а палец лежит: он остаётся в деле, заново прикладывать не нужно
-  if (old && old.kind !== d.kind) { const lying = [...hands.fingers.values()]; drop(); hush(); for (const f of lying) down(f.id, f.x, f.y); }
-  if (!old || old.kind !== d.kind || old.go !== d.go) { told = ''; tell(true); } // отсчёт кончился: сразу говорим, где палец
-});
 
 /* ---------- пальцы ---------- */
 let paged = 1;
@@ -99,7 +90,7 @@ function lift(e) {
 }
 for (const name of ['pointerup', 'pointercancel']) stage.addEventListener(name, lift);
 function drop() { for (const id of [...hands.fingers.keys()]) lift({ pointerId: id, type: 'pointercancel' }); }
-addEventListener('resize', () => { if (!d) return; drop(); layout(); });
+addEventListener('resize', () => { if (!d || [innerWidth, innerHeight].join() === size) return; drop(); layout(); }); // адресная строка дёргает resize и без нового размера
 document.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); // иначе iPhone включает лупу, двойной тап и «назад» у края
 // Палец, про который браузер забыл сказать «поднят»: на экране пусто, а он ещё числится
 let touching = 0; for (const name of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(name, e => { touching = e.touches.length; if (!touching) setTimeout(() => { if (!touching) drop(); }, 60); }, { passive: true, capture: true });
@@ -193,10 +184,9 @@ const swing = {
 };
 function hit(x, y, k, r) { const s = k < .28 ? out(k / .28) * 1.12 : 1.12 - (k - .28) * .5; c.lineJoin = 'round'; star(x, y, r * s, .2 + k * .5); outlined(color, 10); star(x, y, r * s * .56, .5 - k * .4); c.fillStyle = CREAM; c.fill(); }
 // Левый палец ведёт бусину по струне. Струна над пальцем, чтобы он её не закрывал
-function string(x, y, knob, v, t) {
+function string(x, y, knob, v) {
   y = Math.max(34, y - 82); x = Math.max(98, Math.min(W - 98, x)); const bx = x + knob * 56, by = y + 9, pull = () => { c.beginPath(); c.moveTo(x - 86, y); c.quadraticCurveTo((x - 86 + bx) / 2, y + 7, bx, by); c.quadraticCurveTo((x + 86 + bx) / 2, y + 7, x + 86, y); c.stroke(); };
   c.lineCap = 'round'; c.strokeStyle = DARK; c.lineWidth = 11; pull(); c.strokeStyle = CREAM; c.lineWidth = 4; pull(); c.fillStyle = CREAM; for (const s of [-86, 86]) { c.beginPath(); c.arc(x + s, y, 7, 0, 7); c.lineWidth = 4; c.strokeStyle = DARK; c.stroke(); c.fill(); }
-  if (v) { c.fillStyle = color; for (let i = 0; i < 3; i++) { c.globalAlpha = Math.abs(v) * (.8 - i * .22); const q = bx - Math.sign(v) * (20 + i * 13 + (t * .05) % 8); c.beginPath(); c.ellipse(q, by - 4 + (i % 2) * 8, 6, 2.4, 0, 0, 7); c.fill(); } c.globalAlpha = 1; }
   c.beginPath(); c.arc(bx, by, 16, 0, 7); c.fillStyle = v ? color : CREAM; c.fill(); c.lineWidth = 5; c.strokeStyle = DARK; c.stroke(); c.beginPath(); c.arc(bx - 5, by - 6, 4, 0, 7); c.fillStyle = 'rgba(255,255,255,.85)'; c.fill();
 }
 let running = false, before = 0, lean = 0, leaned = '', heart = null; // heart: где середина света вокруг героя
@@ -207,7 +197,7 @@ function frame() {
   c.clearRect(0, 0, W, H);
   // Вокруг героя мир не спит никогда
   const to = mood === 'bubble' ? H * .4 : H * .94, big = d.kind === 'play'; heart = heart === null ? to : heart + (to - heart) * Math.min(1, dt * 9); if (Math.abs(to - heart) < .4) heart = to; pulse = Math.max(0, pulse - dt * 3.2);
-  reveal([{ x: W / 2, y: big ? heart : H, r: (big ? Math.min(H * .42, W * .19) : H * .36) * (1 + .22 * pulse), a: 1, k: 0, turn: .4 }]);
+  reveal([{ x: W / 2, y: big ? heart : H * 1.08, r: (big ? Math.min(H * .42, W * .19) : H * .36) * (1 + .22 * pulse), a: 1, k: 0, turn: .4 }]);
   // Кляксы: под лежащим пальцем дышит, по следу раскрываются и тают
   const spots = { left: [], right: [] };
   for (const q of blooms) { const k = (t - q.t) / q.life, a = k > .5 ? 1 - (k - .5) * 2 : 1; spots[q.x < W / 2 ? 'left' : 'right'].push({ ...q, r: q.r * (.4 + .6 * out(Math.min(1, k * 2.6))) * (1 + k * .16), a: a * a * (3 - 2 * a) }); }
@@ -221,7 +211,7 @@ function frame() {
     if (f.gone) continue;
     if (f.strokes?.held) { // держит: краска ходит вокруг пальца кругом
       c.lineCap = 'round'; for (const [r, w, tint, v] of [[56, 17, DARK, 1], [56, 9, color, 1], [74, 11, DARK, -.7], [74, 5, CREAM, -.7]]) for (let i = 0; i < 2; i++) { const q = t / 210 * v + i * Math.PI; c.strokeStyle = tint; c.lineWidth = w; c.beginPath(); c.arc(f.x, f.y, r, q, q + (r > 60 ? 1 : 2.1)); c.stroke(); }
-    } else if (f.strokes) ring(f.x, f.y, 46, 46, 5, CREAM);
+    } else if (f.strokes && !(t - f.lit < 420)) ring(f.x, f.y, 46, 46, 5, CREAM);
   }
   c.globalAlpha = 1;
   for (const s of swings) { const k = (t - s.t) / 420; c.globalAlpha = k > .55 ? (1 - k) / .45 : 1; swing[s.e](s.x, s.y, k, out(k)); } c.globalAlpha = 1;
@@ -230,9 +220,19 @@ function frame() {
     b.vy += 420 * dt; b.vx *= 1 - 1.6 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.turn += b.spin * dt; const r = b.s * (k < .15 ? k / .15 : 1);
     c.globalAlpha = k > .6 ? (1 - k) / .4 : 1; c.save(); c.translate(b.x, b.y); c.rotate(b.turn); c.drawImage(b.img, -r / 2, -r / 2, r, r); c.restore();
   }
-  c.globalAlpha = 1; const thumb = hands.fingers.get(hands.walker), { slider } = hands; if (thumb) string(slider.c, slider.y, slider.knob, slider.v, t);
+  c.globalAlpha = 1; const thumb = hands.fingers.get(hands.walker), { slider } = hands; if (thumb) string(slider.c, slider.y, slider.knob, slider.v);
   // Герой клонится туда, куда бежит
   lean += (slider.v - lean) * Math.min(1, dt * 14); if (Math.abs(slider.v - lean) < .01) lean = slider.v; const pose = (lean * 11).toFixed(1); if (pose !== leaned) { leaned = pose; hero.style.rotate = `${pose}deg`; hero.style.translate = `${pose}px 0`; }
   running = !!(hands.fingers.size || ghosts.length || blooms.length || bits.length || swings.length || pulse || heart !== to || lean !== slider.v); // никто не трогает: телефон отдыхает
   if (running) requestAnimationFrame(frame);
 }
+
+Phone.on('data', next => {
+  if (!next || typeof next !== 'object') return;
+  const old = d, tint = next.color ?? color; d = next; hands.play = d.kind === 'play';
+  if (!old || tint !== color) { color = tint; if (old) { stage.style.setProperty('--c', color); paint(); } else layout(); }
+  look(old);
+  // Экран сменился, а палец лежит: он остаётся в деле, заново прикладывать не нужно
+  if (old && old.kind !== d.kind) { const lying = [...hands.fingers.values()]; drop(); hush(); for (const f of lying) down(f.id, f.x, f.y); }
+  if (!old || old.kind !== d.kind || old.go !== d.go) { told = ''; tell(true); } // отсчёт кончился: сразу говорим, где палец
+});

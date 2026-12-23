@@ -1,0 +1,5 @@
+// Пробная поляна для снимков: холмы, пропасти, остров, мостик. Твёрдое описано так же, как в настоящих уровнях
+const wave = (x0, x1, y, f) => { const p = []; for (let x = x0; x <= x1; x += 30) p.push([x, y + f(x)]); return p; };
+const box = (top, bottom, mat = 'main') => ({ mat, pts: [...top, [top.at(-1)[0], bottom], [top[0][0], bottom]] });
+export const demo = (world = 'bor', more = {}) => ({ id: 'demo', world, bounds: { x0: 0, y0: -1400, x1: 7000, y1: 900 }, start: { x: 200, y: 0 }, things: [], zones: [], ledges: [{ mat: 'main', pts: [[2050, -520], [2450, -520]] }],
+  solids: [box(wave(-900, 1500, 0, x => Math.sin(x * .003) * 60), 1500), box(wave(1720, 3300, -90, x => -Math.sin((x - 1720) * .002) * 160), 1500), box(wave(3700, 7900, 40, x => Math.sin(x * .0021) * 120), 1500), { mat: 'main', pts: [[2850, -560], [2950, -640], [3350, -640], [3460, -540], [3400, -440], [3150, -390], [2920, -430]] }, box([[4300, -140], [4720, -140]], 40, 'alt'), box([[5200, -420], [5320, -420]], 40, 'soft')], ...more });

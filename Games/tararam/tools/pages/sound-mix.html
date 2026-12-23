@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>Звук: баланс дорожек</title><body style="background:#111;color:#eee;font:14px monospace"><pre id="log"></pre>
+<script type="module">
+// ?song=bor,gory: каждая дорожка песни отдельно, до общего компрессора. Какой она должна быть относительно мелодии, написано в WANT, в конце строка для правки db
+import { BPM, SONGS } from '/sound-songs.js';
+import { createBand, forms, needs } from '/sound-band.js';
+import { createKit } from '/sound-kit.js';
+import { loudness, measure, SR } from '/sound-lib.js';
+const LEAD = -20, WANT = { // дБ относительно мелодии
+  lead: 0, horns: 0, fiddle: 0, jam: 0, brassy: 0, saws: 0, strings: 0, 'gory.strings': -9, 'borRun.strings': -11, 'goryRun.strings': -10, 'final.strings': -7, 'borRun.strings2': -9, shy: -7, low: -7, 'final.low': -1, under: -7, bright: -6, deep: -4, sky: -6, whoop: -8, hook: -5, ctr: -5, 'map.ctr': -4, sneak: -5, reply: -4, hits: -5,
+  tuba: -2, bass: -1, 'final.bass': -4, timp: -6, 'chas.timp': -8, tom: -6, acid: -6, kick: -4, stomp: -4, tupan: -8, clap: -8, slap: -9, palms: -8, palm: -13, march: -11, snap: -10, congaHi: -13, congaLo: -11, logs: -10, switch: -21, shaker: -18, hat: -18, open: -14, ride: -13, brush: -12, train: -14, tamb: -18, tick: -16, tock: -16, cow: -15, anvil: -14,
+  tza: -7, mar: -6, squeeze: -14, acc: -13, gtr: -6, 'goryRun.gtr': -4, pizz: -8, chop: -7, keys: -5, vibes: -7, uke: -4, stab: -6, clav: -9, kal: -11, cimb: -10, bubble: -11, glock: -10, bells: -11, choir: -7, 'chas.choir': -10, pads: -6, pad: -12, 'chas.pad': -13, 'map.pad': -13, box: -9, 'chas.box': -4, dream: -9, zap: -9, bloop: -9, scratch: -9, hey: -4, hoo: -6, hush: -8, tsyts: -4, tsyk: -11, crash: -14, swell: -9, riser: -9,
+};
+const out = [], say = s => { out.push(s); document.getElementById('log').textContent = out.join('\n'); }, master = new OfflineAudioContext(1, 1, SR), kit = createKit(master);
+try {
+  for (const id of (new URLSearchParams(location.search).get('song') ?? 'bor').split(',')) {
+    await kit.when(['hall', ...needs(id)].filter(n => { kit.want([n]); return true; })); const song = SONGS[id], names = Object.keys(song.band), beats = forms(id).reduce((a, m) => Math.max(a, m.beat + m.bars * 4), 0), sec = beats * 60 / BPM[id], rows = [], next = {};
+    const one = async t => {
+      const c = new OfflineAudioContext(2, Math.round(sec * SR), SR), band = createBand(c, kit, c.destination), layer = [song.band[t].layer ?? 0].flat(); await 0; band.solo(t); band.layers(layer.length > 1 ? layer[0] : 6); band.song(id);
+      const go = at => band.update(.1, at * BPM[id] / 60, 0, 0); go(0); for (let i = 1; i / 10 < sec - .05; i++) c.suspend(i / 10).then(() => { go(i / 10); c.resume(); });
+      const b = await c.startRendering(), ch = [b.getChannelData(0), b.getChannelData(1)], l = loudness(ch), m = measure(ch), want = LEAD + (WANT[`${id}.${t}`] ?? WANT[t] ?? NaN), now = song.band[t].db, fix = Math.round((now + want - l.lufs) * 2) / 2; next[t] = fix;
+      rows.push([l.lufs, `${t.padEnd(9)} ${song.band[t].on.padEnd(10)} сейчас ${l.lufs} (верх ${l.top}, пик ${m.peak}), надо ${want}: db ${now} → ${fix}  центр ${m.hz}`]);
+    };
+    for (let i = 0; i < names.length; i += 6) await Promise.all(names.slice(i, i + 6).map(one)); say(`${id} ${sec.toFixed(0)} с`); rows.sort((a, b) => b[0] - a[0]).forEach(r => say(`  ${r[1]}`)); say(`JSON ${id} ${JSON.stringify(next)}`);
+  }
+} catch (e) { say(`ОШИБКА ${e.stack}`); console.error(e.stack); }
+window.report = out.join('\n'); window.done = true;
+</script>

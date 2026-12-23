@@ -1,16 +1,12 @@
 <!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{width:100vw;height:100vh;display:block}</style><canvas id="view"></canvas>
 <script type="module">
 // Сцена без игры: ?world=bor&x=..&y=..&h=1080&wake=x,y,power;…  Снимок одного места
-import { createScene } from '/scene.js';
-const q = new URLSearchParams(location.search), world = (await import(`/world-${q.get('world') ?? 'bor'}.js`)).default, T = 60;
-const wave = (x0, x1, y, f) => { const p = []; for (let x = x0; x <= x1; x += 30) p.push([x, y + f(x)]); return p; };
-const box = (top, bottom) => ({ mat: 'main', pts: [...top, [top.at(-1)[0], bottom], [top[0][0], bottom]] });
-let level;
-if (q.get('level')) { const { LEVELS } = await import('/levels.js'); level = LEVELS.find(l => l.id === q.get('level')); }
-else level = { id: 'demo', world: 'bor', bounds: { x0: 0, y0: -1400, x1: 7000, y1: 900 }, start: { x: 200, y: 0 }, things: [], zones: [], ledges: [{ mat: 'main', pts: [[2300, -260], [2700, -260]] }],
-  solids: [box(wave(-900, 1500, 0, x => Math.sin(x * .003) * 60), 1500), box(wave(1720, 3300, -90, x => -Math.sin((x - 1720) * .002) * 160), 1500), box(wave(3700, 7900, 40, x => Math.sin(x * .0021) * 120), 1500), { mat: 'main', pts: [[2850, -560], [2950, -640], [3350, -640], [3460, -540], [3400, -440], [3150, -390], [2920, -430]] }] };
+import { createScene } from '/scene.js'; import { demo } from '/demo-level.js';
+const q = new URLSearchParams(location.search), world = (await import(`/world-${q.get('world') ?? 'bor'}.js`)).default;
+let level; if (q.get('level')) { const { LEVELS } = await import('/levels.js'); level = LEVELS.find(l => l.id === q.get('level')); } else level = demo(world.id);
 const scene = await createScene(document.getElementById('view')); await scene.load(world); scene.level(level);
 const cam = { x: +(q.get('x') ?? 1000), y: +(q.get('y') ?? -250), h: +(q.get('h') ?? 1080) }; const wakes = (q.get('wake') ?? '').split(';').filter(Boolean).map(s => s.split(',').map(Number));
 let time = +(q.get('t') ?? 3); for (let i = 0; i < 90; i++) { if (!i) wakes.forEach(([x, y, p = 1]) => scene.wake(x, y, 80, p)); time += 1 / 60; scene.frame({ cam, time, dt: 1 / 60, beat: time * 2 }); }
+if (q.get('time')) { const { gl } = scene.G, b = new Uint8Array(4), one = () => { time += 1 / 60; scene.frame({ cam, time, dt: 1 / 60, beat: time * 2 }); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); }; for (let i = 0; i < 30; i++) one(); const t = performance.now(); for (let i = 0; i < 120; i++) one(); const all = (performance.now() - t) / 120, u = performance.now(); for (let i = 0; i < 120; i++) { time += 1 / 60; scene.frame({ cam, time, dt: 1 / 60, beat: time * 2 }); } window.report = `кадр ${all.toFixed(2)} мс с видеокартой, из них сценарий ${((performance.now() - u) / 120).toFixed(2)} мс`; }
 window.done = true;
 </script>

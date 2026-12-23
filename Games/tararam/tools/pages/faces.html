@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;overflow:hidden;background:#446}canvas#view{width:100vw;height:100vh;display:block;position:fixed}#out{position:fixed;inset:0;display:flex;background:#5a6bb0}#out canvas{width:50vw}</style><canvas id="view"></canvas><div id="out"></div>
+<script type="module">
+/* Портреты для карты, итогов и пульта из самих героев: node Games/tararam/tools/shot.mjs faces.html faces.png 960 960
+   Складывает public/art/face-tara.webp, face-ram.webp (сам герой) и face-*-c.webp (сколько куда добавить цвета игрока).
+   Прозрачность: снимок на чёрном и на белом. Цвет: снимок с чёрным шарфом и с белым. */
+import { createScene } from '/scene.js'; import { createHeroes } from '/heroes.js';
+const bor = (await import('/world-bor.js')).default, SIZE = 480, FRAME = [{ id: 'tara', x: -16, y: -136, h: 220 }, { id: 'ram', x: 6, y: -88, h: 204 }], canvas = document.getElementById('view');
+const empty = { id: 'empty', world: 'bor', bounds: { x0: 0, y0: -4000, x1: 6000, y1: 4000 }, start: { x: 0, y: 0 }, things: [], zones: [], ledges: [], solids: [] };
+const sky = v => { const c = [v, v, v]; return { top: c, mid: c, low: c, sunColor: c, sun: [2, 2, .001, 0], cloud: c, topS: c, midS: c, lowS: c, cloudS: c, moon: [3, 3, .001, 0], clouds: 0, stars: 0 }; };
+const scene = await createScene(canvas), look = v => ({ ...bor.look, sky: sky(v), air: null, edge: [0, 0, 0], grade: { bloom: 0, sat: 1.06, vignette: 0, threshold: 9 } });
+async function shot(i, bg, color) {
+  const f = FRAME[i]; await scene.load({ ...bor, id: `face${bg}`, atlas: ['heroes'], terrain: {}, look: look(bg), build() {} }); scene.level(empty); scene.quality = 1;
+  const set = createHeroes(scene), hero = (k, x) => ({ i: k, x, y: 0, vx: 0, vy: 0, face: 1, pose: k === i ? 'idle' : 'pipe', t: 0, ground: true, slope: 0, run: 0, spin: 0, land: 0, safe: 0, power: false, on: null }), heroes = [0, 1].map(k => hero(k, k === i ? 1000 : -9000)); let beat = 2;
+  for (let t = 0; t < .66; t += 1 / 60) { beat += .031; for (const h of heroes) h.t += 1 / 60; set.update(1 / 60, { sim: { heroes }, beat, colors: [color, color], level: {} }); }
+  const d = set.dolls[i], tone = [1, 1, 1], frame = () => scene.frame({ cam: { x: 1000 + f.x, y: f.y, h: f.h }, time: 3, dt: 0, beat: 2.5, draw: { actors: b => d.draw(b, { alpha: 1, tone, from: 0, to: d.n, kant: d.kant, blaze: 0 }) } }); frame(); frame();
+  const c = new OffscreenCanvas(SIZE, SIZE), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(canvas, 0, 0, SIZE, SIZE); return g.getImageData(0, 0, SIZE, SIZE).data;
+}
+const put = async (name, data) => { const c = document.createElement('canvas'); c.width = c.height = SIZE; c.getContext('2d').putImageData(new ImageData(data, SIZE, SIZE), 0, 0); document.getElementById('out').append(c); const blob = await new Promise(r => c.toBlob(r, 'image/webp', .92)); await fetch(`/public/art/${name}.webp`, { method: 'PUT', body: blob }); return Math.round(blob.size / 1024); };
+const sizes = [];
+for (let i = 0; i < 2; i++) {
+  const onBlack = await shot(i, 0, '#000000'), onWhite = await shot(i, 1, '#000000'), white = await shot(i, 0, '#ffffff'), n = SIZE * SIZE, a = new Uint8ClampedArray(n * 4), b = new Uint8ClampedArray(n * 4), W = onWhite[0], B = onBlack[0];
+  for (let p = 0; p < n * 4; p += 4) {
+    let A = 0; for (let q = 0; q < 3; q++) A += 1 - (onWhite[p + q] - onBlack[p + q]) / (W - B); A = Math.max(0, Math.min(1, A / 3)); const low = Math.floor(p / 4 / SIZE) / SIZE; A = A < .04 ? 0 : A; const fade = Math.max(0, Math.min(1, (1 - low) / .05));
+    for (let q = 0; q < 3; q++) { a[p + q] = A ? Math.max(0, onBlack[p + q] - B * (1 - A)) / A : 0; b[p + q] = A ? Math.max(0, white[p + q] - onBlack[p + q]) / A : 0; } a[p + 3] = A * fade * 255; b[p + 3] = b[p] + b[p + 1] + b[p + 2] > 6 ? A * fade * 255 : 0;
+  }
+  sizes.push(await put(`face-${FRAME[i].id}`, a), await put(`face-${FRAME[i].id}-c`, b));
+}
+window.report = `КБ: ${sizes.join(', ')}`; window.done = true;
+</script>

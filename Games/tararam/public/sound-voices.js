@@ -2,8 +2,8 @@
 import { clamp, dice, drive, env, fall, filter, make, mix, noise, polish, shape, speak, TAU } from './sound-dsp.js';
 
 const WHO = { // f высота голоса, scale длина рта (больше единицы: маленький)
-  tara: { f: 385, scale: 1.27, breath: .12, rough: 0, tilt: 1 }, ram: { f: 172, scale: .92, breath: .1, rough: .22, tilt: 1.05 },
-  tsyk: { f: 560, scale: 1.45, breath: .1, rough: .1, tilt: .9 }, boss: { f: 88, scale: .8, breath: .25, rough: .7, tilt: .95 },
+  tara: { f: 385, scale: 1.27, breath: .14, rough: 0, tilt: .62 }, ram: { f: 172, scale: .92, breath: .14, rough: .18, tilt: .68 },
+  tsyk: { f: 560, scale: 1.45, breath: .1, rough: .1, tilt: .55 }, boss: { f: 88, scale: .8, breath: .3, rough: .7, tilt: .6 },
 };
 const h = (x, sr, at, dur, w, gain = 1) => { noise(x, sr, { at, dur, level: env([[0, 0], [dur * .5, 1], [dur, .5]]), cut: 1350 * w.scale, q: 1.1, gain: .5 * gain, seed: 31 }); return noise(x, sr, { at, dur, level: env([[0, 0], [dur * .5, 1], [dur, .3]]), cut: 2900 * w.scale, q: 1.4, gain: .22 * gain, seed: 32 }); };
 const p = (x, sr, at, w, gain = 1) => { noise(x, sr, { at, dur: .03, level: fall(.007), type: 'lp', cut: 900 * w.scale, gain: 1.5 * gain, seed: 33 }); return noise(x, sr, { at: at + .006, dur: .07, level: fall(.02), cut: 1700 * w.scale, q: .8, gain: .25 * gain, seed: 34 }); };
@@ -41,7 +41,7 @@ export function bakeVoice(id, sr) { const [who, word] = id.split('.'), [n, build
 export function crowd(sr, word, v) {
   const x = make(sr, word === 'hoo' ? 1.1 : .62), rnd = dice(v * 5 + (word === 'hey' ? 200 : 300)), n = word === 'hush' ? 5 : 7;
   for (let i = 0; i < n; i++) {
-    const high = i / (n - 1), w = { f: 128 * 2 ** (high * 1.45) * (.95 + rnd() * .1), scale: .88 + high * .36, breath: .22, rough: .18 * (1 - high), tilt: .95 }, at = rnd() * .022, g = .7 + rnd() * .4;
+    const high = i / (n - 1), w = { f: 128 * 2 ** (high * 1.45) * (.95 + rnd() * .1), scale: .88 + high * .36, breath: .22, rough: .18 * (1 - high), tilt: .62 }, at = rnd() * .022, g = .7 + rnd() * .4;
     if (word === 'hey') { h(x, sr, at, .05, w, .5); say(x, sr, at + .03, .4, w, { f: lift([0, 1.08], [.09, 1.4], [.4, 1.02]), level: env([[0, 0], [.02, 1], [.17, .85], [.4, 0]]), mouth: [[0, 'e'], [.14, 'e'], [.26, 'i'], [.4, 'i']], seed: i + v * 9, wide: 1.2 }, g); }
     if (word === 'hoo') say(x, sr, at, 1, w, { f: lift([0, .85], [.35, 1.7], [1, 1.15]), level: env([[0, 0], [.12, 1], [.5, .85], [1, 0]]), mouth: [[0, 'u'], [.25, 'o'], [.55, 'a'], [1, 'u']], seed: i + v * 9 }, g);
     if (word === 'tsyts') { ts(x, sr, at, .055, w, .5 * g); say(x, sr, at + .045, .11, w, { f: lift([0, 1], [.11, .94]), level: env([[0, 0], [.01, 1], [.08, .9], [.105, 0]]), mouth: [[0, 'y'], [.11, 'y']], seed: i + v * 9 }, g); ts(x, sr, at + .16, .08, w, .5 * g); }

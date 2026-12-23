@@ -105,11 +105,11 @@ export class Batch {
   // sleep 1: спит вместе с миром, 0: всегда в цвете; sway: на сколько единиц качается верх; pop 0..1: раскрывается, когда мир проснулся; rows: частей по высоте (для гибкости)
   // m: вместо x, y, rot, s можно дать матрицу [a, b, c, d, e, f] как в canvas
   put(name, x, y, o = NO) {
-    const a = typeof name === 'string' ? this.art.get(name) : name, { s = 1, sx = 1, sy = 1, rot = 0, flip = false, sway = 0, glow = 0, sleep = 1, pop = 0, m = null } = o, rows = o.rows ?? (sway ? 4 : 1); if (!this.#room((rows + 1) * 2, rows * 6)) return;
+    const a = typeof name === 'string' ? this.art.get(name) : name, { s = 1, sx = 1, sy = 1, rot = 0, flip = false, sway = 0, glow = 0, sleep = 1, pop = 0, spin = 0, rise = 0, m = null } = o, rows = o.rows ?? (sway ? 4 : 1); if (!this.#room((rows + 1) * 2, rows * 6)) return;
     let A, B, C, D, E, F; if (m) [A, B, C, D, E, F] = m; else { const c = Math.cos(rot), q = Math.sin(rot), kx = s * sx * (flip ? -1 : 1), ky = s * sy; A = c * kx; B = q * kx; C = -q * ky; D = c * ky; E = x; F = y; }
     const col = color(o), l = Math.hypot(A, B) || 1, tx = A / l, ty = B / l, page = a.page + (A * D - B * C < 0 ? 100 : 0), x0 = -a.ox, x1 = a.W - a.ox, first = this.n, tall = a.oy || a.H;
     for (let r = 0; r <= rows; r++) {
-      const k = r / rows, yy = -a.oy + a.H * k, v = a.v0 + (a.v1 - a.v0) * k, w = sway * Math.max(0, -yy / tall) ** 1.6;
+      const k = r / rows, yy = -a.oy + a.H * k, v = a.v0 + (a.v1 - a.v0) * k, w = spin ? 1000 + spin * 100 : rise ? -rise : sway * Math.max(0, -yy / tall) ** 1.6; // spin: крутится вокруг опоры, радиан в секунду; rise: всплывает на столько единиц, тает и начинает снова
       this.vert(A * x0 + C * yy + E, B * x0 + D * yy + F, a.u0, v, page, col, tx, ty, w, glow, sleep, pop, E, F); this.vert(A * x1 + C * yy + E, B * x1 + D * yy + F, a.u1, v, page, col, tx, ty, w, glow, sleep, pop, E, F);
       if (r) { const i = first + r * 2; this.face(i - 2, i - 1, i); this.face(i - 1, i + 1, i); }
     }
@@ -124,17 +124,17 @@ export class Batch {
       if (i) { const j = first + i * 2; this.face(j - 2, j - 1, j); this.face(j - 1, j + 1, j); }
     }
   }
-  // Полоса земли вдоль ломаной: вещь с tx повторяется по длине, line: на какой высоте от верха картинки идёт сама ломаная
+  // Полоса земли вдоль ломаной: вещь с tileX повторяется по длине, line: на какой высоте от верха картинки идёт сама ломаная. melt: на скольких единицах растворяются концы, одно число или [начало, конец] (total длина всей полосы, done сколько уже нарисовано)
   strip(name, pts, line, o = NO) {
-    const a = this.art.get(name), { sleep = 1, glow = 0, start = 0, s = 1 } = o, col = color(o), per = a.W * s; let run = start;
+    const a = this.art.get(name), { sleep = 1, glow = 0, start = 0, s = 1, melt = 0, done = 0, total = 0, prev, next, norms } = o, full = color(o), per = a.W * s, [ma, mb] = Array.isArray(melt) ? melt : [melt, melt], tint = d => ma || mb ? color({ ...o, alpha: (o.alpha ?? 1) * Math.max(0, Math.min(1, ma ? d / ma : 1, mb ? (total - d) / mb : 1)) }) : full; let run = start, gone = done;
     for (let i = 0; i + 1 < pts.length; i++) {
-      const p = pts[i], q = pts[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < .01) continue; const dir = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], n0 = join(pts, i), n1 = join(pts, i + 1);
+      const p = pts[i], q = pts[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < .01) continue; const dir = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], n0 = norms?.[i] ?? join(pts, i, prev, next), n1 = norms?.[i + 1] ?? join(pts, i + 1, prev, next);
       for (let d = 0; d < L - .01;) { // рвём там, где картинка кончилась и начинается сначала
-        const u = ((run + d) % per + per) % per, step = Math.min(L - d, per - u), e = d + step; if (!this.#room(4, 6)) return; const first = this.n;
-        for (const [at, uu] of [[d, u], [e, u + step]]) { const k = at / L, nx = n0[0] + (n1[0] - n0[0]) * k, ny = n0[1] + (n1[1] - n0[1]) * k, x = p[0] + dir[0] * at, y = p[1] + dir[1] * at, U = a.u0 + (a.u1 - a.u0) * uu / per; this.vert(x + nx * line * s, y + ny * line * s, U, a.v0, a.page, col, dir[0], dir[1], 0, glow, sleep, 0, x, y); this.vert(x - nx * (a.H - line) * s, y - ny * (a.H - line) * s, U, a.v1, a.page, col, dir[0], dir[1], 0, glow, sleep, 0, x, y); }
+        const u = ((run + d) % per + per) % per, step = Math.max(.01, Math.min(L - d, per - u, gone + d < ma ? 14 : mb ? Math.max(14, total - gone - d - mb) : 1e9)), e = d + step; if (!this.#room(4, 6)) return; const first = this.n;
+        for (const [at, uu] of [[d, u], [e, u + step]]) { const k = at / L, col = tint(gone + at), nx = n0[0] + (n1[0] - n0[0]) * k, ny = n0[1] + (n1[1] - n0[1]) * k, end = at > L - .02, x = end ? q[0] : p[0] + dir[0] * at, y = end ? q[1] : p[1] + dir[1] * at, U = a.u0 + (a.u1 - a.u0) * uu / per; this.vert(x + nx * line * s, y + ny * line * s, U, a.v0, a.page, col, dir[0], dir[1], 0, glow, sleep, 0, x, y); this.vert(x - nx * (a.H - line) * s, y - ny * (a.H - line) * s, U, a.v1, a.page, col, dir[0], dir[1], 0, glow, sleep, 0, x, y); }
         this.face(first, first + 1, first + 2); this.face(first + 1, first + 3, first + 2); d = e;
       }
-      run += L;
+      run += L; gone += L;
     }
     return run;
   }
@@ -149,9 +149,9 @@ export class Batch {
   free() { const { gl } = this.G; gl.deleteBuffer(this.vb); gl.deleteBuffer(this.ib); gl.deleteVertexArray(this.vao); }
 }
 // Нормаль ломаной в точке i: «наружу» слева по ходу (вверх, если идём вправо)
-function join(pts, i) {
-  const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[Math.min(pts.length - 1, i + 1)], n = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l]; };
-  const u = i ? n(a, b) : n(b, c), v = i < pts.length - 1 ? n(b, c) : u, x = u[0] + v[0], y = u[1] + v[1], k = 2 / Math.max(.7, x * x + y * y); return [x * k, y * k];
+function join(pts, i, prev, next) { // prev, next: соседние точки, если ломаную нарезали на куски
+  const a = pts[i - 1] ?? prev ?? pts[0], b = pts[i], c = pts[i + 1] ?? next ?? pts.at(-1), n = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l]; };
+  const u = a !== b ? n(a, b) : n(b, c), v = c !== b ? n(b, c) : u, x = u[0] + v[0], y = u[1] + v[1], k = 2 / Math.max(.7, x * x + y * y); return [x * k, y * k];
 }
 const byte = v => v <= 0 ? 0 : v >= 1 ? 255 : v * 255 | 0;
 function color({ alpha = 1, tint, add = 0 }) { const a = byte(alpha), r = tint ? byte(alpha * tint[0]) : a, g = tint ? byte(alpha * tint[1]) : a, b = tint ? byte(alpha * tint[2]) : a; return ((add ? byte(alpha * (1 - add)) : a) << 24 | b << 16 | g << 8 | r) >>> 0; }

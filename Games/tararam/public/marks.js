@@ -13,7 +13,7 @@ const spiral = (cx, cy, r0, r1, a0, turns, way) => Array.from({ length: 56 }, (_
 const line = (d, w, c, more = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`;
 const eye = (x, y, look, r = 1) => `<g transform="translate(${x} ${y}) scale(${r})"><g class="eye"><ellipse rx="15" ry="19" fill="#fffdf6" stroke="${INK}" stroke-width="5"/><ellipse cx="${look}" cy="3" rx="7" ry="9.5" fill="${INK}"/><circle cx="${look + 2.6}" cy="-1.5" r="3" fill="#fff"/></g></g>`;
 const scarf = `<path d="M46 170c20 15 84 17 108 0l9 20c-32 22-96 20-126 0z" fill="var(--c)" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/><path d="M56 183c26 11 66 11 90 0" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="5" stroke-linecap="round"/>`;
-const tip = (d, shine) => `<g class="tip"><path d="${d}" fill="var(--c)" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/><path d="${shine}" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="5" stroke-linecap="round"/></g>`;
+const tip = (d, shine) => `<g><path d="${d}" fill="var(--c)" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/><path d="${shine}" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="5" stroke-linecap="round"/></g>`;
 function ram() {
   const horn = way => { const d = spiral(100 + way * 66, 84, 31, 6, way > 0 ? -2.3 : -.84, 1.55, way), b = way > 0 ? 'translate(180 40) rotate(36)' : 'translate(20 40) rotate(-36)';
     return `<path d="M-16 -14Q0 -23 16 -14L6 16H-6Z" transform="${b}" fill="#ffc64a" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>${line(d, 26, INK)}${line(d, 16, '#f7a823')}${line(d, 5, '#fff0a8', 'transform="translate(-2 -3)"')}`; };
@@ -33,7 +33,7 @@ function ram() {
 function tara() {
   const tail = 'M140 196c46-6 54-46 34-70-18-22-6-52 14-60', fur = '#e79a58', dark = '#6b2f4a';
   const ear = way => { const m = way < 0 ? '' : 'transform="matrix(-1 0 0 1 200 0)"'; return `<g ${m}><path d="M76 86C40 72 14 38 20 6c34 2 66 24 76 62z" fill="${fur}" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/><path d="M74 74C50 62 34 42 34 22c20 6 38 22 48 44z" fill="#ff9fa8"/><path d="M20 6c14 1 26 5 38 12L31 42C22 30 18 18 20 6z" fill="${dark}"/></g>`; };
-  return `<g class="tail">${line(tail, 40, INK)}${line(tail, 29, CREAM)}<path d="${tail}" fill="none" stroke="${dark}" stroke-width="29" stroke-dasharray="17 19" stroke-dashoffset="-10"/></g>
+  return `<g>${line(tail, 40, INK)}${line(tail, 29, CREAM)}<path d="${tail}" fill="none" stroke="${dark}" stroke-width="29" stroke-dasharray="17 19" stroke-dashoffset="-10"/></g>
     ${tip('M60 176c-20-4-34 8-52-8 2 18 10 22 8 32 18 0 38 2 50-6z', 'M50 185c-10 0-18 3-28-1')}
     <path d="M58 200c-10-36 8-52 42-52s52 16 42 52z" fill="${fur}" stroke="${INK}" stroke-width="6"/>
     ${ear(-1)}${ear(1)}
@@ -168,4 +168,13 @@ export function sparks(color) {
     const two = sheet(64), b = two.getContext('2d'); b.shadowColor = 'rgba(20,6,50,.55)'; b.shadowBlur = 5; if (i % 2) note(b, 14, 48, 8.5, c, true); else { b.fillStyle = c; b.beginPath(); for (let k = 0; k < 8; k++) { const r = k % 2 ? 7 : 22, q = k * Math.PI / 4; b.lineTo(32 + Math.cos(q) * r, 32 + Math.sin(q) * r); } b.fill(); }
     return [one, two];
   });
+}
+
+/* ---------- настоящий герой ---------- */
+// Снимок куклы с шарфом цвета игрока. Снимки делает tools/pages/faces.html
+const shots = new Map(), load = name => { if (!shots.has(name)) shots.set(name, new Promise((done, fail) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => { shots.delete(name); fail(new Error(`нет ${name}`)); }; i.src = new URL(`./art/${name}.webp`, import.meta.url).href; })); return shots.get(name); };
+export async function face(id, color, px = 480) {
+  const [body, dye] = await Promise.all([load(`face-${id}`), load(`face-${id}-c`)]), sheet = () => Object.assign(document.createElement('canvas'), { width: px, height: px }), el = sheet(), g = el.getContext('2d'), c = sheet(), q = c.getContext('2d');
+  g.imageSmoothingQuality = q.imageSmoothingQuality = 'high'; q.drawImage(dye, 0, 0, px, px); q.globalCompositeOperation = 'multiply'; q.fillStyle = color; q.fillRect(0, 0, px, px); q.globalCompositeOperation = 'destination-in'; q.drawImage(dye, 0, 0, px, px);
+  g.drawImage(body, 0, 0, px, px); g.globalCompositeOperation = 'lighter'; g.drawImage(c, 0, 0); g.globalCompositeOperation = 'destination-in'; g.drawImage(body, 0, 0, px, px); return el;
 }
