@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>Запекаем атлас</title>
+<script type="module">
+// /studio/bake.html?set=bor: лепит весь набор и кладёт в public/art: страницы 2048×2048 (цвет), вдвое меньше (нормали), отдельно плитки, и bor.json с местами
+import { createStudio } from './studio.js';
+const set = new URLSearchParams(location.search).get('set'), { ASSETS } = await import(`./${set}.js`), studio = createStudio(), made = new Map(), SIZE = 2048, GAP = 8, pages = [], json = { pages: 0, tiles: [], art: {} };
+const put = (path, body) => fetch(path, { method: 'PUT', body }), blob = (c, q) => new Promise(r => c.toBlob(r, 'image/webp', q));
+const canvas = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const list = []; let bytes = 0;
+for (const a of ASSETS) { const r = await studio.make(a, made); made.set(a.name, r); if (!a.part) list.push(r); }
+for (const r of list.filter(r => r.tile)) { json.tiles.push(r.name); json.art[r.name] = { tile: 1, w: r.w, h: r.h }; for (const [c, end, q] of [[r.color, '', .9], [r.normal, '-n', .85]]) { const b = await blob(c, q); bytes += b.size; await put(`/public/art/${set}-${r.name}${end}.webp`, b); } }
+// Пустые поля отрезаем, складываем полками от высоких к низким
+function trim(c) {
+  const { width: w, height: h } = c, d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 3) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return x1 < x0 ? [0, 0, 1, 1] : [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+}
+const items = list.filter(r => !r.tile).map(r => ({ r, box: r.tileX ? [0, 0, r.color.width, r.color.height] : trim(r.color) })).sort((a, b) => b.box[3] - a.box[3]);
+for (const it of items) {
+  const [, , w, h] = it.box, W = w + GAP * 2, H = h + GAP * 2; if (W > SIZE || H > SIZE) throw new Error(`${it.r.name}: ${w}×${h} не влезает в страницу`);
+  let spot = null;
+  for (const [n, p] of pages.entries()) { for (const s of p.shelves) if (s.h >= H && s.x + W <= SIZE) { spot = [n, s.x, s.y]; s.x += W; break; } if (spot) break; if (p.y + H <= SIZE) { p.shelves.push({ y: p.y, h: H, x: W }); spot = [n, 0, p.y]; p.y += H; break; } }
+  if (!spot) { pages.push({ color: canvas(SIZE), normal: canvas(SIZE / 2), y: H, shelves: [{ y: 0, h: H, x: W }] }); spot = [pages.length - 1, 0, 0]; }
+  const [n, x, y] = spot, { r, box: [bx, by] } = it, c = pages[n].color.getContext('2d'), m = pages[n].normal.getContext('2d'); m.imageSmoothingQuality = 'high'; m.setTransform(.5, 0, 0, .5, 0, 0);
+  for (const [ctx, img] of [[c, r.color], [m, r.normal]]) {
+    if (r.tileX) { ctx.drawImage(img, w - GAP, 0, GAP, h, x, y + GAP, GAP, h); ctx.drawImage(img, 0, 0, GAP, h, x + GAP + w, y + GAP, GAP, h); } // полоса продолжается в поля, шва не видно
+    ctx.drawImage(img, bx, by, w, h, x + GAP, y + GAP, w, h);
+  }
+  // p: страница, xywh: место в пикселях, k: пикселей на единицу, ox oy: где у вещи её точка (0,0) от левого верхнего угла, в единицах
+  json.art[r.name] = { p: n, x: x + GAP, y: y + GAP, w, h, k: r.k, ox: +(-r.at[0] - bx / r.k).toFixed(2), oy: +(r.at[1] + r.h - by / r.k).toFixed(2), ...(r.tileX && { tx: 1 }), ...r.meta };
+}
+json.pages = pages.length;
+for (const [n, p] of pages.entries()) for (const [c, end, q] of [[p.color, '', .92], [p.normal, '-n', .85]]) { const b = await blob(c, q); bytes += b.size; await put(`/public/art/${set}-${n}${end}.webp`, b); }
+await put(`/public/art/${set}.json`, JSON.stringify(json));
+document.body.style.background = '#345'; for (const p of pages) { p.color.style.width = '900px'; document.body.append(p.color); }
+window.report = { pages: pages.length, items: items.length, KB: Math.round(bytes / 1024), full: pages.map(p => Math.round(p.y / SIZE * 100) + '%').join(' ') }; window.done = true;
+</script><body></body>

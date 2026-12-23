@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Пульт в разных телефонах</title>
+<style>body { margin: 0; background: #777; position: relative; } iframe { position: absolute; border: 0; }</style>
+<body>
+<script type="module">
+// Пульт сразу на пяти экранах, в каждом состоянии. ?only=bubble,jump оставит только эти снимки, ?notch покажет вырез камеры и полосу «домой».
+const ask = new URLSearchParams(location.search), C = ['#ff9a3d', '#4fd8e8', '#8273ff', '#f8495d', '#adec97', '#edee31', '#da5ab6', '#7aaaff'];
+if (ask.has('notch')) document.head.insertAdjacentHTML('beforeend', '<style>body > div { padding: 0 47px 21px 47px !important; }</style>');
+const BOXES = [[932, 430, 10, 10], [844, 390, 960, 10], [640, 360, 10, 455], [360, 640, 665, 425], [568, 272, 1040, 415], [667, 327, 1040, 700]];
+const phones = await Promise.all(BOXES.map(([w, h, x, y], i) => new Promise(done => {
+  const el = document.createElement('iframe'); el.style.cssText = `width:${w}px;height:${h}px;left:${x}px;top:${y}px`; el.src = '/phone.html'; document.body.append(el);
+  const p = { el, w, h, color: C[(+(ask.get('c') ?? 0) + i) % 8], hero: i % 2 ? 'tara' : 'ram', sent: [] };
+  addEventListener('message', e => { if (e.source !== el.contentWindow) return; if (e.data.t === 'send') p.sent.push(e.data.data); if (e.data.t === 'error') console.error(e.data.data); if (e.data.t === 'ready') setTimeout(() => done(p), 60); });
+})));
+const wait = ms => new Promise(r => setTimeout(r, ms)), clocks = new Map();
+const data = d => phones.forEach(p => p.el.contentWindow.postMessage({ phone: 1, t: 'data', data: { color: p.color, ...d.kind === 'play' && { hero: p.hero, go: 1 }, ...d } }, location.origin));
+// Координаты в долях лежащего телефона: тот, что стоит, крутит их сам
+const touch = (p, type, id, x, y) => {
+  const tall = p.h > p.w, [W, H] = tall ? [p.h, p.w] : [p.w, p.h], X = x * W, Y = y * H, w = p.el.contentWindow;
+  w.document.getElementById('stage').dispatchEvent(new w.PointerEvent(type, { bubbles: true, pointerId: id, pointerType: 'touch', buttons: type === 'pointerup' ? 0 : 1, clientX: tall ? p.w - Y : X, clientY: tall ? X : Y }));
+};
+const all = (...a) => phones.forEach(p => touch(p, ...a));
+async function drag(id, x0, y0, x1, y1, ms, more) { const from = performance.now(); for (;;) { const k = Math.min(1, (performance.now() - from) / ms), e = k * (2 - k); phones.forEach(p => { const u = 390 / Math.min(p.w, p.h); touch(p, 'pointermove', id, x0 + (x1 - x0) * e * u, y0 + (y1 - y0) * e * u); }); more?.(k); if (k === 1) return; await new Promise(requestAnimationFrame); } }
+const freeze = () => phones.forEach(p => { const w = p.el.contentWindow, t = w.performance.now(); clocks.set(w, true); w.performance.now = () => t; w.document.getAnimations().forEach(a => a.pause()); });
+const thaw = () => phones.forEach(p => { const w = p.el.contentWindow; if (clocks.has(w)) { delete w.performance.now; w.document.getAnimations().forEach(a => a.play()); clocks.delete(w); } });
+const rest = async () => { thaw(); all('pointercancel', 1, 0, 0); all('pointercancel', 2, 0, 0); await wait(120); };
+const play = state => data({ kind: 'play', state });
+const act = async (x0, y0, x1, y1, state = 'free') => { play(state); await wait(600); all('pointerdown', 1, .14, .62); await drag(1, .14, .62, .2, .61, 90); all('pointerdown', 2, x0, y0); if (x1 !== undefined) await drag(2, x0, y0, x1, y1, 110); all('pointerup', 2, x1 ?? x0, y1 ?? y0); await wait(130); freeze(); };
+const VIEWS = {
+  free: async () => { play('free'); await wait(1700); },
+  hold: async () => { play('free'); await wait(200); all('pointerdown', 1, .16, .62); await drag(1, .16, .62, .12, .62, 120); all('pointerdown', 2, .8, .6); await wait(500); freeze(); },
+  jump: () => act(.8, .72, .82, .5), bac: () => act(.68, .6, .82, .58), plukh: () => act(.78, .34, .77, .6), tap: () => act(.78, .6), left: () => act(.86, .5, .74, .5, 'kick'),
+  boost: async () => { play('boost'); await wait(900); }, kick: async () => { play('kick'); await wait(900); }, five: async () => { play('five'); await wait(900); },
+  inside: async () => { play('inside'); await wait(900); }, bubble: async () => { play('bubble'); await wait(1100); }, steer: async () => { play('bubble'); all('pointerdown', 1, .16, .62); await drag(1, .16, .62, .22, .62, 90); await wait(500); },
+  pick: async () => { data({ kind: 'pick', title: 'Подъём!', text: 'Бор, уровень 1. Коснись, чтобы начать' }); await wait(500); }, long: async () => { data({ kind: 'pick', title: 'Гром среди ясного неба', text: 'Горы, уровень 7. Пока закрыт: пройдите шестой' }); await wait(500); },
+  wait: async () => { data({ kind: 'wait', title: 'Смотри на экран', text: 'Сейчас все звучики на воле' }); await wait(500); },
+};
+const only = ask.get('only')?.split(',');
+window.shots = Object.keys(VIEWS).filter(k => !only || only.includes(k));
+window.show = async name => { await rest(); await VIEWS[name](); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); };
+play('free'); await Promise.all(phones.map(p => p.el.contentDocument.fonts.ready)); await wait(500); window.done = true;
+</script>
