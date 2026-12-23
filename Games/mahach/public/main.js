@@ -73,7 +73,7 @@ function reset(f){
   loose(f)
   Object.assign(f,{hp:100,energy:0,injury:'',guard:0,guardAt:-9,stamina:1,spent:false,restedAt:-9,ready:0,swift:0,dazed:0,chain:0,last:-5,hit:-5,dir:'',
     move:null,react:null,pending:[],queue:[],counter:0,streak:0,streakAt:-5,rage:false,cursor:0,seq:[],pattern:0,error:-1,drawn:false,ink:[],note:null,wakes:0,
-    x:home(f),vx:0,kick:0,walk:0,gait:0,lunge:0,dashed:-9,hop:null,farAt:-9,heard:game.real})
+    x:home(f),vx:0,kick:0,walk:0,gait:0,lunge:0,step:0,dashed:-9,hop:null,farAt:-9,heard:game.real})
 }
 function round(){
   game.round++;game.beat=0;game.winner=game.victor=null;game.phase='intro';game.left=2.3;game.fatal=false
@@ -112,7 +112,7 @@ function finish(left){
   Pult.finish({...gone,scores:Pult.players.map(player=>({player,score:find(player).wins})),unit:['раунд','раунда','раундов']})
 }
 // Бой окончен: всё, что было в воздухе, отменяется.
-const calmDown=f=>Object.assign(f,{guard:0,cover:false,energy:0,pending:[],queue:[],move:null,react:null,dazed:0,lunge:0,last:-5,hit:-5})
+const calmDown=f=>Object.assign(f,{guard:0,cover:false,energy:0,pending:[],queue:[],move:null,react:null,dazed:0,lunge:0,step:0,last:-5,hit:-5})
 function result(w,reason,fatal=false){
   game.phase='result';game.left=fatal?4.6:4;game.span=game.left;game.winner=w;game.reason=reason;game.fatal=fatal;game.mode=''
   game.since=game.time;game.sinceReal=game.real;game.cine=null
@@ -157,6 +157,8 @@ function walking(dt){
     f.kick*=Math.exp(-dt*7);if(Math.abs(f.kick)<.02)f.kick=0
     // Супер и серия сами подтягивают к сопернику, чтобы красивый приём не ушёл в воздух.
     if(f.lunge>time){const need=gap()-3;if(need>0)f.x+=ahead(f)*Math.min(need,dt*16)}
+    // Обычный удар делает короткий шаг, если соперник чуть дальше удара: после обмена ударами бойцы расходятся, а на экране стоят рядом.
+    else if(f.step>time){const need=gap()-ring.reach+.1;if(need>0)f.x+=ahead(f)*Math.min(need,dt*10)}
     f.x+=(f.vx+f.kick)*dt
     f.walk+=(within(f.vx*ahead(f)/ring.speed)-f.walk)*ease(dt,18)
     f.gait+=Math.sign(f.walk)*Math.min(1,Math.abs(f.walk)*3)*dt*ring.speed*Math.PI/.8
@@ -169,11 +171,13 @@ function walking(dt){
   }
   a.x=within(a.x,-ring.edge,ring.edge-ring.near);b.x=within(b.x,a.x+ring.near,ring.edge);a.x=Math.min(a.x,b.x-ring.near)
 }
+// Кто уже отскочил рывком, за тем не шагаем: рывок назад должен спасать.
+const stepIn=f=>{if(gap()<ring.reach+ring.step&&game.time-other(f).dashed>.6)f.step=game.time+.2}
 function dash(f,way){
   if(game.phase!=='fight')return
   // Просят, пока боец оглушён или ещё не остановился: рывок выйдет сам, если ждать недолго.
   if(game.time<f.dashed+.45||stunned(f))return void(f.hop={way,until:game.time+.35})
-  f.hop=null;f.dashed=game.time;f.kick=way*9.5;whoosh(false);tell('dash',{by:f.id,way});f.player.vibrate(20)
+  f.hop=null;f.dashed=game.time;if(way*ahead(f)<0)other(f).step=0;f.kick=way*9.5;whoosh(false);tell('dash',{by:f.id,way});f.player.vibrate(20)
 }
 
 /* ---------- блок ---------- */
@@ -225,6 +229,7 @@ function strike(f,dir,{power=false,combo=false,until=game.time+1}={}){
   Object.assign(f,{move:{name,at:t},last:t,dir,ready:t+m.wait*(power||combo?.86:.72),swift:t+m.hits.at(-1)[0]+.13,counter:0,palm:0})
   if(!f.cover)f.guard=0
   if(power||combo)f.lunge=t+.5
+  else stepIn(f)
   f.player.vibrate(power?95:30)
   m.hits.forEach(([at,damage],i)=>{
     const last=i===m.hits.length-1
@@ -253,7 +258,7 @@ function jab(f){
   const m=moves.jab,[at,damage]=m.hits[0]
   Object.assign(f,{move:{name:'jab',at:t},last:t,dir:'',chain:0,ready:t+m.wait,swift:t+.14,palm:0})
   f.pending.push({at:t+at,name:'jab',dir:'right',power:false,last:true,light:true,kind:'swipe',damage})
-  whoosh(false);return true
+  stepIn(f);whoosh(false);return true
 }
 function power(f){
   if(game.phase!=='fight'||!full(f))return

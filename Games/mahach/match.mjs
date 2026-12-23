@@ -145,6 +145,16 @@ m=start();m.fight();m.chase(0,-1);m.chase(1,-1);m.run(1);m.free(0);m.free(1);m.r
 m=start();m.fight();m.swipe(1,'left');while(m.one.hp===100)m.run(1/60);m.dash(0,-1);assert(m.one.hop);m.run(.6);assert(m.gap()>ring.reach+.5,'рывок после удара: '+m.gap())
 m=start();m.fight();m.one.dazed=m.game.time+.9;m.dash(0,-1);m.run(1.4);assert(m.one.dashed<0&&!m.one.hop,'человек уже передумал')
 m=start();m.fight();m.dash(0,-1);m.run(.2);m.dash(0,1);m.run(.4);assert(m.one.dashed>m.game.time-.2,'рывок назад и сразу вперёд')
+// Бьют друг друга и не идут вперёд: удары расталкивают, но бойцы сами дошагивают. Раньше почти всё уходило мимо, хотя на экране они рядом.
+for(let n=0;n<stages.length;n++)for(const what of ['swipe','tap']){
+  m=start();for(let k=0;k<n;k++)m.press(0,'right');m.fight();let missed=0,hits=0
+  for(let k=0;k<60;k++){m.game.left=9;m.one.hp=m.two.hp=100;for(const i of [0,1])m[what](i,directions[(k+i)%4]);m.run(.3);hits+=m.game.events.splice(0).filter(e=>e.type==='hit').length;missed+=m.game.pops.filter(p=>p.text==='ДАЛЕКО!'&&p.at>m.game.real-.3).length}
+  assert(hits>30&&!missed,stages[n].short+': попаданий '+hits+', мимо '+missed);assert(m.gap()<ring.reach+ring.step)
+}
+// Рывок назад спасает в любой миг замаха, и когда бойцы стояли на краю досягаемости.
+for(const far of [0,.5])for(const wait of [.02,.05,.08]){
+  m=start();m.fight();m.one.x-=far;m.swipe(1,'left');m.run(wait);m.dash(0,-1);m.run(.5);assert.equal(m.one.hp,100,'рывок от удара: '+far+' '+wait)
+}
 done('ходьба, края, рывок, замолчавший телефон')
 
 /* ---------- блок ---------- */

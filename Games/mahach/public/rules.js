@@ -23,8 +23,8 @@ export const figures=['square','check','bolt']
 export const words={up:'БАЦ!',down:'ХОБА!',left:'ШМЯК!',right:'ХРЯСЬ!'}
 
 // Ходьба, в единицах сцены. speed и retreat — шаг вперёд и назад за секунду, near — ближе бойцы не сходятся,
-// reach — дальше удар не достаёт, edge — край арены, home — откуда начинают.
-export const ring={speed:3.3,retreat:2.8,near:2.15,reach:3.5,edge:4.4,home:1.55}
+// reach — дальше удар не достаёт, step — с такого запаса боец сам дошагивает до соперника при ударе, edge — край арены, home — откуда начинают.
+export const ring={speed:3.3,retreat:2.8,near:2.15,reach:3.5,step:.8,edge:4.4,home:1.55}
 // Куда боец смотрит. Свайп к сопернику — прямой, от него — хук, поэтому у второго игрока стороны зеркальные.
 export const ahead=f=>f.id?-1:1
 export const facing=(f,dir)=>dir==='left'||dir==='right'?((dir==='right')===(ahead(f)>0)?'right':'left'):dir
