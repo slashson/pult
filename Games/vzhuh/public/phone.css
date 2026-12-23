@@ -1,0 +1,31 @@
+/* Пульт для двух больших пальцев, устроен как в «Махаче»: телефон боком, слева руль, справа предмет и свайпы. Размеры в px. */
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #120c22; touch-action: none; }
+#stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: var(--t) var(--r) var(--b) var(--l); touch-action: none; overflow: hidden; }
+#stage.whole { grid-template-columns: 1fr; } #stage.whole #left { display: none; }
+#ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+.card { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 28px; border-radius: 36px; background: #2a1d47; text-align: center; pointer-events: none; overflow: hidden; transition: background-color var(--duration-press) var(--ease-focus); }
+.card > * { transition: opacity var(--duration-press) var(--ease-focus); }
+.card h2 { margin-top: 12px; font: 800 28px/1.16 var(--font-display); letter-spacing: -.01em; }
+.card p { margin-top: 8px; font: 500 17px/1.35 var(--font-text); color: rgb(244 241 234 / .8); text-wrap: balance; }
+#stage:not(.whole) .card p { min-height: 2.7em; } /* значки двух половин стоят на одной линии */
+.mark { display: block; align-self: stretch; } .mark svg { display: block; margin: 0 auto; }
+/* Палец на половине: она светлеет, а подпись уходит */
+.card.on { background: #3d2b64; }
+.card.on > *, .card.said > * { opacity: 0; }
+/* Повис дебафф: половина жёлтая, на ней нужная стрелка */
+.card.ready { background: #ffe28c; color: #2a1020; } .card.ready p { color: rgb(42 16 32 / .85); }
+.card.ready.on { background: #f4d06a; }
+/* Ползунок над пальцем: капсула и бегунок. Ход бегунка от середины до края 56 */
+#slider { position: absolute; left: 0; top: 0; width: 184px; height: 56px; margin: -28px 0 0 -92px; border-radius: 28px; background: rgb(18 12 34 / .8); box-shadow: inset 0 0 0 3px var(--text-primary); opacity: 0; pointer-events: none; transition: opacity 90ms linear; }
+#slider.on { opacity: 1; }
+#slider i { position: absolute; left: 50%; top: 50%; width: 60px; height: 36px; margin: -18px 0 0 -30px; border-radius: 18px; background: var(--text-primary); }
+#slider.go i { background: var(--c); }
+
+/* Что телефон понял: стрелка и слово */
+#said { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; translate: -50% -50%; color: var(--text-primary); opacity: 0; pointer-events: none; }
+#said i, #said svg { display: block; } #said b { font: 800 28px/1.16 var(--font-display); letter-spacing: -.01em; white-space: nowrap; }
+.ready ~ #said { color: #2a1020; }
+
+@media (max-height: 260px), (max-width: 260px) { .card { border-radius: 28px; padding: 14px 18px; } .mark svg, #said svg { zoom: .66; } .card h2 { font-size: 20px; margin-top: 6px; } .card p { font-size: 16px; margin-top: 4px; } #said b { font-size: 18px; } }
