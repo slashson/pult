@@ -38,6 +38,13 @@ export function scenario(name, run, { dev = true, ...options } = {}) {
   });
 }
 
-// Кнопки пульта для меню на телефоне
-export const KEY = { up: '.cross .up', down: '.cross .down', left: '.cross .left', right: '.cross .right', ok: '.cross .ok', back: '.keys .key:nth-child(1)', menu: '.keys .key:nth-child(2)' };
-export const press = async (phone, ...keys) => { for (const k of keys) { await phone.tap(KEY[k]); await wait(140); } };
+// Пульт для меню на телефоне: стрелки это свайпы по полю, «ОК» касание
+const FIELD = '.view.dpad .area', KEY = { ok: FIELD, back: '.keys .key:nth-child(1)', menu: '.keys .key:nth-child(2)' }, WAY = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+// hold: сколько миллисекунд палец лежит после свайпа
+export async function swipe(phone, dir, { length = 90, hold = 0 } = {}) {
+  const [x, y] = await phone.eval(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, FIELD), [dx, dy] = WAY[dir];
+  await phone.touch('touchStart', [[x, y]]);
+  for (let i = 1; i <= 5; i++) { await phone.touch('touchMove', [[x + dx * length * i / 5, y + dy * length * i / 5]]); await wait(12); }
+  await wait(hold); await phone.touch('touchEnd', []);
+}
+export const press = async (phone, ...keys) => { for (const k of keys) { if (WAY[k]) await swipe(phone, k); else await phone.tap(KEY[k]); await wait(140); } };

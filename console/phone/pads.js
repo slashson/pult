@@ -21,7 +21,7 @@ export const releaseAll = () => { for (const end of [...held]) end(); };
 for (const [target, name] of [[window, 'blur'], [window, 'pagehide'], [document, 'visibilitychange']]) target.addEventListener(name, releaseAll);
 
 // Один палец на элемент. Отпускаем при любом исходе: палец ушёл, позвонили, страницу спрятали.
-function finger(el, { down, move, up }) {
+export function finger(el, { down, move, up }) {
   let id = null;
   const end = e => { if (id === null || (e && e.pointerId !== id)) return; id = null; held.delete(end); up?.(e); };
   el.addEventListener('pointerdown', e => {
@@ -82,7 +82,7 @@ class Grid {
 }
 
 /* ---------- поле: Pad ---------- */
-class Area {
+export class Area {
   #icon = ''; #title = h('h2'); #text = h('p'); #mark = h('span');
   el = h('div.area', this.#mark, this.#title, this.#text);
   set({ icon: name, title, text, off }) {

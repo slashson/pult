@@ -58,14 +58,11 @@ a.btn { color: inherit; text-decoration: none; }
 .line[aria-checked=true] i { background: var(--surface-inverse); border-color: var(--surface-inverse); }
 .line[aria-checked=true] i::before { background: var(--bg-base); translate: 28px 0; }
 
-/* DPad, PhoneKey */
+/* Пульт для меню: поле для свайпов, PhoneKey */
 .view.dpad { align-items: center; justify-content: center; touch-action: none; }
-.cross { flex: none; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 4.8%; width: min(332px, 100%, 62dvh); aspect-ratio: 1; touch-action: none; }
-.cross button { display: grid; place-items: center; border-radius: 28px; background: var(--surface-control); touch-action: none; transition: background-color var(--duration-press) var(--ease-focus); }
-.cross .up { grid-area: 1 / 2; } .cross .left { grid-area: 2 / 1; } .cross .ok { grid-area: 2 / 2; } .cross .right { grid-area: 2 / 3; } .cross .down { grid-area: 3 / 2; }
-.cross .ok { background: var(--surface-inverse); color: var(--text-inverse); font: 800 28px/1.16 var(--font-display); letter-spacing: -.01em; }
-.cross button.down-now { background: var(--surface-control-active); }
-.cross .ok.down-now { background: var(--surface-inverse-pressed); }
+.dpad .area { width: 100%; }
+.way { position: absolute; opacity: .35; } .way.on { opacity: 1; }
+.way.up { top: 16px; } .way.down { bottom: 16px; } .way.left { left: 12px; } .way.right { right: 12px; }
 .keys { flex: none; display: flex; justify-content: space-between; width: 100%; max-width: 342px; }
 .key { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 88px; font-size: 16px; line-height: 22px; color: var(--text-secondary); touch-action: none; }
 .key b { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 36px; background: var(--surface-control); color: var(--text-primary); transition: background-color var(--duration-press) var(--ease-focus); }
@@ -165,7 +162,7 @@ a.btn { color: inherit; text-decoration: none; }
   .steer .grid button:nth-child(1) { grid-area: 1 / 3; } .steer .grid button:nth-child(2) { grid-area: 1 / 1; }
   .steer:has(.n3, .n4) { grid-template: 1fr 1fr / 25% 1fr 25%; } .steer:has(.n3, .n4) .area { grid-area: 1 / 2 / 3 / 3; }
   .steer :is(.n3, .n4) button:nth-child(3) { grid-area: 2 / 3; } .steer .n4 button:nth-child(4) { grid-area: 2 / 1; } .steer .n3 button:nth-child(2) { grid-area: 1 / 1 / 3 / 2; }
-  .view.dpad { justify-content: center; gap: 40px; } .cross { width: min(100%, calc(100dvh - 96px)); max-width: 300px; } .keys { width: 88px; flex-direction: column; gap: 8px; }
+  .view.dpad { justify-content: center; gap: 40px; } .dpad .area { width: auto; align-self: stretch; } .keys { width: 88px; flex-direction: column; gap: 8px; }
   /* Вопрос слева, ответ справа */
   .ask h1 { font-size: clamp(19px, 3.3vw, 22px); }
   .view.ask { max-width: none; display: grid; grid-template: minmax(0, 1fr) auto auto / minmax(0, 2fr) minmax(0, 3fr); gap: 12px 24px; } .view.ask > * { grid-column: 1; } .view.ask > .ask-head { grid-row: 1; } .view.ask > .grid { grid-row: 2; } .view.ask > .btn { grid-row: 3; }

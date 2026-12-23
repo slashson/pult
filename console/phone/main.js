@@ -2,7 +2,7 @@
 import { h, icon, inlineIcons } from '../lib/dom.js';
 import { keepAwake } from './awake.js';
 import { Link } from './link.js';
-import { makePad, more, releaseAll } from './pads.js';
+import { Area, finger, makePad, more, releaseAll } from './pads.js';
 import { Tilt } from './tilt.js';
 
 const $ = id => document.getElementById(id), main = $('main'), header = $('header'), open = $('open'), banner = $('banner');
@@ -119,24 +119,49 @@ const screens = {
   pad: v => makePad(ctx, v),
 };
 
-/* ---------- пульт для меню: DPad ---------- */
+/* ---------- пульт для меню: поле для свайпов, «Назад» и «Меню» ---------- */
+// Свайп это одно нажатие стрелки, касание это «ОК». Длина свайпа не важна: один взмах, один шаг.
+// Палец после свайпа остался лежать: стрелка зажата, список бежит. Свайпы можно делать подряд, не отрывая палец.
+const SWIPE = 32, FLICK = 20, TURN = 48, STILL = 10, HOLD = 450; // px: свайп, короткий при отрыве, следующий без отрыва, палец лежит; мс до бега
 function dpad() {
-  let s = 0;
-  const keys = new Map(), live = new Map(); // кнопка → что шлёт, палец → нажатая кнопка
-  const key = (el, k) => { keys.set(el, k); el.type = 'button'; return el; };
-  const el = h('div.view.dpad', h('div.cross', ['up', 'left', 'ok', 'right', 'down'].map(k => key(h(`button.${k}`, { 'aria-label': { up: 'Вверх', left: 'Влево', ok: 'ОК', right: 'Вправо', down: 'Вниз' }[k] }, k === 'ok' ? 'ОК' : icon(k, 'm')), k))),
-    h('div.keys', key(h('button.key', h('b', icon('back')), 'Назад'), 'back'), key(h('button.key', h('b', icon('menu')), 'Меню'), 'menu')));
-  const send = (k, d) => act('key', { k, d: d ? 1 : 0, s });
-  const up = id => { const b = live.get(id); if (!b) return; live.delete(id); b.classList.remove('down-now'); send(keys.get(b), false); };
-  el.addEventListener('pointerdown', e => {
-    const b = e.target.closest('button'); if (!b || e.button > 0) return;
-    up(e.pointerId); live.set(e.pointerId, b); try { el.setPointerCapture(e.pointerId); } catch { /* палец уже ушёл */ }
-    b.classList.add('down-now'); feel(); send(keys.get(b), true);
+  let s = 0, from = null, last = null, dir = null, run = null, timer = null, far = 0;
+  const arrows = Object.fromEntries(['up', 'left', 'right', 'down'].map(k => [k, icon(k, 'm')])), area = new Area();
+  area.set({ icon: 'swipe', title: 'Листай свайпом', text: 'Коснись, это «ОК»' });
+  for (const [k, el] of Object.entries(arrows)) { el.classList.add('way', k); area.el.append(el); }
+  const send = (k, d, at = s) => act('key', { k, d: d ? 1 : 0, s: at }), tap = k => { feel(); send(k, true); send(k, false); };
+  const stop = () => { clearTimeout(timer); if (run) { send(run.k, false, run.s); arrows[run.k].classList.remove('on'); run = null; } };
+  const flash = el => { for (const a of el.getAnimations()) a.cancel(); el.animate([{ opacity: 1, scale: 1.25 }, { opacity: .35, scale: 1 }], { duration: 320, easing: 'ease-out' }); };
+  const rest = p => { clearTimeout(timer); last = p; timer = setTimeout(() => { run = { k: dir, s }; arrows[dir].classList.add('on'); send(dir, true); }, HOLD); };
+  const point = e => ({ x: e.clientX, y: e.clientY }), gap = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const way = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y; return Math.abs(dx) > Math.abs(dy) ? dx < 0 ? 'left' : 'right' : dy < 0 ? 'up' : 'down'; };
+  const along = p => ({ left: -p.x, right: p.x, up: -p.y, down: p.y })[dir];
+  const swipe = p => { stop(); dir = way(from, p); from = p; tap(dir); flash(arrows[dir]); rest(p); };
+  finger(area.el, {
+    down: e => { from = point(e); dir = null; far = 0; area.el.classList.add('active'); },
+    move: e => {
+      const p = point(e); far = Math.max(far, gap(from, p));
+      if (!dir) { if (gap(from, p) >= SWIPE) swipe(p); return; }
+      if (along(p) > along(from)) from = { ...p }; // палец летит дальше туда же: это всё ещё один свайп
+      if (gap(from, p) >= TURN) return swipe(p);
+      if (gap(last, p) > STILL && !run) rest(p);
+    },
+    up: e => {
+      stop(); area.el.classList.remove('active');
+      if (e?.type !== 'pointerup' || dir) return; // звонок или спрятанная страница: это не касание
+      const p = point(e);
+      if (gap(from, p) >= FLICK) { dir = way(from, p); tap(dir); flash(arrows[dir]); } else if (far < FLICK) tap('ok');
+    },
   });
-  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(name, e => up(e.pointerId));
-  const all = () => { for (const id of [...live.keys()]) up(id); };
-  for (const [target, name] of [[window, 'blur'], [document, 'visibilitychange'], [window, 'pagehide']]) target.addEventListener(name, all);
-  return { el, update(v) { s = v.s; }, close() { all(); for (const [target, name] of [[window, 'blur'], [document, 'visibilitychange'], [window, 'pagehide']]) target.removeEventListener(name, all); } };
+  const key = (name, label) => {
+    const el = h('button.key', { type: 'button' }, h('b', icon(name)), label);
+    finger(el, { down: () => { el.classList.add('down-now'); feel(); send(name, true); }, up: () => { el.classList.remove('down-now'); send(name, false); } });
+    return el;
+  };
+  return {
+    el: h('div.view.dpad', area.el, h('div.keys', key('back', 'Назад'), key('menu', 'Меню'))),
+    update(v) { if (v.s !== s) stop(); s = v.s; }, // экран сменился: бежать больше некуда
+    close() { releaseAll(); stop(); },
+  };
 }
 
 /* ---------- наклон и микрофон ---------- */
@@ -268,7 +293,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 for (const name of ['gesturestart', 'dblclick']) document.addEventListener(name, e => e.preventDefault());
 // Не даём странице ездить под пальцем: прокручивать можно только списки, а касаться полей ввода как обычно
 document.addEventListener('touchmove', e => { if (e.touches.length > 1 || !e.target.closest?.('.options, .ask-head, .view.login, .view.menu, .view.notice, input, textarea')) e.preventDefault(); }, { passive: false });
-document.addEventListener('touchstart', e => { if (e.target.closest?.('.area, .grid, .cross, .keys, canvas')) e.preventDefault(); }, { passive: false }); // иначе iPhone включает лупу и двойной тап
+document.addEventListener('touchstart', e => { if (e.target.closest?.('.area, .grid, .keys, canvas')) e.preventDefault(); }, { passive: false }); // иначе iPhone включает лупу и двойной тап
 
 // Клавиатура iPhone закрывает низ страницы, поэтому страница ужимается до видимой части
 const seen = window.visualViewport;
