@@ -1,88 +1,9 @@
 import * as Voviko from './voviko.js'
 import * as DiMos from './dimos.js'
-import {customLook,skinTone} from './portraits.js'
-import {T,pi,clamp,smooth,group,box,ball,tube,paint,lit,hoop,link,glow,shadow} from './model.js'
+import {customLook,skinTone,fence} from './portraits.js'
+import {T,pi,clamp,smooth,group,box,ball,tube,lit,hoop,link,glow,shadow} from './model.js'
 import {moves,reacts,sample} from './moves.js'
-const night=0x171629,bronze=0x80402a,red=0xd62337,ivory=0xfff2d3,orange=0xfc4919,teal=0x047878
-const metal=paint(0xffc356,.22,.62),black=paint(0x171425,.22,.19)
-function face(head,i){
-  const skin=i?0xc4774a:0xffae79
-  ball(head,skin,0,0,0,.512,.54,.504)
-  for(const s of [-1,1]){
-    ball(head,skin,s*.48,-.04,0,.11,.14,.12)
-    if(!i)hoop(head,metal,s*.531,-.186,.04,.063,.022).rotation.y=s*.8
-    ball(head,skin,s*.235,-.107,.354,.214,.143,.13)
-  }
-  ball(head,skin,0,-.067,.49,.136,.108,.13)
-  // Лицо, очки и платок.
-  if(!i){
-    ball(head,red,0,.019,-.154,.579,.615,.54)
-    ball(head,red,0,.387,-.015,.49,.22,.427)
-    ball(head,0xf5ebd6,-.13,.345,.258,.313,.126,.184).rotation.z=.34
-    ball(head,0xe7d2b2,.26,.33,.238,.192,.11,.14).rotation.z=-.33
-    for(const s of [-1,1]){
-      const knot=ball(head,red,s*.123,-.33,-.683,.114,.27,.12)
-      knot.rotation.x=.8;knot.rotation.z=s*.74
-      const lens=group(head,s*.218,.06,.478);lens.rotation.y=s*.39
-      ball(lens,ivory,0,0,0,.181,.18,.051)
-      hoop(lens,0x732024,0,0,.038,.184,.029)
-      ball(lens,night,.048*s,.008,.057,.05,.083,.022)
-      ball(lens,lit(0xffffff),.048*s-.017,.043,.081,.017)
-      const brow=box(lens,0x41232b,0,.144,.069,.29,.055,.045,.02);brow.rotation.z=s*.33
-      link(head,0x70262b,[s*.39,.076,.413],[s*.52,.06,.012],.023)
-    }
-    for(let j=0;j<5;j++)for(let k=0;k<8;k++){
-      const a=1.16+j*.448,b=k*.43+j*.16+.14
-      ball(head,ivory,.591*Math.sin(a)*Math.sin(b),.019+.612*Math.cos(a),-.154+.554*Math.sin(a)*Math.cos(b),.031)
-    }
-    ball(head,red,0,-.219,-.65,.151)
-    ball(head,0x942137,0,-.244,.445,.11,.035,.028).rotation.z=.12
-  }else{
-    ball(head,night,0,-.21,-.105,.517,.34,.44)
-    box(head,black,0,.058,.365,.997,.236,.249,.1)
-    for(const s of [-1,1]){
-      box(head,night,s*.443,.082,.131,.088,.097,.45,.04)
-      box(head,lit(0x86d2e8),s*.203,.115,.494,.242,.019,.009).rotation.z=.07
-      ball(head,night,s*.122,-.206,.471,.173,.068,.071).rotation.z=-s*.22
-      ball(head,night,s*.254,-.201,.43,.098,.039,.045).rotation.z=s*.57
-    }
-    ball(head,ivory,0,.23,-.032,.57,.415,.576)
-    tube(head,ivory,0,.228,.078,.602,.075).scale.z=1.12
-    box(head,ivory,0,.483,-.02,.148,.35,.782,.07)
-    for(const s of [-1,1])box(head,ivory,s*.25,.44,-.04,.07,.29,.66,.033)
-    tube(head,orange,0,.297,0,.561,.044)
-    ball(head,metal,0,.399,.512,.085,.085,.035)
-  }
-}
-function coat(g,i,color){
-  const fabric=i?orange:teal
-  ball(g,fabric,0,.407,0,.602,.658,.396)
-  tube(g,fabric,0,.288,0,.54,.65,.489).scale.z=.73
-  if(!i){
-    tube(g,teal,0,-.101,0,.47,.666,.685).scale.z=.79
-    tube(g,0x084b55,0,-.421,0,.682,.07,.694).scale.z=.79
-    box(g,ivory,0,.468,.365,.512,.675,.075,.037)
-    box(g,ivory,0,-.105,.402,.678,.62,.074,.035).rotation.x=-.26
-    box(g,0xe1b789,0,-.173,.467,.366,.201,.058,.028).rotation.x=-.26
-    for(const s of [-1,1]){
-      link(g,ivory,[s*.22,.68,.362],[s*.295,.911,-.146],.06)
-      ball(g,red,s*.17,.945,.167,.24,.093,.162)
-    }
-  }else{
-    box(g,night,0,.346,-.517,1.067,1.28,.6,.135)
-    box(g,0x35384c,0,.396,-.72,1.08,.775,.25,.082)
-    box(g,lit(0x62e3ed),0,.587,-.543,1.098,.07,.55,.033)
-    for(const s of [-1,1]){
-      box(g,night,s*.355,.602,.249,.124,.735,.115,.049).rotation.z=-s*.19
-      box(g,ivory,s*.333,.52,.326,.124,.099,.057,.025)
-    }
-    box(g,night,0,.515,.402,.035,.76,.032)
-    tube(g,night,0,.922,0,.338,.18,.382)
-  }
-  tube(g,night,0,.035,0,.526,.206,.52).scale.z=.802
-  tube(g,lit(color),0,.04,0,.534,.108,.525).scale.z=.811
-  box(g,metal,0,.042,.429,.229,.171,.061,.029)
-}
+const night=0x171629
 const axis=new T.Vector3(0,1,0),v=new T.Vector3()
 function segment(obj,a,b){
   obj.position.lerpVectors(a,b,.5)
@@ -94,10 +15,11 @@ function styledLimb(root,hero,isArm){
   const upperColor=isArm?(courier?0xfffbf2:0xffae24):night
   const lowerColor=isArm?(courier?skinTone.pasha:0xfbb337):(courier?skinTone.pasha:night)
   const r=isArm ? 0.151:.176
-  const upper=tube(root,upperColor,0,0,0,r,1,r*1.16)
+  const wide=courier||isArm?1.16:1.5 // у Юли полные бёдра
+  const upper=tube(root,upperColor,0,0,0,r*(wide>1.2?1.1:1),1,r*wide)
   const lower=tube(root,lowerColor,0,0,0,r*.81,1,r)
   const joint=ball(root,lowerColor,0,0,0,r)
-  const shoulder=ball(root,upperColor,0,0,0,r*1.16)
+  const shoulder=ball(root,upperColor,0,0,0,r*wide)
   const cuff=tube(root,courier?(isArm?0xffc330:0xf7f7ff):0x9b1740,0,0,0,r*(isArm?1.15:.98),courier&&!isArm ? 0.31:.087)
   const trim=tube(root,courier?(isArm?night:0xffbe24):0xffc340,0,0,0,r,.032)
   const shorts=courier&&!isArm?tube(root,0x151526,0,0,0,.203,.098,.205):null
@@ -117,61 +39,36 @@ function styledLimb(root,hero,isArm){
     trim.position.lerpVectors(b,d,.598);trim.quaternion.copy(lower.quaternion)
   }
 }
-function limb(root,i,isArm){
-  const color=isArm?(i?orange:teal):night
-  const r=isArm ? 0.187:.205
-  const upper=tube(root,color,0,0,0,r,1,r*1.14)
-  const lower=tube(root,color,0,0,0,r*.91,1,r)
-  const joint=ball(root,color,0,0,0,r),shoulder=ball(root,color,0,0,0,r*1.138)
-  const cuff=tube(root,isArm?(i?night:ivory):black,0,0,0,r*1.04,.132)
-  return (a,b,d)=>{
-    segment(upper,a,b);segment(lower,b,d)
-    joint.position.copy(b);shoulder.position.copy(a)
-    cuff.position.lerpVectors(b,d,.75);cuff.quaternion.copy(lower.quaternion)
-  }
-}
 export function fighter(root,i,color,hero){
   const voviko=hero==='voviko',pasha=hero==='pasha',yulia=hero==='yulia',dimos=hero==='dimos'
-  const modern=pasha||yulia||voviko||dimos
-  const granny=hero==='granny',hat=hero==='hardhat'
-  const accent=pasha?0xffc42c:yulia?0xb5204e:hat?orange:teal
+  const accent=pasha?0xffc42c:0xb5204e
   const base=group(root),body=group(base),waist=group(body),head=group(waist,0,1.402,.075)
   if(voviko){head.position.y=1.321;Voviko.outfit(waist,head,i,color)}
-  const mat=dimos?DiMos.skin:voviko?Voviko.skin:modern?skinTone[hero]:hat?ivory:0xffae79
+  const mat=dimos?DiMos.skin:voviko?Voviko.skin:skinTone[hero]
   const props=dimos?DiMos.outfit(waist,head,i,color):pasha||yulia?customLook(base,waist,head,hero,i,color):{}
   if(dimos){
     props.record=DiMos.record(body,i)
     props.wave=DiMos.soundwave(base)
   }
-  if(!modern){coat(waist,hat,color);face(head,hat)}
   const arms=[],legs=[]
   for(const s of [-1,1]){
     const hand=group(body)
-    const leg=dimos?DiMos.leg(body,s,i):voviko?Voviko.coatLimbs(body,false):modern?styledLimb(body,hero,false):limb(body,hat,false)
-    const arm=dimos?DiMos.sleeve(body,s,color):voviko?Voviko.coatLimbs(body,true,hand):modern?styledLimb(body,hero,true):limb(body,hat,true)
+    const leg=dimos?DiMos.leg(body,s,i):voviko?Voviko.coatLimbs(body,false):styledLimb(body,hero,false)
+    const arm=dimos?DiMos.sleeve(body,s,color):voviko?Voviko.coatLimbs(body,true,hand):styledLimb(body,hero,true)
     const shoe=group(body)
     if(dimos)DiMos.slipper(shoe)
     else if(voviko)Voviko.flightClub(shoe,i)
     else{
-      box(shoe,modern?0xf9f6ec:black,.044,.159,0,.711,.299,.44,.144)
+      box(shoe,0xf9f6ec,.044,.159,0,.711,.299,.44,.144)
       box(shoe,night,.044,.071,0,.739,.142,.451,.065)
       box(shoe,accent,.027,.154,0,.705,.062,.448,.03)
     }
     ball(hand,mat,0,0,0,.238,.237,.235)
     for(let j=0;j<3;j++)ball(hand,mat,.116,.107-j*.093,.063,.115,.082,.143)
     ball(hand,mat,.052,-.051,.166,.114,.128,.097)
-    if(modern){
-      hand.scale.setScalar(.85)
-      if(!voviko&&!dimos)box(shoe,accent,-.204,.223,0,.104,.135,.433,.026)
-    }
+    hand.scale.setScalar(.85)
+    if(!voviko&&!dimos)box(shoe,accent,-.204,.223,0,.104,.135,.433,.026)
     arms.push({s,hand,arm});legs.push({s,shoe,leg})
-  }
-  const pin=group(arms[1].hand)
-  tube(pin,bronze,0,.478,0,.07,1.637)
-  tube(pin,0xd78c46,0,.757,0,.149,.834)
-  for(const y of [.34,1.174]){
-    ball(pin,0xd78c46,0,y,0,.148,.059,.148)
-    tube(pin,metal,0,y,0,.151,.03)
   }
   const shield=group(body,1,1.92,0)
   const guardMat=new T.MeshBasicMaterial({color:0x86e9ff,transparent:true,opacity:.29,depthWrite:false})
@@ -179,13 +76,7 @@ export function fighter(root,i,color,hero){
   hoop(shield,lit(0x98faff),0,0,0,.94,.024).rotation.y=pi/2
   const shade=shadow(base,0,.011,0,2.95,1.5,.84)
   const charge=glow(voviko?legs[1].shoe:arms[1].hand,0xff9a22,.021,0,.285,1.51,.7)
-  // Груз для суперудара Курьера и рот, который открывается от удара.
-  const cargo=group(body)
-  if(hat){
-    box(cargo,0xc58a45,0,0,0,1.16,.96,1.02,.05);box(cargo,0xf6c174,0,0,0,.2,.975,1.035)
-    box(cargo,0xffcc00,0,.05,.52,.62,.3,.02);box(cargo,0xd41020,0,.05,.532,.4,.09,.012)
-  }
-  const shout=group(head,0,hat?-.34:-.25,hat?.4:voviko?.478:.445)
+  const shout=group(head,0,-.25,voviko?.478:.445)
   ball(shout,0x4a1020,0,0,0,.155,.12,.062);ball(shout,0xe0566a,0,-.05,.03,.09,.05,.04);shout.visible=false
   const aura=group(base,0,.031,0)
   const circle=hoop(aura,lit(0xffbf42),0,0,0,.92,.013)
@@ -197,8 +88,12 @@ export function fighter(root,i,color,hero){
   root.rotation.order='YXZ';body.rotation.order='ZYX';waist.rotation.order='ZXY'
   base.scale.x=i?-1:1
   const look=enliven(root,color)
+  // Юля Твикс живёт внутри Паши: сама она не боец, выходит только в его супере.
+  const guest=pasha?fighter(group(root),i,color,'yulia'):null,ally={hp:100,energy:0,guard:0,last:-9},stage={x:0,y:0,z:0,rx:0,ry:0,rz:0,scale:1,flat:0}
+  let began=-9,plant=null,shift=0,rail=0 // plant — где в мире врыт забор, rail — где его верх для рук
+  if(guest)guest.root.visible=false
   const hip=statures[hero]??1.166,reach=.56,shin=hip*.5
-  const gaze=voviko ? 0.834:modern ? 0.94:1.13,twist=pasha||voviko||dimos ? 0.82:1.02
+  const gaze=voviko ? 0.834:.94,twist=pasha||voviko||dimos ? 0.82:1.02
   const eyes=head.userData.eyes??[]
   const p={},from={},limbs={R:new T.Vector3(),L:new T.Vector3(),rf:new T.Vector3(),lf:new T.Vector3()}
   const rest={R:new T.Vector3(),L:new T.Vector3(),rf:new T.Vector3(),lf:new T.Vector3()}
@@ -208,10 +103,24 @@ export function fighter(root,i,color,hero){
   // Точки для искр и следов в координатах арены.
   const spots={R:()=>arms[1].hand.localToWorld(a3.set(.12,0,0)),L:()=>arms[0].hand.localToWorld(a3.set(.12,0,0)),
     rf:()=>legs[1].shoe.localToWorld(a3.set(.26,.12,0)),lf:()=>legs[0].shoe.localToWorld(a3.set(.26,.12,0)),
-    pin:()=>pin.localToWorld(a3.set(0,1.24,0)),grip:()=>pin.localToWorld(a3.set(0,.2,0)),
     elbow:()=>arms[1].hand.localToWorld(a3.set(-.4,0,0)),elbowL:()=>arms[0].hand.localToWorld(a3.set(-.4,0,0)),
     knee:()=>legs[1].shoe.localToWorld(a3.set(-.36,.3,0)),head:()=>head.localToWorld(a3.set(0,.1,0)),
     chest:()=>waist.localToWorld(a3.set(0,.5,0)),feet:()=>base.localToWorld(a3.set(body.position.x,0,0))}
+  // Юля: бежит из-за экрана, перелезает следом, прыгает на соперника и убегает обратно. x считаем от Паши, вперёд — к сопернику.
+  function follow(a,g,pos,aim){
+    guest.root.visible=a>=0
+    if(a<0){ally.move=null;return}
+    const jump=moves.pasha.hits[1][0]-.64,mount=rail-.72,hop=smooth((a-jump-.09)/.24),fly=clamp((a-jump-.33)/.31),land=smooth((a-jump-.7)/.32),away=clamp((a-2.12)/1)
+    const over=T.MathUtils.lerp(mount,rail+.1,hop),near=T.MathUtils.lerp(over,aim.dist-1.05,fly)
+    const x=T.MathUtils.lerp(near,-1.05,land)
+    const run=clamp((a-.2)/(jump-.2)),spot=a<jump?T.MathUtils.lerp(mount-7.6,mount,run):x-away*away*9
+    ally.walk=a<jump?1:away>0?1:0;ally.gait=ally.walk?spot*(away>0?-1:1)*2.6:0
+    ally.rail=rail-spot;ally.move=a>=jump?{name:'ally',at:began+jump}:null
+    ally.last=a>=jump+.6?began+jump+.6:-9
+    stage.z=.3-.95*smooth(clamp(fly/.45))+.25*fly-.3*land+.9*away; // летит и садится за Пашей, чтобы не закрыть ему лицо
+    stage.ry=-2.05*smooth((a-1.98)/.2) // поворачивается лицом к камере
+    guest.update(ally,g,pos+(i?-1:1)*spot,stage,{...aim,dist:aim.dist-spot})
+  }
   function update(f,g,pos,move,aim){
     const t=g.time,calm=Pult.settings.calm,phase=g.phase,pick=phase==='pick'
     let m=f.move&&moves[f.move.name],age=m?t-f.move.at:0
@@ -224,12 +133,11 @@ export function fighter(root,i,color,hero){
 
     // Слой 1: стойка. Бойцы пружинят, переступают и дышат.
     for(const c of ['x','y','h','yaw','lean','turn','roll','nod','look','rs','ls','limp'])p[c]=0
-    p.s=-.486
     const beat=t*5.4+i*1.7,bounce=calm?0:Math.abs(Math.sin(beat))*.055,wave=Math.sin(t*4+i*2.7)*(calm ? 0.012:.03)
     if(pick){
-      p.yaw=(modern ? 0.225:.225)-twist+.067*Math.sin(1.7*t+i);p.h=wave
-      const near=modern?[-.546,yulia ? 0.348:voviko ? 0.52:.173,.34]:[-.456,.324,.578]
-      rest.R.set(voviko?-.134:near[0],near[1],voviko ? 0.678:near[2]);rest.L.set(voviko ? 0.562:modern ? 0.619:.673,voviko ? 0.32:modern ? 0.208:.568,voviko ? 0.678:.35)
+      p.yaw=.225-twist+.067*Math.sin(1.7*t+i);p.h=wave
+      const near=[-.546,yulia ? 0.348:voviko ? 0.52:.173,.34]
+      rest.R.set(voviko?-.134:near[0],near[1],voviko ? 0.678:near[2]);rest.L.set(voviko ? 0.562:.619,voviko ? 0.32:.208,voviko ? 0.678:.35)
       if(dimos){
         const groove=calm?0:Math.sin(t*11.35)
         p.nod=.055*groove;p.lean=.035*groove;p.look=.09
@@ -280,7 +188,17 @@ export function fighter(root,i,color,hero){
       if(typeof(a??b)==='object'||c in limbs)return
       p[c]=T.MathUtils.lerp(a??p[c],b??p[c],u)
     })
-    if(m)p.x*=clamp((aim.dist-1.15)/1.95) // вплотную выпад короче, иначе тела пройдут друг сквозь друга
+    if(m&&!(m.climb&&p.x<0))p.x*=clamp((aim.dist-1.15)/1.95) // вплотную выпад короче, иначе тела пройдут друг сквозь друга
+    rail=f.rail??0
+    if(guest){
+      if(f.move?.name==='pasha'&&f.move.at!==began){began=f.move.at;plant=null}
+      if(t-began<moves.pasha.hits[1][0]-.04&&f.move?.at!==began)began=-9 // супер сорвали: Юля не придёт
+      if(t-began>=.17)plant??=pos*(i?-1:1)
+      shift=plant===null?0:plant-pos*(i?-1:1)
+      rail=fence.x+shift
+      // Лезет через врытый забор, а прыгает уже к сопернику, даже если тот отошёл.
+      if(m?.climb)p.x+=shift*(1-smooth((age-.78)/.2))
+    }
     if(r)sample(r,hurt,(c,a,b,u)=>{p[c]+=T.MathUtils.lerp(word(a)??0,word(b)??0,u)})
     const sudden=(m?f.move.name+f.move.at:'')+(r?f.react.name+f.react.at:'')+phase
     if(sudden!==stamp){
@@ -291,7 +209,7 @@ export function fighter(root,i,color,hero){
       Object.assign(from,from.next);from.turn=Math.atan2(Math.sin(from.turn||0),Math.cos(from.turn||0))
     }
     const carry=smooth((t-since)/spell)
-    if(carry<1)for(const c of ['x','y','h','yaw','lean','turn','roll','nod','look','s'])p[c]=T.MathUtils.lerp(from[c]??0,p[c],carry)
+    if(carry<1)for(const c of ['x','y','h','yaw','lean','turn','roll','nod','look'])p[c]=T.MathUtils.lerp(from[c]??0,p[c],carry)
     from.next={...p};from.ready=true
 
     // Тело целиком: сальто и обороты вокруг пояса.
@@ -311,7 +229,7 @@ export function fighter(root,i,color,hero){
     const inside=(x,y,z,out)=>out.set(x-p.x,y-p.y-hip,z).applyQuaternion(unroll).setY(out.y+hip)
     const point=(c,v,out)=>{
       if(v===null||v===undefined)return out.copy(rest[c])
-      if(v==='bar')return inside(1.253,1.267,-.103,out)
+      if(v==='bar')return inside(rail,fence.top+.1,c==='R'?.34:-.3,out)
       const foot=c==='rf'||c==='lf',[x,y,z]=v
       if(x==='hit')return inside(aim.dist-(foot ? 0.66:.46),aim[y]-(foot ? 0.1:0),z,out)
       return out.set(x,foot?y:hip+y,z)
@@ -337,7 +255,6 @@ export function fighter(root,i,color,hero){
       const knee=bend(start,ankle,shin*.86,a3.set(1,.25+lifted*.6,s*.32),b3)
       leg(start,knee.clone(),ankle)
     }
-    const swingArm=clamp((limbs.R.x-.8)/.6)
     for(const {s,hand,arm} of arms){
       const near=s===1,fist=near?limbs.R:limbs.L
       const shoulder=new T.Vector3(-s*.472,.704,0).applyEuler(waist.rotation).add(waist.position)
@@ -345,19 +262,10 @@ export function fighter(root,i,color,hero){
       arm(shoulder,elbow,fist);hand.position.copy(fist)
       a3.subVectors(fist,elbow).normalize()
       const line=Math.atan2(a3.y,Math.max(.05,a3.x)),far=clamp((fist.distanceTo(shoulder)-.72)/.34)
-      const tool=near&&granny
-      hand.rotation.set(near?-.14*(1-far):.186*(1-far),0,tool?(m&&'s' in m.tracks?p.s:p.s-swingArm*.9):T.MathUtils.lerp(near?-.486:-.311,line,far))
+      hand.rotation.set(near?-.14*(1-far):.186*(1-far),0,T.MathUtils.lerp(near?-.486:-.311,line,far))
       if((winner||pick)&&near&&!(voviko&&pick))hand.rotation.set(0,pick&&f.locked?0:-.72,pick&&f.locked?.2:-1.396)
       if(voviko){hand.userData.prop.visible=pick;if(pick)hand.rotation.set(0,0,near?-.192:.161)}
     }
-    if(hat){
-      cargo.visible=!!m?.cargo&&age>.12&&age<m.cargo
-      if(cargo.visible){
-        cargo.position.addVectors(limbs.R,limbs.L).multiplyScalar(.5);cargo.position.y+=.36
-        cargo.scale.setScalar(smooth((age-.12)/.16));cargo.rotation.z=p.lean
-      }
-    }
-
     // Лицо: моргание, прищур в замахе, открытый рот от удара.
     const pain=r&&f.react.name!=='block'?1-smooth((hurt-.3)/.3):0,blink=(t*.7+i*.37)%2.6<.055?1:0
     for(const eye of eyes)eye.scale.y=Math.max(.12,1-.8*Math.max(blink,pain,beaten?.62:0)-(m ? 0.22:0))
@@ -378,15 +286,17 @@ export function fighter(root,i,color,hero){
       props.wave(m&&f.move.name===hero?age:-1,moves.dimos.hits[0][0],aim,calm)
     }
     if(pasha){
-      props.fence.visible=!!m&&f.move.name==='pasha'&&age<.98
-      props.fence.scale.y=Math.max(.001,smooth(age/.1)*(1-smooth((age-.7)/.26)))
+      const a=t-began,live=a>=0&&a<3.3&&(phase==='fight'||phase==='knock')
+      props.fence.visible=live&&a<2
+      props.fence.position.x=rail
+      props.fence.scale.y=Math.max(.001,smooth(a/.14)*(1-smooth((a-1.38)/.2)))
+      follow(live&&a>.2?a:-1,g,pos,aim)
     }
     if(yulia){
       props.tail.rotation.x=.21*Math.sin(t*4)+.3*clamp(p.x)-p.y*.5
       props.bag.rotation.z=.074*Math.sin(t*3)-clamp(p.x)*.3
-      props.spill(g,{last:f.last,burst:f.move?.name==='yulia'})
+      props.spill(g,{last:f.last,burst:f.move?.name==='ally'})
     }
-    pin.visible=granny
     shield.visible=guard>.02;shield.scale.setScalar(.9+.1*guard+(calm?0:.02*Math.sin(t*30)))
     const ready=f.energy===100&&phase==='fight'
     charge.visible=ready||!!m&&f.move.name===hero
@@ -404,9 +314,9 @@ export function fighter(root,i,color,hero){
     look.uRim.value.copy(look.own)
     if(ready)look.uRim.value.lerp(gilt,.7)
     else if(f.rage&&phase==='fight')look.uRim.value.lerp(ember,.72)
-    trail=m&&age<(m.hits.at(-1)?.[0]??0)+.12&&age>.03?m.trail:''
+    trail=m&&age<(m.hits[m.climb?0:m.hits.length-1]?.[0]??0)+.12&&age>.03?m.trail:''
   }
-  return {update,spots,head,root,hip,get trail(){return trail},get tall(){return hip+1.42}}
+  return {update,spots,guest,get climbing(){return pasha&&props.fence.visible},head,root,hip,get trail(){return trail},get tall(){return hip+1.42}}
 }
 // Насколько высок пояс героя: от этого зависят шаг, взмах и куда по нему бить.
 export const statures={pasha:1.528,yulia:1.117,voviko:1.19,dimos:1.43}

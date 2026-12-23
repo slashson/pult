@@ -146,9 +146,9 @@ function moves(g){
     rect(x,y,w,h,'#191927f2',34);rect(x,y,w,150,'#25253aee',[34,34,0,0])
     // Арены в две колонки: имя и три стрелки.
     if(id==='fatal')stages.forEach((s,i)=>{
-      const right=i%2,at=x+34+right*274,name=right?90:144,row=y+317+Math.floor(i/2)*35
-      text(s.short,at,row,28,gray,name,'left',true)
-      s.seq.forEach((d,n)=>keycap(at+name+23+n*35,row,d,30))
+      const right=i%2,at=x+34+right*274,name=right?90:144,row=y+313+Math.floor(i/2)*28
+      text(s.short,at,row,27,gray,name,'left',true)
+      s.seq.forEach((d,n)=>keycap(at+name+23+n*35,row,d,26))
     })
     drawing[id](x+w/2,y+76)
     text(title.toUpperCase(),x+34,y+190,36,gold,w-60,'left')
@@ -220,8 +220,8 @@ export function pick(g,view,dt){
 }
 
 /* ---------- выбор арены ---------- */
-// Шесть арен помещаются в ряд только уже прежних.
-const card={w:280,h:158,gap:22,y:782}
+// Семь арен стоят в один ряд, поэтому карточки узкие.
+const card={w:240,h:135,gap:18,y:794}
 export function select(g,view){
   const arena=stages[g.stage]
   fade(0,400,false,.97);fade(620,460,true,.96)

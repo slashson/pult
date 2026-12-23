@@ -2,7 +2,7 @@
 import {T,pi,group,box,ball,tube,link,hoop,paint,lit,mesh,texture,clamp,smooth} from './model.js'
 
 const ink=0x211c30,white=0xfffbf2,red=0xc51a32,yellow=0xffc42c,berry=0xa11149,
-      cocoa=0x47202a,caramel=0x973b23,brass=paint(0xffbf45,.28,.48)
+      cocoa=0x47202a,blond=0x7d5b3a,honey=0xa07a4e,brass=paint(0xffbf45,.28,.48)
 export const skinTone={pasha:0xf2ab85,yulia:0xf8ac82}
 const decals=new Map()
 function lettering(root,kind,mirror,x,y,z,w,h){
@@ -62,7 +62,7 @@ function smile(head,pasha){
 }
 function portrait(head,pasha){
   const skin=pasha?skinTone.pasha:skinTone.yulia
-  const hair=pasha?0x462e27:cocoa
+  const hair=pasha?0x462e27:blond
   ball(head,skin,0,0,0,.477,.565,.484)
   for(const s of [-1,1]){
     ball(head,skin,s*.466,-.049,0,.099,.141,.098)
@@ -98,7 +98,7 @@ function portrait(head,pasha){
   }
   ball(head,hair,0,.136,-.144,.566,.592,.537)
   for(const s of [-1,1]){
-    const lock=ball(head,caramel,s*.415,.216,.142,.139,.362,.187);lock.rotation.z=.203*s
+    const lock=ball(head,honey,s*.415,.216,.142,.139,.362,.187);lock.rotation.z=.203*s
     ball(head,hair,s*.248,.414,.235,.32,.184,.198).rotation.z=-s*.48
     const clip=box(head,brass,s*.426,.31,.294,.059,.195,.041,.018)
     clip.rotation.set(.195,s*.56,s*.54)
@@ -106,9 +106,9 @@ function portrait(head,pasha){
   const tail=group(head,0,.516,-.479)
   ball(tail,berry,0,0,0,.226,.205,.191)
   ball(tail,brass,0,.01,-.062,.225,.21,.159)
-  ball(tail,cocoa,0,-.138,-.349,.32,.486,.312).rotation.x=.64
-  ball(tail,caramel,0,-.552,-.513,.222,.359,.256).rotation.x=-.156
-  ball(tail,cocoa,0,-.758,-.598,.172,.143,.26)
+  ball(tail,blond,0,-.138,-.349,.32,.486,.312).rotation.x=.64
+  ball(tail,honey,0,-.552,-.513,.222,.359,.256).rotation.x=-.156
+  ball(tail,blond,0,-.758,-.598,.172,.143,.26)
   return tail
 }
 function wrapper(parent,mirror){
@@ -143,7 +143,9 @@ export function customLook(base,waist,head,hero,side,color){
   const pasha=hero==='pasha'
   const tail=portrait(head,pasha)
   const fabric=pasha?white:berry
-  box(waist,fabric,0,.467,0,.974,1.013,.665,.221)
+  // Юля фигуристая: шире в бёдрах и в груди, куртка сидит объёмно.
+  if(pasha)box(waist,fabric,0,.467,0,.974,1.013,.665,.221)
+  else{box(waist,fabric,0,.4,0,.93,.86,.66,.22);ball(waist,ink,0,-.06,-.02,.62,.31,.5)}
   tube(waist,ink,0,.022,0,.489,.151,.486).scale.z=.73
   tube(waist,lit(color),0,.017,0,.495,.061,.49).scale.z=.742
   tube(waist,skinTone[hero],0,.976,0,.219,.24)
@@ -158,13 +160,13 @@ export function customLook(base,waist,head,hero,side,color){
     lettering(waist,'post',side,0,.627,.337,.593,.185)
     lettering(waist,'dhl',side,0,.433,.338,.769,.251)
     box(waist,yellow,0,.241,.334,.57,.032,.011)
-    return {fence:fence(base)}
+    return {fence:planks(base)}
   }
-  box(waist,0xffb629,0,.602,0,1.003,.66,.695,.18)
-  box(waist,0x601930,0,.591,.338,.048,.604,.04,.019)
-  link(waist,cocoa,[.322,.872,.286],[-.424,.142,.326],.058)
-  link(waist,brass,[.308,.885,.318],[-.435,.154,.36],.014)
-  link(waist,cocoa,[-.424,.142,.326],[-.568,.226,.016],.053)
+  box(waist,0xffb629,0,.602,0,1.03,.66,.72,.2)
+  ball(waist,0xffb629,0,.56,.17,.5,.27,.36)
+  link(waist,0x601930,[0,.88,.36],[0,.58,.535],.024);link(waist,0x601930,[0,.58,.535],[0,.29,.37],.024)
+  link(waist,cocoa,[.322,.872,.31],[0,.6,.54],.058);link(waist,cocoa,[0,.6,.54],[-.424,.142,.37],.058)
+  link(waist,cocoa,[-.424,.142,.37],[-.568,.226,.016],.053)
   const bag=handbag(waist,side)
   return {tail,bag,spill:spill(base,bag,side)}
 }
@@ -205,19 +207,21 @@ function spill(base,bag,side){
     }
   }
 }
-function fence(base){
-  const g=group(base,1.2,0,0)
+// Забор, через который лезут Паша и Юля. x — где он стоит относительно Паши в начале приёма, top — верх перекладины.
+export const fence={x:-.4,top:2.04}
+function planks(base){
+  const g=group(base)
   g.rotation.y=-.99
-  for(let j=-3;j<=3;j++){
-    const x=j*.237
-    box(g,j%2?0xa55327:0xd58743,x,.586,0,.218,1.13,.098,.021)
-    for(const y of [.271,.953])ball(g,0x594035,x,y,.066,.023)
+  for(let j=-5;j<=5;j++){
+    const x=j*.262,h=1.82+(j%2?.05:-.03)
+    box(g,[0xd58743,0xa55327,0xc27336][(j+6)%3],x,h/2,0,.232,h,.1,.024)
+    for(const y of [.42,1.5])ball(g,0x594035,x,y,.07,.026)
   }
-  for(const y of [.27,.94])box(g,0x71351e,0,y,-.066,1.724,.11,.079)
-  box(g,0x663223,0,1.146,0,1.83,.106,.183,.022)
+  for(const y of [.42,1.5])box(g,0x71351e,0,y,-.09,2.96,.15,.1,.02)
+  box(g,0x663223,0,1.95,0,3.06,.18,.27,.04)
   for(const s of [-1,1]){
-    box(g,0x773d22,s*.874,.633,0,.133,1.263,.188,.021)
-    box(g,brass,s*.874,1.261,0,.148,.086,.195,.024)
+    box(g,0x773d22,s*1.5,1.05,0,.2,2.1,.27,.03)
+    box(g,brass,s*1.5,2.14,0,.25,.11,.31,.03)
   }
   return g
 }

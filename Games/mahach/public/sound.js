@@ -43,7 +43,7 @@ export function bell(){
   for(const f of [621,917,1375])tone(f,.76,'sine',f*.998,.1)
 }
 export function ending(stage){
-  const melody=[[493,369,246,123],[523,659,784,1046],[392,349,261,196],[659,784,988,1318],[587,740,880,1175],[523,659,587,784]][stage]
+  const melody=[[493,369,246,123],[523,659,784,1046],[392,349,261,196],[659,784,988,1318],[587,740,880,1175],[523,659,587,784],[330,392,494,659]][stage]
   melody.forEach((v,i)=>tone(v,.45,'triangle',v,.24,.1+i*.117))
   if(stage===3)for(const f of [354,883,1486])tone(f,.83,'sine',f*.96,.17,1)
   // Тележка гремит, касса пробивает ценник.
@@ -53,6 +53,11 @@ export function ending(stage){
   }
   // Утка пищит, когда на неё давят, и ещё раз потише, когда расправляется.
   if(stage===5)for(const [d,v] of [[.92,.17],[1.32,.1],[1.7,.06]]){tone(620,.13,'sawtooth',1150,v,d);tone(1150,.16,'sawtooth',540,v,d+.12);tone(1240,.2,'triangle',2300,v,d)}
+  // Указатель стучит по макушке трижды, с каждым разом ниже, потом дребезжит на месте.
+  if(stage===6){
+    [.64,1.12,1.6].forEach((d,i)=>{for(const f of [1310,1960,2870])tone(f*(1-i*.12),.4,'triangle',f*(.98-i*.12),.09,d);burst(1500-i*300,240,.16,.34,{type:'lowpass',delay:d});if(i)tone(150-i*20,.3,'triangle',34,.34,d)})
+    for(let i=0;i<6;i++)tone(1560,.07,'triangle',1500,.05-i*.007,2.42+i*.09)
+  }
   tone(154,.49,'triangle',32,.38,stage===0?1.18:.64)
 }
 /* ---------- дождь на парковке: ровный шум и капли вразнобой ---------- */
@@ -72,7 +77,7 @@ function drops(c){
 }
 export function rainfall(on){
   if(!on===!pouring)return
-  if(on)pouring=Pult.audio.play(drops(Pult.audio.context),{volume:.22,loop:true})
+  if(on)pouring=Pult.audio.play(drops(Pult.audio.context),{volume:.03,loop:true})
   else{pouring.stop(.8);pouring=null}
 }
 // Сигнализация машины, до которой докатился удар.

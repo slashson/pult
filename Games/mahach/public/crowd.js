@@ -7,6 +7,7 @@ const looks=[
   {x:3.3,z:-4.85,rows:1,wear:[0x35506b,0x7b3f34,0x39433e,0x8f7a55,0x2b2f3d],y:.12},
   null,
   {x:3.15,z:-5.3,rows:1,many:9,wear:[0xe0a81c,0x1f4a9a,0xb3302c,0x2f7550,0x5a6276],y:0,rain:[0x1b56c4,0xe2242c,0xffd21a,0x2f9a5a,0xf0f2f5]},
+  null,
   null
 ]
 export function crowd(root,stage,colors){

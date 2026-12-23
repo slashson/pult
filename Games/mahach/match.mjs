@@ -53,8 +53,8 @@ function start(stop='arena',{people=2,disk={},calm=false}={}){
   // Второе касание сразу за первым не считается, поэтому между экранами ждём.
   if(stop!=='menu'){press(0,'ok');assert.equal(game.phase,'pick');run(.4)}
   if(stop==='arena'){
-    for(let i=0;i<2;i++){press(i,'right');press(i,'right');press(i,'ok')}
-    assert.equal(game.phase,'select');run(.4);assert.deepEqual(game.fighters.map(f=>f.hero),['granny','hardhat'])
+    for(let i=0;i<2;i++){press(i,'right');press(i,'ok')}
+    assert.equal(game.phase,'select');run(.4);assert.deepEqual(game.fighters.map(f=>f.hero),['voviko','dimos'])
   }
   const fight=(mode='swipe')=>{press(0,'ok');assert.equal(game.phase,'intro');during(mode)}
   const series=i=>{for(const d of [...game.fighters[i].seq]){swipe(i,d);run(.1)}}
@@ -199,13 +199,19 @@ for(const lead of [.03,.3]){m=start();m.fight();if(lead>.14){m.block(1);m.run(le
 m=start();m.fight();m.swipe(0,'up');m.run(.05);m.hand(1,{r:1});m.run(.1);m.one.pending.push({at:m.game.time+.12,damage:2,name:'left1',dir:'left',kind:'swipe'});m.run(.04);m.hand(1,{r:2});m.run(.5);assert.equal(m.two.hp,100);assert.equal(m.one.react.name,'parried');assert.equal(m.one.pending.length,0)
 // Кладёт и поднимает палец по ритму, не глядя на экран: закрывается, но почти не парирует.
 m=start();m.fight();m.chase(0);for(let k=0;k<1800;k++){if(k%30===0)m.hand(1,{r:1});if(k%30===8)m.hand(1,{r:2});if(k%30===21)m.hand(1,{r:0});if(k%47===0)m.swipe(0,['up','right','left'][k/47%3]);m.game.left=9;m.one.hp=m.two.hp=100;m.run(1/60);sure+=perfect(m)}assert(sure<=2,'ритмом парируют: '+sure)
-done('парирование только нарочно: не свайпом, не стрелкой и не по ритму')
+// Кого парировали, тот открыт: палец на экране не спасает, и щит не горит. Прошло 0,9 секунды, и щит снова держит.
+for(const [after,hurt] of [[.3,true],[.75,true],[1.1,false]]){
+  m=start();m.fight();m.run(1);m.swipe(0,'right');m.run(.03);m.block(1);let t=0;m.run(.6,()=>{if(!t&&m.one.react?.name==='parried')t=m.one.react.at});assert(t,'не парировал');m.free(1)
+  m.game.slow=0;m.hand(0,{r:1});m.run(.14);m.hand(0,{r:2})
+  while(m.game.time<t+after-.05)m.run(1/60);assert.equal(m.one.cover,!hurt,'щит на экране после парирования');m.two.pending=[{at:t+after,name:'left',dir:'left',last:true,kind:'swipe',damage:2}];while(m.game.time<t+after+.02)m.run(1/60);assert.equal(m.one.hp,hurt?98:100,`${after} с после парирования`)
+}
+done('парирование только нарочно: не свайпом, не стрелкой и не по ритму; парированный закрыться не может')
 
 /* ---------- супер ---------- */
 m=start();m.fight();assert(!m.look(0).super);m.power(0);m.run(.4);assert.equal(m.two.hp,100);m.chase(0)
 let strikes=0;while(m.one.energy<100){assert(!m.look(0).super);m.swipe(0,'up');m.run(.8);strikes++;if(m.two.hp<40)m.two.hp=60;if(m.game.left<2)m.game.left=9}
 assert.equal(strikes,13);assert(m.look(0).super);assert.deepEqual([m.look(0).right.title,m.look(0).right.state],['Супер','ready']);const was=m.two.hp
-m.block(1);m.power(0);assert.equal(m.one.energy,0);m.run(2.6);assert.equal(m.two.hp,was-18,'сквозь блок');m.power(0);m.run(1);assert.equal(m.two.hp,was-18)
+m.block(1);m.power(0);assert.equal(m.one.energy,0);m.run(2.6);assert.equal(m.two.hp,was-6,'в щит проходит треть');assert(!m.two.stamina||!m.two.cover,'щит разбит');m.power(0);m.run(1);assert.equal(m.two.hp,was-6)
 // Жест начинается свайпом вверх: апперкот обрывается, супер идёт сразу и достаёт издалека.
 m=start();m.fight();m.chase(1,-1);m.run(1);m.free(1);m.one.energy=100;m.swipe(0,'up');m.run(1/60);m.power(0);assert.equal(m.one.move.name,m.one.hero);assert.equal(m.one.energy,0);m.run(2.6);assert.equal(m.two.hp,82)
 // Попросили, пока боец оглушён: супер выйдет, как только он придёт в себя.
@@ -215,7 +221,20 @@ m=start();m.fight();m.chase(1);m.one.energy=100;for(const d of ['left','up','rig
 m=start();m.fight();m.one.energy=100;m.one.dazed=m.game.time+.5;m.game.left=.2;m.power(0);m.run(3.5);assert.equal(m.game.mode,'keys');assert.equal(m.two.hp,82,'смена отрезка стёрла супер')
 // Два супера почти сразу: выходит один, а сорванному сила возвращается.
 for(const pause of [.15,.4,.7]){m=start();m.fight();m.one.energy=m.two.energy=100;m.power(0);m.run(pause);m.power(1);m.run(4);const [won,lost]=m.one.hp<m.two.hp?[m.two,m.one]:[m.one,m.two];assert(lost.energy>=30,`сила сгорела: ${lost.energy}, пауза ${pause}`);assert(won.hp>lost.hp)}
-done('супер только при полной силе, сквозь блок, издалека')
+// Щит против супера каждого героя: держали заранее, закрылись на крупном плане, просто положили палец. Снимает 6, не роняет, не добивает.
+for(const hero of heroes)for(const how of ['заранее','на крупном плане','палец'])for(const hp of [100,4]){
+  m=start();m.one.hero=hero.id;m.fight();m.one.energy=100;m.two.hp=hp;m.two.injury='Кисть';m.two.rage=true;if(how==='заранее')m.block(1);m.power(0)
+  if(how==='на крупном плане'){m.run(.5);m.block(1)}else if(how==='палец'){while(m.one.pending.length&&m.game.time<m.one.pending[0].at-.05)m.run(1/60);m.block(1)}
+  let fell=false;m.run(2.6,()=>{fell||=m.two.react?.name==='super'});assert.equal(m.two.hp,hp===4?1:94,hero.id+' '+how);assert(!fell,'упал за щитом');assert.equal(m.game.phase,'fight');assert(m.two.counter>0)
+}
+// Щит на экране есть только тогда, когда он держит: пока идёт свой удар, его нет.
+for(const own of ['left','up'])for(let x=.15;x<.75;x+=.05){
+  m=start();m.fight();m.run(1);m.swipe(1,own);const t=m.two.move.at;m.hand(1,{r:1});m.run(.14);m.hand(1,{r:2});m.one.pending=[{at:t+x,name:'right',dir:'right',last:true,kind:'swipe',damage:2}]
+  let shown=false;while(m.game.time<t+x+.02)m.run(1/60,()=>{if(m.game.time<t+x)shown=m.two.cover});assert.equal(m.two.hp,shown?100:98,`щит ${shown?'горит':'погашен'}, ${x.toFixed(2)} с после своего удара`)
+}
+// Удары в один кадр: побеждает не всегда первый игрок.
+const luck=[0,0];for(let k=0;k<60;k++){m=start();m.fight();m.run(1);m.one.hp=m.two.hp=1;m.swipe(0,'right');m.swipe(1,'left');m.one.pending[0].at=m.two.pending[0].at;m.run(.5);luck[m.game.victor.id]++}assert(Math.min(...luck)>15,'поровну: '+luck)
+done('супер только при полной силе, издалека, в щит треть; щит на экране не врёт; удары в один миг поровну')
 
 /* ---------- комбинации ---------- */
 m=start();m.fight('keys');assert.equal(m.look(1).right.mark,'seq');m.chase(1);m.series(1);m.run(1);assert.equal(m.one.hp,92);assert.equal(m.two.energy,18)
@@ -225,7 +244,15 @@ m.two.energy=100;m.run(1/60);assert.deepEqual([m.look(1).right.mark,m.look(1).ri
 // На стыке серий нет противоположных стрелок: палец, который не отрывают, не ошибётся.
 for(const list of [rules.combos,stages.map(s=>s.seq)])for(const seq of list)for(let k=1;k<3;k++)assert.notEqual(seq[k],{left:'right',right:'left',up:'down',down:'up'}[seq[k-1]])
 rules.combos.forEach((seq,i)=>{const then=rules.combos[(i+1)%rules.combos.length];assert.notEqual(then[0],{left:'right',right:'left',up:'down',down:'up'}[seq[2]],seq+' → '+then)})
-done('комбинации, ошибка, возврат пальца, супер')
+// Серии одна за другой не держат соперника оглушённым: он отвечает своими и может отпустить супер.
+for(const pace of [.15,.25]){
+  m=start();m.fight('keys');const next=[0,0];let hp=[100,100],row=[0,0],long=0
+  const hands=who=>()=>{if(m.game.phase!=='fight')return;m.game.left=9;for(const i of who){m.gap()>3.2?m.chase(i):m.hand(i,{v:0});if(m.game.time>next[i]){const f=m.game.fighters[i];m.swipe(i,f.seq[f.cursor]);next[i]=m.game.time+pace*(.9+Math.random()*.2)}}
+    m.game.fighters.forEach((f,i)=>{if(f.hp<hp[i]){row[1-i]+=hp[i]-f.hp;row[i]=0;long=Math.max(long,row[1-i])}hp[i]=f.hp})}
+  m.one.energy=m.two.energy=0;m.run(7,hands([0,1]));assert(long<=30,`серии без ответа: ${long} урона подряд, стрелка раз в ${pace} с`)
+  m=start();m.fight('keys');next.fill(0);hp=[100,100];const alone=hands([1]);m.run(2,alone);m.one.hp=100;m.one.energy=100;m.power(0);m.run(2.5,()=>{m.one.hp=Math.max(m.one.hp,50);alone()});assert.equal(m.one.supers,1,`супер не вышел из-под серий, стрелка раз в ${pace} с`)
+}
+done('комбинации, ошибка, возврат пальца, супер, серии не держат оглушённым')
 
 /* ---------- травма, второе дыхание, нокаут ---------- */
 m=start();m.fight();m.chase(0);m.chase(1);m.two.hp=57;m.swipe(0,'right');m.run(.4);assert.equal(m.two.injury,'Кисть');assert(!m.two.rage);assert.deepEqual(m.look(1).right.dim,['left','right'])
@@ -244,18 +271,26 @@ for(const hero of heroes)for(const side of [0,1])for(const far of [0,1]){
   f.energy=100;m.game.left=.04;m.power(side);assert.equal(m.game.cine.text,hero.special);m.run(2.4);assert.equal(b.hp,82,hero.id+(far?' издалека':''));m.during('keys')
 }
 // Паша над забором уходит от обычного удара.
-m=start('pick');m.agree();m.fight();m.one.energy=100;m.power(0);while(m.game.time-m.one.move.at<.2)m.run(1/60);m.swipe(1,'left');m.run(1);assert.equal(m.one.hp,100);assert.equal(m.two.hp,82)
-done('суперудары всех героев с обеих сторон, уклонение Паши')
+m=start('pick');m.agree();m.fight();m.one.energy=100;m.power(0);while(m.game.time-m.one.move.at<.2)m.run(1/60);m.swipe(1,'left');m.run(2.4);assert.equal(m.one.hp,100);assert.equal(m.two.hp,82)
+// Кто начал супер первым, тот и попал, хотя Паша лезет дольше всех. Сорванному сила возвращается, если удар не успел дойти.
+for(const foe of heroes)for(const side of [0,1])for(let wait=.05;wait<1;wait+=.05)for(const first of [true,false]){
+  m=start('pick');const f=m.game.fighters[side],b=m.game.fighters[1-side];f.hero='pasha';b.hero=foe.id;m.agree();m.fight();f.energy=b.energy=100
+  const [one,two]=first?[side,1-side]:[1-side,side],lead=m.game.fighters[one];m.power(one);while(m.game.time-lead.move.at<wait)m.run(1/60)
+  const due=lead.pending[0]?.at??0;m.power(two);if(!first&&!lead.pending.some(p=>p.last))continue
+  m.run(4);const name=`Паша ${first?'первый':'второй'} против ${foe.id}, через ${wait.toFixed(2)} с`
+  assert.deepEqual([lead.hp,m.game.fighters[two].hp],[100,82],name);assert(due)
+}
+done('суперудары всех героев с обеих сторон, уклонение Паши, супер против супера: выигрывает начавший первым')
 // Выбор на двух телефонах.
-m=start('pick');assert.deepEqual([m.one.hero,m.two.hero],['pasha','yulia']);m.press(0,'ok');m.press(0,'right');assert.equal(m.one.hero,'pasha')
+m=start('pick');assert.deepEqual([m.one.hero,m.two.hero],['pasha','voviko']);m.press(0,'ok');m.press(0,'right');assert.equal(m.one.hero,'pasha')
 m.press(0,'ok');assert(m.one.locked,'двойное касание не отменяет выбор');m.run(.4);assert.equal(m.look(0).right.title,'Готово');m.press(0,'ok');assert(!m.one.locked);m.press(0,'right');m.run(.4);m.press(0,'ok');m.press(1,'ok')
-assert.deepEqual([m.one.hero,m.two.hero],['yulia','yulia']);assert.equal(m.game.phase,'select');m.run(.4);m.press(0,'ok');m.until('trace');m.until('fight');assert.deepEqual([m.one.hero,m.two.hero],['yulia','yulia'])
+assert.deepEqual([m.one.hero,m.two.hero],['voviko','voviko']);assert.equal(m.game.phase,'select');m.run(.4);m.press(0,'ok');m.until('trace');m.until('fight');assert.deepEqual([m.one.hero,m.two.hero],['voviko','voviko'])
 for(const people of [1,2]){
   const d=start('pick',{people}),j=people-1;d.press(0,'left');d.run(1/60);assert.equal(d.look(0).right.title,'DiMos (SoAmI)');d.press(0,'ok');d.run(.4);d.press(j,'left');d.press(j,'left');assert.equal(d.two.hero,'dimos')
   d.press(j,'ok');d.run(.4);d.press(0,'ok');d.until('fight');d.run(.35);assert.deepEqual(d.disk.last.heroes,['dimos','dimos'])
-  if(people===2){d.one.energy=100;d.power(0);d.run(.9);d.block(1);assert(d.two.held);assert.equal(d.two.hp,100);assert.equal(d.one.energy,0);d.run(.45);assert.equal(d.two.hp,82);d.run(1.6);assert.equal(d.two.hp,82)}
+  if(people===2){d.one.energy=100;d.power(0);d.run(.9);d.block(1);assert(d.two.held);assert.equal(d.two.hp,100);assert.equal(d.one.energy,0);d.run(.45);assert.equal(d.two.hp,94);d.run(1.6);assert.equal(d.two.hp,94)}
 }
-done('выбор бойцов, одинаковые герои, DiMos на обоих телефонах и басовая волна через блок')
+done('выбор бойцов, одинаковые герои, DiMos на обоих телефонах и басовая волна в блок')
 
 /* ---------- меню, приёмы и память о прошлом матче ---------- */
 const row=(m,i,id)=>{for(let k=0;k<6&&m.game.row!==id;k++)m.press(i,'down');assert.equal(m.game.row,id)}
@@ -278,8 +313,8 @@ m=start('menu');const shown=new Set();for(let k=0;k<1400;k++){m.tick(1/60,m.game
 assert(shown.has('hit')&&[...shown].every(type=>type==='hit'||type==='block'),[...shown].join());assert(m.game.fighters.every(f=>f.hp===100&&f.energy===0&&!f.pending.length))
 m.press(0,'ok');assert(m.game.fighters.every(f=>!f.move&&!f.react));m.run(3);assert(m.game.fighters.every(f=>!f.move));m=start('menu',{calm:true});m.run(20);assert(m.game.fighters.every(f=>!f.move)) // просили меньше движения
 // Дорога назад: палец подержали. Арена → бойцы → меню.
-m=start();m.press(1,'right');assert.equal(m.game.stage,1,'арену листает любой');m.press(0,'left');m.press(0,'up');assert.equal(m.game.level,0);m.press(1,'back');assert.equal(m.game.phase,'pick');assert(!m.one.locked&&!m.two.locked);assert.deepEqual([m.one.hero,m.two.hero],['granny','hardhat'])
-m.press(1,'left');assert.equal(m.two.hero,'granny');m.run(.4);m.agree();m.fight()
+m=start();m.press(1,'right');assert.equal(m.game.stage,1,'арену листает любой');m.press(0,'left');m.press(0,'up');assert.equal(m.game.level,0);m.press(1,'back');assert.equal(m.game.phase,'pick');assert(!m.one.locked&&!m.two.locked);assert.deepEqual([m.one.hero,m.two.hero],['voviko','dimos'])
+m.press(1,'left');assert.equal(m.two.hero,'voviko');m.run(.4);m.agree();m.fight()
 m=start('menu',{people:1});m.press(0,'ok');m.run(.4);m.press(0,'back');assert.equal(m.game.phase,'menu');m.run(.4);for(let k=0;k<3;k++){m.press(0,'ok');m.run(.4)}assert.equal(m.game.phase,'select')
 m.press(0,'back');assert.equal(m.game.phase,'pick');assert(m.one.locked&&!m.two.locked);m.run(1/60);assert.match(m.look(0).right.title,/^Соперник/);m.run(.4);m.press(0,'back');assert(!m.one.locked);m.run(.4);m.press(0,'back');assert.equal(m.game.phase,'menu')
 // Уровень меняют в меню и на арене, он запоминается, мусор из памяти не ломает игру.
@@ -287,25 +322,25 @@ m=start('menu',{people:1});row(m,0,'level');for(const [id,n] of [['right',1],['r
 row(m,0,'ok');for(let k=0;k<3;k++){m.press(0,'ok');m.run(.4)}assert.equal(m.game.phase,'select');for(const [id,n] of [['up',1],['up',2],['up',2],['down',1]]){m.press(0,id);assert.equal(m.game.level,n)}assert.equal(m.disk.level,1)
 assert.equal(start('menu',{people:1,disk:{level:2}}).game.level,2);for(const level of ['constructor',7,-1,null,1.5])assert.equal(start('menu',{people:1,disk:{level}}).game.level,0)
 // Реванш: те же бойцы и арена одним касанием. Обычный путь начинается с прошлого выбора.
-m=start();m.press(0,'right');m.fight();assert.deepEqual(m.disk.last,{heroes:['granny','hardhat'],stage:1})
+m=start();m.press(0,'right');m.fight();assert.deepEqual(m.disk.last,{heroes:['voviko','dimos'],stage:1})
 for(const people of [1,2])for(const old of [{},{opening:'tilt'}]){
-  const n=start('menu',{people,disk:{last:{...m.disk.last,...old}}});assert.deepEqual([n.one.hero,n.two.hero,n.game.stage],['granny','hardhat',1]);row(n,people-1,'again');n.press(people-1,'ok');assert.equal(n.game.phase,'intro');n.until('fight');assert.deepEqual([n.one.hero,n.two.hero,n.game.stage],['granny','hardhat',1])
+  const n=start('menu',{people,disk:{last:{...m.disk.last,...old}}});assert.deepEqual([n.one.hero,n.two.hero,n.game.stage],['voviko','dimos',1]);row(n,people-1,'again');n.press(people-1,'ok');assert.equal(n.game.phase,'intro');n.until('fight');assert.deepEqual([n.one.hero,n.two.hero,n.game.stage],['voviko','dimos',1])
 }
-for(const last of [null,5,'granny',[],{},{heroes:['granny']},{heroes:['granny','nobody'],stage:0},{heroes:['granny','pasha'],stage:'constructor'},{heroes:['granny','pasha'],stage:9}]){
-  const n=start('menu',{disk:{last}});assert.equal(n.game.last,null);assert.deepEqual([n.one.hero,n.two.hero],['pasha','yulia']);n.press(0,'down');assert.equal(n.game.row,'moves','реванша нет')
+for(const last of [null,5,{heroes:['granny','hardhat'],stage:1},'voviko',[],{},{heroes:['voviko']},{heroes:['voviko','nobody'],stage:0},{heroes:['voviko','pasha'],stage:'constructor'},{heroes:['voviko','pasha'],stage:9}]){
+  const n=start('menu',{disk:{last}});assert.equal(n.game.last,null);assert.deepEqual([n.one.hero,n.two.hero],['pasha','voviko']);n.press(0,'down');assert.equal(n.game.row,'moves','реванша нет')
 }
 done('меню свайпами: строки, приёмы, уровень, реванш, дорога назад, время ожидания')
 
 /* ---------- один телефон против компьютера ---------- */
 const alone=(level,disk={})=>{
   const m=start('pick',{people:1,disk:{level,...disk}})
-  m.enter=(own='pasha',foe='yulia')=>{m.one.hero=own;m.press(0,'ok');m.run(.5);m.two.hero=foe;m.press(0,'ok');m.run(.5);assert.equal(m.game.phase,'select');m.press(0,'ok');m.until('fight')}
+  m.enter=(own='pasha',foe='voviko')=>{m.one.hero=own;m.press(0,'ok');m.run(.5);m.two.hero=foe;m.press(0,'ok');m.run(.5);assert.equal(m.game.phase,'select');m.press(0,'ok');m.until('fight')}
   return m
 }
 const quiet=m=>{const ai=m.two.ai;if(ai){ai.next=Infinity;ai.cover=Infinity;ai.turn=Infinity;ai.goal=2.9}}
 m=start('pick',{people:1});assert(m.game.solo);assert.equal(m.game.level,0);assert(m.two.player.bot);assert.notEqual(m.two.player.color,m.one.player.color)
-m.press(0,'right');assert.deepEqual([m.one.hero,m.two.hero],['yulia','yulia']);m.press(0,'ok');assert(m.one.locked);assert.notEqual(m.two.hero,'yulia')
-m.press(0,'ok');assert.equal(m.game.phase,'pick','двойное касание не выбирает соперника');m.press(0,'right');assert.equal(m.one.hero,'yulia');const foe=m.two.hero;m.run(.4)
+m.press(0,'right');assert.deepEqual([m.one.hero,m.two.hero],['voviko','voviko']);m.press(0,'ok');assert(m.one.locked);assert.notEqual(m.two.hero,'voviko')
+m.press(0,'ok');assert.equal(m.game.phase,'pick','двойное касание не выбирает соперника');m.press(0,'right');assert.equal(m.one.hero,'voviko');const foe=m.two.hero;m.run(.4)
 m.press(0,'back');assert(!m.one.locked);m.press(0,'left');assert.deepEqual([m.one.hero,m.two.hero],['pasha',foe]);m.run(.5);m.press(0,'ok');m.run(.5);m.press(0,'ok');assert.equal(m.game.phase,'select')
 m.press(0,'ok');assert.equal(m.game.phase,'select','двойное касание не начинает бой');m.run(.5);m.press(0,'right');assert.equal(m.game.stage,1);m.press(0,'left');m.press(0,'left');assert.equal(m.game.stage,stages.length-1);m.press(0,'ok');assert.equal(m.game.phase,'intro')
 assert.equal(m.disk.last.stage,stages.length-1)
@@ -356,20 +391,22 @@ for(const phase of ['menu','pick','select','intro','fight','knock','trace','resu
   const m=phase==='menu'?start('menu',{people:1}):alone(2);if(phase!=='pick'&&phase!=='menu')m.until(phase==='knock'?'fight':phase);if(phase==='knock'){m.one.hp=1;m.until('knock')}
   m.players.length=0;m.events.leave({player:m.one.player});m.events.leave({player:m.one.player});m.run(5);assert.equal(m.outcome().title,'Матч прерван')
 }
-done('соло: супер, стрелки, фаталити, выход в любой момент')
+// Супер человека компьютер тоже иногда встречает щитом.
+const kept=[0,1,2].map(level=>{let n=0;for(let k=0;k<60;k++){m=alone(level);m.enter();m.run(.3+k%20*.1);m.one.hp=m.two.hp=m.one.energy=100;m.two.energy=0;m.game.left=9;m.power(0);let cut=false;m.run(3,()=>{const h=m.two.hp;cut||=m.one.supers===1&&h===94});n+=cut}return n});assert(kept[1]>3&&kept[2]>3,'щит компьютера против супера: '+kept)
+done('соло: супер и щит от него, стрелки, фаталити, выход в любой момент')
 
 /* ---------- диктор ---------- */
 const later=()=>new Promise(setImmediate) // фразы подряд ждут друг друга
-heard.length=0;m=start();m.fight();assert.deepEqual(heard,['Махач!','Бабушка','Курьер','Раунд один.','Бой!'])
+heard.length=0;m=start();m.fight();assert.deepEqual(heard,['Махач!','Вовико','Димос','Раунд один.','Бой!'])
 m.during('keys');assert.equal(heard.at(-1),'Комбинации!');m.during('swipe');assert.equal(heard.at(-1),'Удары!')
-m.one.energy=100;m.power(0);m.run(.1);assert.equal(heard.at(-1),'Раскатка!');m.during('keys');m.during('swipe');m.two.hp=1;m.one.hp=60;m.chase(0);while(m.game.phase==='fight'){m.swipe(0,'up');m.run(.1)}
+m.one.energy=100;m.power(0);m.run(.1);assert.equal(heard.at(-1),'Удар в полёте!');m.during('keys');m.during('swipe');m.two.hp=1;m.one.hp=60;m.chase(0);while(m.game.phase==='fight'){m.swipe(0,'up');m.run(.1)}
 assert.equal(heard.at(-1),'Нокаут!');m.until('trace');assert.equal(heard.at(-1),'Добивай!');m.run(1.2);m.draw(0,'square');m.free(0);for(const d of stages[0].seq){m.run(.12);m.swipe(0,d)}
-await later();assert.deepEqual(heard.slice(-2),['Фаталити!','Побеждает Бабушка!']);m.until('fight');assert.deepEqual(heard.slice(-2),['Раунд два.','Бой!'])
+await later();assert.deepEqual(heard.slice(-2),['Фаталити!','Побеждает Вовико!']);m.until('fight');assert.deepEqual(heard.slice(-2),['Раунд два.','Бой!'])
 // Никто не упал: рисуют наперегонки. Не вышло ни у кого, и это ничья.
 m.game.beat=4;m.game.left=.01;m.until('trace');assert.equal(heard.at(-1),'Кто быстрее?');m.until('result');await later();assert.equal(heard.at(-1),'Ничья!')
 m.until('fight');m.during('swipe');m.two.hp=1;m.one.hp=100;m.chase(0);while(m.game.phase==='fight'){m.swipe(0,'up');m.run(.1)}assert.equal(heard.at(-1),'Идеально!')
 // Третий раунд взял один, а бой другой: имени нет, счёт покажет PALY.
-for(const [one,two,by,word] of [[2,1,0,'Побеждает Бабушка!'],[1,2,1,'Побеждает Курьер!'],[2,1,1,'Бой окончен!'],[1,1,1,'Бой окончен!'],[1,0,undefined,'Бой окончен!'],[1,1,undefined,'Ничья!']]){
+for(const [one,two,by,word] of [[2,1,0,'Побеждает Вовико!'],[1,2,1,'Побеждает Димос!'],[2,1,1,'Бой окончен!'],[1,1,1,'Бой окончен!'],[1,0,undefined,'Бой окончен!'],[1,1,undefined,'Ничья!']]){
   m.one.wins=one;m.two.wins=two;m.game.round=3;announce(m.game,'result',{by});assert.equal(heard.at(-1),word)
 }
 done('диктор: каждое событие названо, новое обрывает прошлое')

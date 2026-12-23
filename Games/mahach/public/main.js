@@ -74,7 +74,7 @@ function reset(f){
   loose(f)
   Object.assign(f,{hp:100,energy:0,injury:'',guard:0,guardAt:-9,early:null,stamina:1,spent:false,restedAt:-9,ready:0,swift:0,dazed:0,chain:0,last:-5,hit:-5,dir:'',
     move:null,react:null,pending:[],queue:[],counter:0,streak:0,streakAt:-5,rage:false,cursor:0,seq:[],pattern:0,error:-1,drawn:false,ink:[],note:null,wakes:0,
-    x:home(f),vx:0,kick:0,walk:0,gait:0,lunge:0,step:0,dashed:-9,hop:null,farAt:-9,heard:game.real})
+    steady:0,open:0,x:home(f),vx:0,kick:0,walk:0,gait:0,lunge:0,step:0,dashed:-9,hop:null,farAt:-9,heard:game.real})
 }
 function round(){
   game.round++;game.beat=0;game.winner=game.victor=null;game.phase='intro';game.left=2.3;game.fatal=false
@@ -185,9 +185,9 @@ function dash(f,way){
 // Держит палец — держит щит. Щита хватает на 1,6 секунды, потом палец нужно поднять и положить снова.
 const LEAST=.12
 function shield(f,dt){
-  const t=game.time
+  const t=game.time,open=busy(f)||f.open>t // пока идёт свой удар или тебя парировали, щита нет, и показывать его нельзя
   if(f.palm&&!f.held&&t-f.palm>.3)f.palm=0 // лежит, но не держит: палец ползёт, это не блок
-  if(f.held&&!f.spent&&!f.cover){
+  if(f.held&&!f.spent&&!f.cover&&!open){
     if(f.stamina>LEAST){
       f.cover=true;f.guardAt=f.palm;tone(290,.12,'triangle') // остался лежать после своего удара: palm 0, такой щит не парирует
       // Удар пришёл, пока телефон решал, щит это или касание. Щит: закрылись вовремя.
@@ -195,17 +195,17 @@ function shield(f,dt){
       if(e&&e.palm===f.palm){Object.assign(e.by,{pending:e.by.pending.filter(p=>p.power),chain:0});game.pops=game.pops.filter(p=>p.id!==f.id||p.text!=='БЛОК');parry(f,e.by,e.more);tell('block',{by:e.by.id,to:f.id,perfect:true,name:e.name})}
     }else f.spent=true
   }
-  if(!f.held&&f.cover){f.cover=false;f.restedAt=t}
+  if(f.cover&&(!f.held||open)){f.cover=false;f.restedAt=t}
   if(!f.cover){if(t-f.restedAt>.4)f.stamina=Math.min(1,f.stamina+dt/1.8);return}
   f.stamina=Math.max(0,f.stamina-dt/1.6)
-  if(f.stamina){if(!busy(f))f.guard=t+.14;return}
+  if(f.stamina){f.guard=t+.14;return}
   f.cover=false;f.spent=true;f.palm=0;f.restedAt=t;tone(180,.2,'triangle',90);f.player.vibrate([12,40,12])
 }
 // Парирование: нападающий открыт почти на секунду, отвечать можно сразу.
 function parry(f,by,more){
   const t=game.time
   f.counter=t+1.8;charge(f,more);f.player.vibrate([40,30,90])
-  daze(by,'parried',.9);by.ready=Math.max(by.ready,t+1);f.ready=t;f.dazed=t
+  daze(by,'parried',.9);by.open=t+.9;by.guard=by.palm=0;by.ready=Math.max(by.ready,t+1);f.ready=t;f.dazed=t
   freeze(.1);slow(.55,.35);pop(f,'ПАРИРОВАНИЕ!','gold');clang(true);roar(.4)
 }
 // Палец лёг или поднялся. Закрыт сразу: щит на экране поднимется чуть позже, когда станет понятно, что это не свайп.
@@ -240,18 +240,20 @@ function strike(f,dir,{power=false,combo=false,until=game.time+1}={}){
   const m=moves[name],weak=!power&&!combo&&f.injury===(side?'Кисть':'Плечо'),counter=!power&&f.counter>t
   Object.assign(f,{move:{name,at:t},last:t,dir,ready:t+m.wait*(power||combo?.86:.72),swift:t+m.hits.at(-1)[0]+.13,counter:0,palm:0})
   if(!f.cover)f.guard=0
-  if(power||combo)f.lunge=t+.5
+  if(power||combo)f.lunge=t+Math.max(.5,m.hits[0][0]-.05)
   else stepIn(f)
   f.player.vibrate(power?95:30)
+  let sum=0
   m.hits.forEach(([at,damage],i)=>{
-    const last=i===m.hits.length-1
-    f.pending.push({at:t+at,name,dir:own,power,last,kind:power?'power':combo?'keys':'swipe',heavy:last&&!!m.big,weak,counter:counter&&last,
+    const last=i===m.hits.length-1,soft=Math.round((sum+damage)/3)-Math.round(sum/3) // soft — сколько супер снимет сквозь щит
+    sum+=damage
+    f.pending.push({at:t+at,name,dir:own,power,last,kind:power?'power':combo?'keys':'swipe',heavy:last&&!!m.big,weak,counter:counter&&last,soft,
       damage:Math.max(1,damage-(weak?1+Number(third):0))+(counter&&last?5:0)})
   })
   if(!power){whoosh(m.big);return true}
   f.energy=0;f.supers++
   game.left=Math.max(game.left,m.dur) // не обрываем приём сменой отрезка
-  game.cine={id:f.id,at:game.real,until:game.real+(Pult.settings.calm?.45:.85),text:profile(f).special}
+  game.cine={id:f.id,at:game.real,until:game.real+(Pult.settings.calm?.45:m.climb?.55:.85),text:profile(f).special}
   tell('super',{by:f.id})
   if(name==='dimos'){
     // Три восьмых под темп вступления, затем бас в момент попадания.
@@ -292,6 +294,8 @@ const avoids=f=>{
   const m=f.move&&moves[f.move.name],age=game.time-(f.move?.at??0)
   return !!m?.air&&age>m.air[0]&&age<m.air[1]
 }
+// Столько после сильного удара бойца нельзя оглушить снова: иначе серия за серией не дают ему ни ударить, ни отпустить супер.
+const STEADY=1.4
 // Кулак дошёл до цели: решаем, что это было — попадание, блок, парирование или промах.
 function connect(f,h){
   const b=other(f),t=game.time,cancel=()=>{f.pending=f.pending.filter(p=>p.name!==h.name)}
@@ -299,18 +303,22 @@ function connect(f,h){
     if(!h.last){
       // Супер с другого края: первые удары приходят раньше, чем боец добежал. Их силу несёт следующий.
       const next=h.power&&f.pending.find(p=>p.power)
-      if(next)next.damage+=h.damage
+      if(next){next.damage+=h.damage;next.soft+=h.soft}
       return
     }
     if(t-b.dashed<.6){pop(b,'МИМО!');tell('dodge',{by:b.id})}
     else if(!f.player.bot&&game.real-f.farAt>1.2){f.farAt=game.real;pop(f,'ДАЛЕКО!')}
     return
   }
-  if(!h.power&&avoids(b)){
+  // Паша на заборе почти секунду: супер, начатый после его супера, под ним пролетает. Кто начал первым, тот и попал.
+  const climbs=h.power&&b.move&&moves[b.move.name].climb&&b.pending.some(p=>p.power&&!p.last)&&f.move&&b.move.at<=f.move.at
+  if(climbs||!h.power&&avoids(b)){
     cancel();pop(b,'МИМО!');tell('dodge',{by:b.id});return
   }
+  if(h.soaked)return soak(f,h)
   const palm=b.palm&&b.stamina>LEAST&&!busy(b)
-  if((b.guard>t||palm)&&!h.power){
+  if(b.open<=t&&(b.guard>t||palm)){
+    if(h.power)return soak(f,h)
     // Парирование: палец лёг в последний миг и остался щитом. Кто только что бил или поднимал щит меньше 0,8 секунды назад,
     // тот просто закрылся: ритмом «положил, поднял» не парируют. Касание это или щит, телефон скажет чуть позже: тогда решит shield.
     const up=b.guard>t,from=up?b.guardAt:b.palm,early=t-from>.07&&t-from<=.22&&t-b.last>.45&&from-b.restedAt>.8
@@ -328,19 +336,32 @@ function connect(f,h){
   if(!h.power)charge(f,h.light?2:h.kind==='keys'?(h.last?12:3):8)
   land(f,h)
 }
+// Супер в щит: проходит только треть, боец стоит на ногах, но щит разбит. Насмерть сквозь щит не бьют.
+function soak(f,h){
+  const b=other(f),t=game.time,damage=Math.min(h.soft,b.hp-1),{last}=h
+  b.hp-=damage;daze(b,'block',last?.3:.16);b.kick+=ahead(f)*(last?3:.8)
+  if(damage)pop(b,'−'+damage,'hit')
+  freeze(last?.14:.05);b.player.vibrate(last?80:50);impact(last?'heavy':'swipe')
+  if(!last)for(const p of f.pending)if(p.power)p.soaked=true // первый удар супера пришёл в щит, значит и второй тоже
+  if(last){b.stamina=0;b.counter=t+1.4;charge(b,8);pop(b,'БЛОК');clang(true);roar(.5)}
+  tell('block',{by:f.id,to:b.id,perfect:false,name:h.name,power:true,last})
+}
 function land(f,h){
   const b=other(f),t=game.time,side=h.dir==='left'||h.dir==='right'
   b.hp=Math.max(0,b.hp-h.damage);b.hit=t;b.heavy=h.power||h.heavy
   f.streak=t-f.streakAt<2.4?f.streak+1:1;f.streakAt=t;f.best=Math.max(f.best,f.streak);b.streak=0
   const armored=b.move&&t-b.move.at<moves[b.move.name].dur&&heroes.some(x=>x.id===b.move.name)
   const last=h.power&&h.last,big=h.heavy&&!h.power
-  if(!armored||h.power||!b.hp){
-    daze(b,!b.hp?'fall':last?'super':big?(h.kind==='swipe'?h.name:h.dir+'3'):h.dir,!b.hp?9:last?1.2:big?.6:h.light?.05:.2)
+  const steady=b.steady>t&&!h.power&&b.hp>0
+  if(steady){if(!armored&&!busy(b))b.react={name:h.dir,at:t}} // больно, но боя не прерывает
+  else if(!armored||h.power||!b.hp){
+    if(big||last)b.steady=t+STEADY
+    daze(b,!b.hp?'fall':last?'super':big?(h.kind==='swipe'?h.name:h.dir+'3'):h.dir,!b.hp?9:last?1.2:big?.6:h.power?.75:h.light?.05:.2)
     b.ready=Math.max(b.ready,t+(last?1.3:big?.55:h.light?.05:.16))
     // Чужой супер сорвал свой: сила за удары, которые не успели дойти, возвращается.
-    if(last)b.energy=Math.max(b.energy,Math.round(b.pending.reduce((sum,p)=>sum+(p.power?p.damage:0),0)/.18))
+    if(h.power)b.energy=Math.max(b.energy,Math.round(b.pending.reduce((sum,p)=>sum+(p.power?p.damage:0),0)/.18))
     // Просьба о супере ждёт, пока боец придёт в себя: телефон уже написал «Супер!».
-    if(last||big)Object.assign(b,{pending:[],queue:b.queue.filter(q=>q.power).map(q=>({...q,until:t+1.6})),move:null,chain:0,guard:0})
+    if(h.power||big)Object.assign(b,{pending:[],queue:b.queue.filter(q=>q.power).map(q=>({...q,until:t+1.6})),move:null,chain:0,guard:0})
     // Каждый удар теснит соперника к краю арены.
     b.kick+=ahead(f)*(h.weak?0:last?6.5:big?4:h.light?.4:1.1)
   }
@@ -452,8 +473,8 @@ Pult.loop(raw=>{
   }
   if(dt&&['fight','knock','trace','result'].includes(game.phase))walking(dt)
   while(game.phase==='fight'){
-    // Касания обоих бойцов разбираем по порядку времени.
-    const next=fighters.filter(f=>f.pending[0]?.at<=time).sort((a,b)=>a.pending[0].at-b.pending[0].at)[0]
+    // Касания обоих бойцов разбираем по порядку времени. Пришли в один миг: чей первый, решает жребий, а не номер игрока.
+    const lot=Math.random()-.5,next=fighters.filter(f=>f.pending[0]?.at<=time).sort((a,b)=>a.pending[0].at-b.pending[0].at||lot)[0]
     if(!next)break
     connect(next,next.pending.shift())
   }

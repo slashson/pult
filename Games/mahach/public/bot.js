@@ -51,9 +51,22 @@ function feet(g,f,o,s,t,dt,act){
 // Щит: поднять на время и опустить. Пока держит, сам не бьёт.
 function guard(f,t,act){
   const ai=f.ai
-  if(t>=ai.cover){ai.cover=Infinity;ai.lower=t+rnd([.35,.8]);act.hold(f,true)}
+  if(t>=ai.cover){ai.cover=Infinity;ai.lower=Math.max(ai.till,t+rnd([.35,.8]));act.hold(f,true)}
   if(t>=ai.lower){ai.lower=Infinity;act.hold(f,false)}
   return f.held
+}
+// Соперник начал супер: бросить замах, закрыться до первого удара и держать до последнего. Среди своего удара уже поздно.
+function brace(f,o,s,t){
+  const ai=f.ai,list=o.pending.filter(p=>p.power)
+  if(!list.length||o.move===ai.braced)return
+  ai.fire=Math.max(ai.fire,list[0].at) // свой супер под забором Паши пролетит мимо: ждём
+  // Паша лезет почти секунду. Решаем тогда же, когда и на быстрый супер: заранее закрываться нечестно.
+  if(list[0].at-t>.56)return
+  ai.braced=ai.seen=o.move
+  if(!chance(s.cover))return
+  if(winding(f)){f.move=null;ai.left=0}
+  ai.cover=Math.max(t,list[0].at-.1);ai.till=list.at(-1).at+.08
+  if(list.length>1&&chance(.2))ai.next=Math.max(ai.next,list[0].at) // иногда не лезет со своим ударом: от Паши закрывается так же часто, как от прежнего супера
 }
 function swipes(f,o,s,t,dt,act){
   const ai=f.ai,gap=between(f,o)
@@ -122,7 +135,7 @@ export function think(g,f,dt,act){
   if(f.ai?.mark!==mark){
     if(f.ai?.round!==g.round)f.form=.75+Math.random()*.5
     // Новый отрезок: осмотреться, прежние намерения забыть.
-    f.ai={mark,round:g.round,next:t+.6+s.key*(g.phase==='trace'?.4:1)+Math.random()*.4,seen:o.move,cover:Infinity,lower:Infinity,
+    f.ai={mark,round:g.round,next:t+.6+s.key*(g.phase==='trace'?.4:1)+Math.random()*.4,seen:o.move,cover:Infinity,lower:Infinity,till:0,
       left:0,go:0,dir:'',fire:0,turn:0,goal:2.9,jump:0,path:null,failed:false}
     act.hold(f,false);if(winding(f))f.move=null
   }
@@ -134,6 +147,7 @@ export function think(g,f,dt,act){
     ai.fire||=t+rnd(s.hold)
     if(t>=ai.fire&&!winding(f)&&t>=f.dazed&&between(f,o)<4.8)return act.power(f)
   }
+  brace(f,o,s,t)
   if(g.mode==='swipe')swipes(f,o,s,t,dt,act)
   else arrows(f,o,s,t,pace(f,o),act)
 }
