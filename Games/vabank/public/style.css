@@ -1,0 +1,36 @@
+/* 1rem = 10 px макета. Места карточки, доски и людей повторяет scene.js: числа в layout.js.
+   Стиль: чёрный лак, шампанское золото, слоновая кость. Яркие только цвета игроков. */
+:root { --ivory: #f3ead6; --gold: #e6bd68; --hair: rgb(230 189 104 / .5); --lacquer: linear-gradient(180deg, rgb(24 23 28 / .97), rgb(8 8 12 / .97)); --foil: linear-gradient(180deg, #fff1c9 8%, #edc262 46%, #cf9434 56%, #f4d68b 94%); }
+body { color: var(--ivory); }
+h1 { font-weight: 500; letter-spacing: -.01em; }
+#world { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+#top { position: absolute; left: 50%; top: 4.6rem; width: 172.8rem; margin-left: -86.4rem; padding-right: 30rem; display: flex; align-items: center; gap: 3.2rem; height: 7rem; white-space: nowrap; }
+#wave { font: 500 3.6rem/1.2 var(--font-display); background: var(--foil); background-clip: text; color: transparent; }
+#turn { display: flex; align-items: center; gap: 1.6rem; font-weight: 600; font-size: 3.2rem; line-height: 1.2; padding: 1rem 2.8rem; border-radius: 4rem; background: var(--lacquer); border: .2rem solid var(--c, transparent); } #turn::before { content: ""; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: var(--c); box-shadow: 0 0 1.6rem var(--c); } #turn:empty { display: none; }
+
+#center { position: absolute; left: 50%; top: 20rem; width: 168rem; margin-left: -84rem; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 2.4rem; }
+#title { font-size: 9rem; line-height: 1.2; text-wrap: balance; background: var(--foil); background-clip: text; color: transparent; filter: drop-shadow(0 .4rem 1.8rem rgb(0 0 0 / .75)); } #text { font-size: 3.8rem; max-width: 130rem; text-wrap: balance; text-shadow: 0 .2rem 1.2rem #000, 0 0 3rem #000; }
+#title:not(:empty)::after { content: ""; display: block; width: 26rem; height: .2rem; margin: 2rem auto 0; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+#title.pop { animation: pop .7s var(--ease-focus); } @keyframes pop { from { transform: translateY(2.4rem); opacity: 0; } }
+.calm #title.pop { animation: none; }
+[data-phase=mod] #center, [data-phase=effect] #center, [data-phase=target] #center { top: 47rem; gap: 1.4rem; } [data-phase=mod] #title, [data-phase=effect] #title, [data-phase=target] #title { font-size: 6.4rem; } [data-phase=mod] #title::after, [data-phase=effect] #title::after, [data-phase=target] #title::after { margin-top: 1rem; }
+[data-phase=win] #center, [data-phase=last] #center { top: 30rem; }
+#chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 2rem; margin-top: 1.2rem; }
+.chip { padding: 1.8rem 3.4rem; border-radius: 1.4rem; background: var(--lacquer); border: .2rem solid var(--hair); font-weight: 600; font-size: 3.4rem; line-height: 1.25; }
+[data-phase=target] .chip { padding: 1.4rem 2.6rem; font-size: 3rem; }
+.chip small { display: block; font-weight: 500; font-size: 2.8rem; color: rgb(243 234 214 / .7); }
+.chip.on { background: var(--foil); border-color: var(--c, #fff1c9); box-shadow: 0 0 0 .4rem var(--c, transparent), 0 1.2rem 4rem rgb(0 0 0 / .6); color: #1a1104; } .chip.on small { color: inherit; }
+
+#card { position: absolute; left: 50%; top: var(--card-top); width: 150rem; height: 56rem; margin-left: -75rem; padding: 5rem 9rem 5.4rem; display: flex; flex-direction: column; align-items: center; text-align: center; opacity: 0; }
+#card.on { opacity: 1; transition: opacity .35s .45s; } .calm #card.on { transition: none; }
+#meta { display: flex; align-items: center; gap: 2.4rem; font-weight: 500; font-size: 3.2rem; } #theme { color: rgb(243 234 214 / .75); } #price { font: 500 3.8rem/1.2 var(--font-display); background: var(--foil); background-clip: text; color: transparent; } #price:empty { display: none; } #badge { font-style: normal; font-weight: 600; font-size: 2.8rem; padding: .5rem 2rem; border-radius: 3rem; border: .2rem solid var(--gold); color: var(--gold); } #badge:empty { display: none; }
+#ask { flex: 1; display: grid; place-items: center; min-height: 0; font-weight: 600; font-size: 5.8rem; line-height: 1.24; text-wrap: balance; } #ask.long { font-size: 4.8rem; }
+#answer { margin-bottom: 2.4rem; font: 500 4.8rem/1.2 var(--font-display); background: var(--foil); background-clip: text; color: transparent; text-wrap: balance; } #answer:empty, #who:empty { display: none; }
+#who { padding: 1.1rem 4rem; border-radius: 5rem; background: var(--c, transparent); color: var(--text-inverse); font: 600 3.8rem/1.25 var(--font-display); box-shadow: 0 0 5rem color-mix(in srgb, var(--c, transparent) 45%, transparent); } #who.plain { background: none; box-shadow: none; color: rgb(243 234 214 / .75); font: 500 3.2rem/1.3 var(--font-text); padding: 0; }
+#track { flex: none; width: 100%; height: .6rem; margin-top: 2.6rem; border-radius: 1rem; background: rgb(243 234 214 / .14); } #time { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, #cf9434, #fff1c9); transform-origin: left; } #time.hot { background: #ff5b4d; }
+
+#people { position: absolute; left: 0; right: 0; bottom: 5.4rem; height: 13.5rem; display: flex; justify-content: center; gap: 1.2rem; }
+.man { position: relative; flex: none; width: 23.4rem; padding: 1.8rem .8rem; border-radius: 1.4rem; background: var(--lacquer); border: .2rem solid var(--hair); text-align: center; box-shadow: 0 1.6rem 4rem rgb(0 0 0 / .55); transition: transform var(--duration-tile) var(--ease-focus); }
+.man::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 0; height: .5rem; border-radius: .5rem .5rem 0 0; background: var(--c); }
+.man span { display: block; font-weight: 600; font-size: 2.8rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .man b { display: block; font: 500 3.6rem/1.4 var(--font-display); white-space: nowrap; color: var(--gold); } .man b.long { font-size: 2.9rem; line-height: 1.74; }
+.man.low b { color: #ff8f82; } .man.hot { border-color: var(--c); background: linear-gradient(180deg, color-mix(in srgb, var(--c) 52%, #08080c), color-mix(in srgb, var(--c) 16%, #08080c)); box-shadow: 0 0 0 .3rem var(--c), 0 0 5rem color-mix(in srgb, var(--c) 55%, transparent); } .man.hot b, .man.hot.low b { color: #fff; } .man.away { opacity: .45; } .man.edit { box-shadow: 0 0 0 .8rem var(--gold); transform: translateY(-1.2rem); }

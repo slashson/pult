@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Шейдеры поверх кадра</title>
+<style>html,body{margin:0;background:#0b0714;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style></head>
+<body><canvas id="page"></canvas>
+<script type="module">
+// Источник img: живой мир world:kitchen, набросок mock:dream или снимок игры film-3-20 (на время пробы копия .data/poteryashki/film-3-20.png кладётся рядом как post-film-3-20.png)
+// ?view=full&img=film-3-20&theme=balcony      один кадр после обработки, &before=1 до неё
+// ?view=pair                                  до и после рядом
+// ?view=split                                 слева до, справа после, одна картинка
+// ?view=zoom&at=x,y,ширина                    до и после рядом, крупно
+// ?view=themes | fx | lights | quality        сетки: темы, искажения, цветной свет, качества и рассвет
+// ?view=test                                  пауза, смена размера, потеря контекста, нет WebGL2, странные параметры
+// ?view=bench                                 время по качествам
+// Прочее: q=2, t=3, dawn=0, flash, haze, fly=1,0, wave=.2, lamps=1, calm=1
+import { createPost } from '/post.js';
+const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d, view = q.get('view') ?? 'pair';
+const page = document.getElementById('page'), ctx = page.getContext('2d'), W = page.width = innerWidth * devicePixelRatio, H = page.height = innerHeight * devicePixelRatio;
+const source = document.createElement('canvas'), sc = source.getContext('2d', { alpha: false }); source.width = 1920; source.height = 1080;
+const post = createPost(source, { soft: q.has('soft') }); if (post) post.warm();
+const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(`нет ${src}`)); i.src = src; });
+
+// Живой мир новой темы, даже если в world.js он ещё не подключён
+async function live(theme, x, y, t) {
+  const kit = await import('/world-kit.js'), { createTerrain } = await import('/world-terrain.js'), m = await import(`/world-${theme}.js`);
+  const cols = 60, rows = 20, grid = Array.from({ length: rows }, () => Array(cols).fill(' ')), put = (c, r, w, h, s = '#') => { for (let i = r; i < r + h; i++) for (let j = c; j < c + w; j++) if (grid[i]?.[j] !== undefined) grid[i][j] = s; };
+  put(0, 15, 14, 5); put(6, 13, 3, 2); put(11, 11, 3, 9); put(4, 8, 4, 1, '='); put(14, 17, 6, 3, '~'); put(20, 14, 12, 6); put(16, 11, 2, 1, '='); put(23, 13, 2, 1, 'w'); put(27, 11, 4, 3); put(34, 9, 3, 2); put(32, 17, 8, 3, '~'); put(40, 13, 20, 7);
+  const level = { id: 'проба', theme, cols, rows, at: (c, r) => c < 0 || c >= cols || r >= rows ? '#' : r < 0 ? ' ' : grid[r][c] }, seed = kit.seedOf(level.id), width = cols * 60, scene = m.createScene({ seed, width, lift: 0, calm: false });
+  const strips = scene.layers.map(l => l.paint && kit.createStrip(l, { width, lift: 0 })), near = scene.near && kit.createStrip(scene.near, { width, lift: 0 }), terrain = createTerrain(level, m.look, { calm: false }), cam = { x, y, w: 1920, h: 1080 }, job = { free: true };
+  sc.setTransform(1, 0, 0, 1, 0, 0);
+  for (let n = 0; n < 4; n++) {
+    job.free = true; scene.sky(sc, cam, t, 0);
+    scene.layers.forEach((l, i) => { strips[i]?.draw(sc, cam, 0, job); if (l.live) { sc.save(); sc.translate(-cam.x * l.p, -cam.y * (l.pv ?? l.p)); l.live(sc, { x0: cam.x * l.p, x1: cam.x * l.p + cam.w, y0: 0, t, dawn: 0, w: cam.w, h: cam.h }); sc.restore(); } });
+    sc.save(); sc.translate(-cam.x, -cam.y); terrain.draw(sc, cam, t, 1, job); sc.restore(); near?.draw(sc, cam, 0, job); scene.front?.(sc, cam, t, 0);
+  }
+  const { drawSock } = await import('/sock.js'), props = await import('/props.js'), at = (c, r) => [c * 60 - cam.x, r * 60 - cam.y];
+  const sock = (c, r, color, kind) => { const [a, b] = at(c, r); drawSock(sc, a, b, { color, kind, face: kind ? -1 : 1, t, sx: 1.2, sy: 1.2, tilt: 0, look: [kind ? -1 : 1, 0], mood: kind ? 'happy' : 'calm', walk: 0 }); };
+  sock(22, 14, '#ff7a4d', 0); sock(26, 14, '#4db8ff', 1); sock(29, 11, '#7be06a', 0);
+  { const [a, b] = at(24.5, 9); props.drawTag(sc, a, b, 'Раскрутись и отпусти.\nПолетите вдвоём', { t }); } { const [a, b] = at(34, 7); props.drawHook(sc, a, b - 60, { t, hot: .5 }); props.drawButton(sc, a + 200, b, { t }); } { const [a, b] = at(42, 13); props.drawSpool(sc, a, b, { t, lit: true }); }
+  return createImageBitmap(source);
+}
+// Набросок новой темы, пока её мира нет: тёмная комната, огоньки, земля со светлой кромкой, настоящие носки и предметы
+async function mock(theme) {
+  const { drawSock } = await import('/sock.js'), props = await import('/props.js'), k = theme === 'kitchen', g = sc, W = 1920, H = 1080, box = (x, y, w, h, r, f) => { g.fillStyle = f; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+  const lin = (y0, y1, a, b) => { const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, a); f.addColorStop(1, b); return f; }, rad = (x, y, r, a) => { const f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, a); f.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2); };
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = k ? lin(0, H, '#0c2b2a', '#14403a') : lin(0, H, '#141245', '#3a2470'); g.fillRect(0, 0, W, H);
+  if (k) {
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 18; c++) box(c * 110 - r % 2 * 55 + 3, r * 110 + 3, 104, 104, 14, (r * 7 + c * 5) % 11 ? '#16463f' : '#1d5a4c');
+    box(1440, 60, 420, 860, 40, '#2d6a66'); box(1400, 80, 60, 820, 20, '#c9f2ff'); rad(1430, 480, 460, 'rgba(150,225,255,.34)');
+    box(120, 520, 560, 330, 26, '#0e2422'); box(170, 600, 460, 200, 22, lin(600, 800, '#ff8a3c', '#a3331e')); rad(400, 700, 420, 'rgba(255,130,50,.3)');
+    for (const x of [240, 330, 420, 510]) { g.fillStyle = '#4fa8ff'; g.beginPath(); g.moveTo(x - 16, 520); g.quadraticCurveTo(x, 452, x + 16, 520); g.fill(); g.fillStyle = '#d8f0ff'; g.beginPath(); g.moveTo(x - 7, 520); g.quadraticCurveTo(x, 488, x + 7, 520); g.fill(); }
+    box(250, 330, 260, 130, 30, lin(330, 460, '#e08a4e', '#7d3a22')); box(500, 370, 170, 22, 11, '#a5552f'); box(262, 340, 236, 12, 6, '#ffd2a0');
+    box(760, 260, 520, 18, 9, '#7a4a2c'); ['#c94f3a', '#e6b13c', '#6d8c3f', '#d98a4a', '#a83c4a'].forEach((c, i) => { box(780 + i * 98, 150, 74, 110, 14, c); box(780 + i * 98, 150, 74, 24, 10, '#3b2a22'); });
+    for (let i = 0; i < 13; i++) { const x = 740 + i * 48, y = 60 + Math.sin(i / 12 * Math.PI) * 50; box(x, y, 16, 26, 8, ['#ffd36a', '#ff8d5c', '#ffe9a8'][i % 3]); }
+  } else {
+    for (let i = 0; i < 90; i++) { const x = (i * 733) % W, y = (i * 397) % 640, r = 1.5 + i * 13 % 5; g.fillStyle = ['#bfe8ff', '#ffd0f0', '#fff3c8', '#9ff5ec'][i % 4]; g.globalAlpha = .35 + i % 4 * .2; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.globalAlpha = 1;
+    for (const [y, c] of [[190, 'rgba(70,235,215,.3)'], [270, 'rgba(180,110,255,.28)']]) { g.fillStyle = c; g.filter = 'blur(34px)'; g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= W; x += 60) g.lineTo(x, y + Math.sin(x / 240) * 60); for (let x = W; x >= 0; x -= 60) g.lineTo(x, y + 130 + Math.sin(x / 200 + 1) * 50); g.fill(); } g.filter = 'none';
+    box(1330, 150, 210, 210, 105, lin(150, 360, '#ff9ed0', '#8a4bd0')); g.strokeStyle = '#ffe0a0'; g.lineWidth = 9; g.beginPath(); g.ellipse(1435, 255, 170, 36, -.3, 0, 7); g.stroke();
+    for (const [x, y, c] of [[300, 300, '#ffe9a0'], [620, 210, '#8ff5ea'], [980, 330, '#ff9bd6'], [1720, 420, '#ffe9a0']]) { g.fillStyle = c; g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 15 : 34, a = i * Math.PI / 5 - 1.57; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g.fill(); }
+    box(80, 480, 520, 420, 200, '#3b2f7c'); box(170, 400, 110, 140, 55, '#463890'); box(400, 400, 110, 140, 55, '#463890'); box(1500, 560, 360, 360, 170, '#34296f');
+  }
+  const ground = (x, y, w) => { box(x, y, w, H - y + 40, 16, k ? lin(y, H, '#8a5a3a', '#1c1f1c') : lin(y, H, '#6f63c8', '#1a1446')); box(x, y, w, 17, 8, k ? '#ffe6b8' : '#e9e4ff'); };
+  ground(-20, 860, 700); ground(680, 680, 560); ground(1240, 860, 330); ground(1700, 780, 260);
+  props.drawTag(g, 960, 420, 'Раскрутись и отпусти.\nПолетите вдвоём', { t: 3 }); props.drawSpool(g, 560, 860, { t: 3, lit: true }); props.drawHook(g, 1500, 430, { t: 3, hot: .6 }); props.drawButton(g, 1620, 560, { t: 3 }); props.drawPlate(g, 180, 860, { t: 3, down: 0, color: '#4fd1c5' });
+  drawSock(g, 860, 680, { color: '#ff7a4d', kind: 0, face: 1, t: 3, sx: 1.2, sy: 1.2, tilt: 0, look: [1, 0], mood: 'calm', walk: 0 }); drawSock(g, 1100, 680, { color: '#4db8ff', kind: 1, face: -1, t: 3, sx: 1.2, sy: 1.2, tilt: 0, look: [-1, 0], mood: 'happy', walk: 0 });
+  drawSock(g, 1480, 860, { color: '#7be06a', kind: 0, face: 1, t: 3, sx: 1.2, sy: 1.2, tilt: 0, look: [1, 0], mood: 'calm', walk: 0 });
+  return createImageBitmap(source);
+}
+const seen = {}, NIGHT = { kitchen: '#8fb58c', dream: '#6a72d8' }; // пока новых миров нет, старый кадр темним под них: img=film-3-12*dream
+async function put(name) { // кадр в источник
+  const [file, dark] = name.split('*'); name = file;
+  seen[name] ??= name.startsWith('mock:') ? await mock(name.slice(5)) : name.startsWith('world:') ? await live(name.slice(6), num('x', 700), 0, 3) : await load(`post-${name}.png`).catch(() => mock('dream')); // снимка нет: набросок
+  sc.setTransform(1, 0, 0, 1, 0, 0); sc.globalAlpha = 1; sc.drawImage(seen[name], 0, 0, source.width, source.height);
+  if (dark) { sc.globalCompositeOperation = 'multiply'; sc.fillStyle = NIGHT[dark]; sc.fillRect(0, 0, source.width, source.height); sc.globalCompositeOperation = 'source-over'; }
+}
+const LAMPS = { // цветной свет для проб: огонь, холодный луч, огоньки
+  kitchen: [{ x: .18, y: .75, r: .55, color: [1, .5, .18], power: 1 }, { x: .5, y: .5, r: .4, color: [1, .72, .32], power: .8 }, { x: .93, y: .35, r: .7, color: [.5, .85, 1], power: .9 }],
+  dream: [{ x: .2, y: .3, r: .5, color: [.25, .95, .95], power: .9 }, { x: .55, y: .55, r: .45, color: [1, .45, .85], power: .9 }, { x: .85, y: .25, r: .5, color: [.5, .5, 1], power: 1 }],
+  old: [{ x: .44, y: .52, r: .22, color: [1, .78, .45], power: 1 }],
+};
+const opts = extra => { const theme = extra.theme ?? q.get('theme') ?? 'balcony', fly = q.get('fly')?.split(',').map(Number); return { t: num('t', 3), theme, dawn: num('dawn', 0), calm: q.has('calm'), quality: num('q', 2), haze: num('haze', 0), flash: num('flash', 0), speed: fly ? { x: fly[0], y: fly[1] } : undefined, waves: q.has('wave') ? [{ x: .5, y: .5, age: num('wave', .2), power: 1 }] : [], lights: num('lamps', 0) ? LAMPS[theme] ?? LAMPS.old : [], ...extra }; };
+function shoot(o, before) { if (!before) { const ok = post.render({ w: source.width, h: source.height, ...o }); if (!ok) throw new Error('render вернул false'); } return before ? source : post.canvas; }
+function label(text, x, y) { ctx.font = '700 22px "Golos Text", sans-serif'; const w = ctx.measureText(text).width + 24; ctx.fillStyle = 'rgba(10,6,20,.75)'; ctx.fillRect(x, y, w, 34); ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 12, y + 18); }
+async function grid(cells, cols) {
+  const rows = Math.ceil(cells.length / cols), w = W / cols, h = H / rows, k = Math.min(w / 1920, h / 1080);
+  for (const [i, [img, o, text, before]] of cells.entries()) { await put(img); const x = i % cols * w, y = Math.floor(i / cols) * h; ctx.drawImage(shoot(opts(o), before), x, y, 1920 * k - 4, 1080 * k - 4); label(text, x + 8, y + 8); }
+}
+const read = () => { const c = document.createElement('canvas'); c.width = post.canvas.width; c.height = post.canvas.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(post.canvas, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
+const differ = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
+const img = q.get('img') ?? 'world:dream';
+
+const VIEWS = {
+  async full() { await put(img); ctx.drawImage(shoot(opts({}), q.has('before')), 0, 0, W, H); },
+  async split() { await put(img); ctx.drawImage(source, 0, 0, W, H); shoot(opts({})); ctx.drawImage(post.canvas, source.width / 2, 0, source.width / 2, source.height, W / 2, 0, W / 2, H); ctx.fillStyle = '#fff'; ctx.fillRect(W / 2 - 1, 0, 2, H); },
+  async zoom() { await put(img); const [x, y, w] = (q.get('at') ?? '700,440,640').split(',').map(Number), h = w * 9 / 16; for (const [i, before] of [true, false].entries()) { ctx.imageSmoothingEnabled = false; ctx.drawImage(shoot(opts({}), before), x, y, w, h, i % 2 * W / 2, 0, W / 2 - 4, W / 2 * 9 / 16); label(before ? 'до' : 'после', i * W / 2 + 8, 8); } },
+  pair: () => grid([[img, {}, 'до', true], [img, {}, 'после']], num('cols', 1)),
+  themes: () => grid([['film-1-12', { theme: 'bath' }, 'bath'], ['film-3-20', { theme: 'balcony' }, 'balcony'], ['film-5-22', { theme: 'room' }, 'room'], [q.get('kitchen') ?? 'world:kitchen', { theme: 'kitchen', lights: LAMPS.kitchen }, 'kitchen'], [q.get('dream') ?? 'world:dream', { theme: 'dream', lights: LAMPS.dream }, 'dream'], ['film-6-56', { theme: 'home' }, 'home']], num('cols', 2)),
+  quality: () => grid([[img, {}, 'до', true], [img, { quality: 2 }, 'качество 2'], [img, { quality: 1 }, 'качество 1'], [img, { quality: 0 }, 'качество 0'], [img, { dawn: .5 }, 'рассвет .5'], [img, { dawn: 1 }, 'рассвет 1']], num('cols', 2)),
+  fx: () => grid([[img, {}, 'покой'], [img, { waves: [{ x: .5, y: .6, age: .15, power: 1 }, { x: .15, y: .3, age: .4, power: 1 }] }, 'волны .15 и .4 с'], [img, { speed: { x: 1, y: -.2 } }, 'полёт'], [img, { haze: 1 }, 'горячий воздух'], [img, { flash: .7 }, 'вспышка .7'], [img, { calm: true, haze: 1, flash: 1, speed: { x: 1, y: 0 }, waves: [{ x: .5, y: .5, age: .1, power: 1 }] }, 'calm, всё включено']], num('cols', 2)),
+  lights: () => grid([[img, { lights: [] }, 'без ламп'], [img, { lights: LAMPS.kitchen }, 'огонь и холодный луч'], [img, { lights: LAMPS.dream }, 'бирюза и розовый'], [img, { lights: LAMPS.old }, 'одна тёплая']], 2),
+  async test() {
+    const out = []; await put(img); const o = opts({ theme: 'kitchen', lights: LAMPS.kitchen, haze: .8, speed: { x: .7, y: .3 }, waves: [{ x: .5, y: .5, age: .2, power: 1 }], flash: .2 });
+    shoot(o); const a = read(); post.render({ ...o, theme: 'dream', t: 9, quality: 1 }); shoot(o); const b = read(); await new Promise(r => setTimeout(r, 300)); await put(img); shoot(o); const c = read();
+    out.push(`пауза: разных точек ${differ(a, b)} и ${differ(a, c)} из ${a.length / 4}`); shoot({ ...o, t: o.t + .1 }); out.push(`через 0,1 с изменилось ${differ(a, read())}`);
+    // насколько резки края в середине кадра: считаем только там, где край был до обработки, чтобы зерно не помогало
+    const sharp = (d, base) => { let n = 0; for (let y = 200; y < 880; y++) for (let x = 300; x < 1620; x++) { const i = (y * 1920 + x) * 4, v = (q, k) => q[k] * .3 + q[k + 1] * .59 + q[k + 2] * .11; for (const j of [i + 4, i + 7680]) if (Math.abs(v(base, i) - v(base, j)) > 24) n += Math.abs(v(d, i) - v(d, j)); } return n; };
+    for (const [name, theme] of [['film-1-12', 'bath'], ['film-3-20', 'balcony'], ['film-5-22', 'room'], ['mock:kitchen', 'kitchen'], ['mock:dream', 'dream'], ['world:kitchen', 'kitchen'], ['world:dream', 'dream']]) { await put(name); const base = sc.getImageData(0, 0, 1920, 1080).data, was = sharp(base, base), line = [2, 1, 0].map(quality => { shoot({ t: 1, theme, quality, lights: LAMPS[theme] ?? [] }); return (sharp(read(), base) / was).toFixed(2); }); out.push(`резкость после / до, ${name}: ${line.join(' ')}`); }
+    await put(img);
+    for (const quality of [0, 1, 2]) { shoot({ ...o, quality }); const x = read(); shoot({ ...o, quality }); out.push(`качество ${quality}: разных точек ${differ(x, read())}`); }
+    shoot({ ...o, calm: true, t: 1 }); const x = read(); shoot({ theme: 'kitchen', lights: LAMPS.kitchen, calm: true, t: 1 }); out.push(`calm гасит волны, полёт, воздух и вспышку: разных точек ${differ(x, read())}`);
+    for (const [w, h] of [[2560, 1440], [1280, 720], [1, 1], [1921, 1081], [1920, 1080]]) { source.width = w; source.height = h; await put(img); out.push(`размер ${w}×${h}: ${post.render({ t: 1, w, h })}, холст ${post.canvas.width}×${post.canvas.height}`); }
+    out.push(`пустые параметры: ${post.render()} ${post.render({})}, странные: ${post.render({ t: NaN, w: undefined, theme: 'нет такой', lights: null, waves: [{}], speed: {}, haze: NaN, flash: -3, dawn: 'а' })}, ламп 40, волн 10: ${post.render({ lights: Array(40).fill({ x: .5, y: .5, r: .2, color: [1, 1, 1], power: 1 }), waves: Array(10).fill({ x: .5, y: .5, age: .1, power: 1 }) })}`);
+    const gl = post.canvas.getContext('webgl2'); out.push(`ошибка GL: ${gl.getError()}`);
+    await put(img); shoot(o); const before = read(), ext = gl.getExtension('WEBGL_lose_context'), wait = name => new Promise(r => post.canvas.addEventListener(name, () => setTimeout(r, 0), { once: true }));
+    let w = wait('webglcontextlost'); ext.loseContext(); const early = post.render(o); await w; const late = post.render(o); w = wait('webglcontextrestored'); ext.restoreContext(); await w; const back = post.render(o);
+    out.push(`контекст потерян: ${early} ${late}, вернулся: ${back}, разных точек ${back ? differ(before, read()) : '-'}`);
+    const native = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind === 'webgl2' ? null : native.call(this, kind, ...rest); }; out.push(`нет WebGL2: ${createPost(source)}`);
+    HTMLCanvasElement.prototype.getContext = native; const link = WebGL2RenderingContext.prototype.getProgramParameter; WebGL2RenderingContext.prototype.getProgramParameter = function (p, n) { return n === this.LINK_STATUS ? false : link.call(this, p, n); }; out.push(`шейдер не собрался: ${createPost(source)}`); WebGL2RenderingContext.prototype.getProgramParameter = link;
+    window.report = out.join('\n');
+  },
+  async bench() {
+    const gl = post.canvas.getContext('webgl2'), info = gl.getExtension('WEBGL_debug_renderer_info'), timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'), dot = new Uint8Array(4), out = [`${gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)}, таймер: ${!!timer}`];
+    const tick = () => new Promise(r => setTimeout(r, 0)), lights = Array.from({ length: 24 }, (_, i) => ({ x: i / 23, y: i * .37 % 1, r: .3, color: [1, .6, .3], power: .6 }));
+    for (const [w, h] of [[1920, 1080], [2560, 1440]]) {
+      source.width = w; source.height = h; await put(img);
+      const cases = [['качество 2', { quality: 2 }], ['качество 2, полёт, волны, воздух', { quality: 2, speed: { x: 1, y: 0 }, haze: 1, waves: Array(6).fill({ x: .5, y: .5, age: .2, power: 1 }) }], ['качество 1', { quality: 1 }], ['качество 0', { quality: 0 }]];
+      for (const [name, o] of cases) {
+        const once = i => { sc.fillRect(0, 0, 1, 1); post.render({ t: i / 60, theme: 'dream', lights, ...o }); }; for (let i = 0; i < 20; i++) once(i); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
+        let gpu = ''; if (timer) { const list = []; for (let i = 0; i < 40; i++) { const s = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, s); once(i); gl.endQuery(timer.TIME_ELAPSED_EXT); gl.flush(); for (let n = 0; n < 200 && !gl.getQueryParameter(s, gl.QUERY_RESULT_AVAILABLE); n++) await tick(); list.push(gl.getQueryParameter(s, gl.QUERY_RESULT) / 1e6); } list.sort((a, b) => a - b); gpu = `, видеокарта ${list[20].toFixed(2)} мс (худший ${list[39].toFixed(2)})`; }
+        let js = 0; const from = performance.now(); for (let i = 0; i < 60; i++) { const a = performance.now(); once(i); js += performance.now() - a; } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
+        out.push(`${w}×${h}, ${name}: код ${(js / 60).toFixed(2)} мс, кадр целиком ${((performance.now() - from) / 60).toFixed(2)} мс${gpu}`);
+      }
+    }
+    window.report = out.join('\n');
+  },
+};
+try { if (!post) throw new Error('createPost вернул null'); await document.fonts.load('700 22px "Golos Text"').catch(() => {}); await VIEWS[view](); } catch (e) { console.error(e.stack ?? e); }
+window.done = true;
+</script></body></html>

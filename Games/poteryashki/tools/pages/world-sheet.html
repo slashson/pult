@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>Миры рядом</title>
+<style>body{margin:0;background:#111;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}iframe{width:100%;aspect-ratio:16/9;border:0}</style>
+<script type="module">
+// Все миры рядом и мелко: видно, отделяется ли земля от фона. ?dawn=0..1
+const dawn = new URLSearchParams(location.search).get('dawn') ?? 0, list = [];
+for (const [x, id] of [[3900, 'z7'], [2300, 'k3'], [900, 'q9'], [3000, 'm1']]) for (const theme of ['bath', 'balcony', 'room']) { const f = document.createElement('iframe'); f.src = `world.html?bench=0&sock=1&theme=${theme}&x=${x}&id=${id}&dawn=${dawn}`; document.body.append(f); list.push(f); }
+const wait = setInterval(() => { if (list.every(f => f.contentWindow?.done)) { clearInterval(wait); setTimeout(() => window.done = true, 300); } }, 100);
+</script>

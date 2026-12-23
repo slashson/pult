@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import * as P from '/props-play.js'; import * as O from '/props.js';
+const c = document.createElement('canvas').getContext('2d'), bad = [], names = ['drawSpinner', 'drawOrbit', 'drawArc', 'drawRope', 'drawRide', 'drawToaster', 'drawSaw', 'drawCrate', 'drawCookie', 'drawFlood'];
+const base = { drawSpinner: [9, 9], drawOrbit: [9, 9, 240], drawArc: [[[0, 0], [50, 40], [90, 10]]], drawRope: [0, 0, 500, 60], drawRide: [9, 9], drawToaster: [9, 9, 180], drawSaw: [9, 9, 180, .1], drawCrate: [9, 9, 104], drawCookie: [9, 9, 120], drawFlood: [0, 600, 100, 400] };
+const opts = [undefined, {}, { theme: 'bath', t: 3 }, { theme: 'dream', t: 3 }, { theme: 'kitchen', t: 3, load: { x: -40 }, turn: -9, way: -1, dir: -1, speed: 1, ready: 1, hot: 1, held: true, charge: 1, count: 2, pop: .5, wet: true, crack: 1, gone: .5, near: 1 }, { theme: 'dream', t: 3, load: { x: 900 }, turn: -9, way: -1, dir: 'left', speed: .5, ready: .5, hot: .5, charge: .5, count: 1, pop: 1, wet: .5, crack: .5, gone: .9, near: .5 }];
+for (const n of names) for (const [i, o] of opts.entries()) { c.globalAlpha = .7; c.setTransform(2, 0, 0, 2, 5, 5); c.lineWidth = 3; c.setLineDash([]); try { P[n](c, ...base[n], o); } catch (e) { bad.push(`${n} #${i}: ${e.message}`); } const m = c.getTransform(); if (c.globalAlpha.toFixed(2) !== '0.70' || m.a !== 2 || m.e !== 5 || m.b || c.lineWidth !== 3 || c.getLineDash().length || c.globalCompositeOperation !== 'source-over') bad.push(`${n} #${i}: не вернул холст`); }
+P.drawArc(c, [], {}); P.drawArc(c, [[1, 1]], {}); P.drawArc(c, [[1, 1], [1, 1]], {}); P.drawRope(c, 500, 0, 0, 60, { load: { x: 100 } }); P.drawFlood(c, 0, 100, 50, 20, {});
+for (const theme of ['kitchen', 'dream']) { O.drawDoor(c, 0, 0, 60, 240, { theme }); O.drawBridge(c, 0, 0, 300, { theme, open: 1 }); O.drawMover(c, 0, 0, 180, { theme }); O.drawWind(c, 0, 0, 180, 300, { theme, dir: 'up' }); O.drawExit(c, 0, 0, { theme }); }
+window.report = bad.length ? bad.join('\n') : 'всё терпит, холст возвращают как был'; window.done = true;
+</script>

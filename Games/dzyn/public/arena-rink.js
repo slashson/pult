@@ -1,0 +1,25 @@
+// Каток: льдина на ночном озере, сугробы, ёлки в огоньках и снег
+import * as T from './lib/three.js';
+import { TAU, halo, mesh, paint, parts, rand, std } from './kit.js';
+import { water } from './water.js';
+
+export function rink(scene) {
+  const group = new T.Group(); scene.add(group); const FLOOR = -1.8, lake = water(group, FLOOR, { deep: '#0a1c4a', light: '#1d4a8c', foam: '#dff2ff', high: .22, shine: .6 });
+  const still = parts(), glow = [], ball = new T.IcosahedronGeometry(1, 2), SNOW = '#dbe9ff', colors = [0xffc850, 0x58e0d0, 0xff7ab8, 0x8ab4ff], bulb = parts(), bead = new T.SphereGeometry(.3, 8, 6);
+  const drift = [[-26, -17.5, 15, 5], [-9, -21.5, 14, 4], [10, -21.5, 14, 4], [27, -17.5, 15, 5], [-39, 0, 10, 10], [40, 1, 10, 10], [-34, 19, 12, 7], [35, 20, 12, 7]]; for (const [x, z, a, b] of drift) still.add(ball, SNOW, [x, FLOOR - .5, z], [0, 0, 0], [a, 2.1, b]);
+  const pine = (x, z, s) => { still.add(new T.CylinderGeometry(.4, .5, 1.6, 8), '#5a3a34', [x, FLOOR + 1.6, z], [0, 0, 0], s); for (let i = 0; i < 3; i++) { const y = FLOOR + (3.2 + i * 1.7) * s, r = (2.5 - i * .65) * s; still.add(new T.ConeGeometry(r, 2.6 * s, 9), i % 2 ? '#1d6a5c' : '#1a5a55', [x, y, z]).add(new T.ConeGeometry(r * .62, 1.3 * s, 9), SNOW, [x, y + .72 * s, z]); for (let j = 0; j < 6; j++) { const a = j / 6 * TAU + i * .5; bulb.add(bead, new T.Color(colors[(i + j) % 4]), [x + Math.cos(a) * r * .86, y - .85 * s, z + Math.sin(a) * r * .86]); } } glow.push([x, FLOOR + 5 * s, z, 9 * s, colors[glow.length % 4]]); };
+  for (const [x, z, s] of [[-25, -14, .8], [-20.5, -15.8, .6], [-15.5, -17.5, .68], [15.5, -17.5, .6], [20.5, -15.8, .72], [25.5, -14, .85], [-31, 8, .9], [31, 9, .9]]) pine(x, z, s);
+  for (let i = 0; i <= 40; i++) { const u = i / 40, x = -34 + u * 68, y = FLOOR + 5 - Math.abs(Math.sin(u * TAU * 2)) * 1.6; bulb.add(bead, new T.Color(colors[i % 4]), [x, y, -17.4]); if (i % 10 === 0 && i !== 20) still.add(new T.CylinderGeometry(.16, .2, 6, 8), '#4a4468', [x, FLOOR + 2.2, -17.5]); } // гирлянда
+  const man = parts().add(ball, '#f4f8ff', [0, 1.4, 0], [0, 0, 0], 1.7).add(ball, '#f4f8ff', [0, 3.7, 0], [0, 0, 0], 1.2).add(ball, '#f4f8ff', [0, 5.4, 0], [0, 0, 0], .85).add(new T.ConeGeometry(.16, 1, 8), '#ff9a3c', [0, 5.4, 1.1], [Math.PI / 2, 0, 0]).add(new T.CylinderGeometry(.6, .6, .8, 14), '#3a3550', [0, 6.4, 0]).add(new T.CylinderGeometry(1, 1, .14, 14), '#3a3550', [0, 6.05, 0]).add(new T.TorusGeometry(.85, .2, 8, 18), '#35b6c4', [0, 4.65, 0], [Math.PI / 2, 0, 0]); for (const s of [-1, 1]) man.add(ball, '#1a1a28', [s * .3, 5.6, .75], [0, 0, 0], .11).add(new T.CylinderGeometry(.08, .08, 2, 6), '#5a3a34', [s * 1.8, 4, 0], [0, 0, -s * 1]);
+  const snowman = mesh(group, man.build(), new T.MeshStandardMaterial({ vertexColors: true, roughness: .9 }), -11, FLOOR + .3, -15.6); snowman.rotation.y = .35; snowman.scale.setScalar(.62);
+  mesh(group, still.build(), new T.MeshStandardMaterial({ vertexColors: true, roughness: .9 })); mesh(group, bulb.build(), new T.MeshBasicMaterial({ vertexColors: true })); for (const [x, y, z, s, color] of glow) { const p = new T.Sprite(new T.SpriteMaterial({ map: halo(), color, transparent: true, opacity: .3, depthWrite: false, blending: T.AdditiveBlending })); p.scale.setScalar(s); p.position.set(x, y, z + 1); group.add(p); }
+  const COUNT = 260, flakes = Array.from({ length: COUNT }, () => [rand(-34, 34), rand(0, 30), rand(-24, 24), rand(1.4, 3), rand(0, TAU)]), spots = new Float32Array(COUNT * 3), cloud = new T.BufferGeometry(); cloud.setAttribute('position', new T.BufferAttribute(spots, 3)); const snow = new T.Points(cloud, new T.PointsMaterial({ map: halo(), color: 0xffffff, size: .75, transparent: true, opacity: .8, depthWrite: false })); snow.frustumCulled = false; group.add(snow);
+
+  const map = paint(1024, 1024, (x, w) => { const g = x.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w * .52); g.addColorStop(0, '#a4d8ee'); g.addColorStop(1, '#78b9de'); x.fillStyle = g; x.fillRect(0, 0, w, w); for (let i = 0; i < 120; i++) { x.strokeStyle = `rgb(240 252 255 / ${rand(.12, .42)})`; x.lineWidth = rand(1, 4); x.beginPath(); x.arc(rand(0, w), rand(0, w), rand(50, 300), rand(0, TAU), rand(.3, 1.2)); x.stroke(); x.beginPath(); const a = rand(0, TAU); x.arc(rand(0, w), rand(0, w), rand(50, 300), a, a + rand(.3, 1)); x.stroke(); } });
+  const wall = paint(8, 64, (x, w, h) => { x.fillStyle = '#f4f9ff'; x.fillRect(0, 0, w, h); }), fence = std(0xffffff, .35, { map: wall, emissive: 0x3a7ae0, emissiveIntensity: .22 });
+  return {
+    group, map, rough: .16, shine: 1, deep: 1.3, floor: FLOOR, kind: 'water', drops: ['#ffffff', '#cfeaff', '#4a86d0'], rim: std(0xf2f9ff, .8), line: 0x142a78, wall: fence, tilt: .019, paw: 'bear',
+    light: { back: 0x0c1a44, fog: [62, 120], sky: 0xcfe0ff, ground: 0x3a4a90, hemi: 1, lamp: 0xf4f6ff, power: 2050, from: [-6, 28, 9], accent: [0xffb060, 110, 0, 6, -13] },
+    draw(t) { lake(t); for (let i = 0; i < COUNT; i++) { const f = flakes[i]; spots[i * 3] = f[0] + Math.sin(t * .6 + f[4]) * 1.4; spots[i * 3 + 1] = 30 - (30 - f[1] + t * f[3]) % 32; spots[i * 3 + 2] = f[2]; } cloud.attributes.position.needsUpdate = true; },
+  };
+}

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Миры</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style></head>
+<body><canvas></canvas>
+<script type="module">
+// ?theme=bath&x=0&y=0&dawn=0&t=3&id=...&calm=1&rows=20&bench=0&live=1&sock=1 (фишки ростом с носок)
+// &to=1: рассвет на ходу доходит от dawn до to, проверка перекраски слоёв
+import { createWorld } from '/world.js';
+const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d;
+const theme = q.get('theme') ?? 'bath', t = num('t', 3), rows = num('rows', 20), cols = 100;
+let dawn = num('dawn', 0);
+
+const grid = Array.from({ length: 20 }, () => Array(cols).fill(' '));
+const put = (c, r, w, h, s = '#') => { for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (grid[y]?.[x] !== undefined) grid[y][x] = s; };
+put(0, 15, 14, 5); put(6, 13, 3, 2); put(11, 11, 3, 9); put(0, 9, 3, 2); put(4, 8, 4, 1, '='); put(14, 18, 6, 2); put(14, 16, 6, 2, '~');
+put(20, 14, 12, 6); put(16, 12, 2, 1); put(23, 13, 2, 1, 'w'); put(27, 12, 4, 2); put(22, 8, 5, 1); put(28, 6, 3, 1, '='); put(33, 9, 3, 2);
+put(32, 16, 8, 4); put(36, 16, 2, 1, 'w'); put(40, 12, 10, 8); put(42, 6, 6, 2); put(50, 17, 9, 3); put(50, 15, 9, 2, '~'); put(52, 11, 2, 1, '='); put(56, 9, 2, 1, '=');
+put(59, 13, 14, 7); put(62, 10, 2, 3); put(66, 12, 4, 1); put(70, 7, 3, 6); put(64, 5, 5, 1, '='); put(76, 13, 4, 1); put(73, 19, 9, 1, '~'); put(82, 11, 9, 9); put(84, 6, 7, 2); put(80, 4, 3, 1, '=');
+put(91, 14, 9, 6); put(94, 13, 1, 1, 'w'); put(97, 0, 3, 14); put(0, 0, 1, 9);
+const pad = rows - 20, at = (c, r) => c < 0 || c >= cols || r >= rows ? '#' : r < pad ? ' ' : grid[r - pad][c];
+const level = { id: q.get('id') ?? 'проба', theme, cols, rows, at };
+
+const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d'), k = devicePixelRatio;
+canvas.width = innerWidth * k; canvas.height = innerHeight * k;
+const S = canvas.height / 1080, w = canvas.width / S, world = createWorld(level, { calm: q.has('calm') });
+function frame(x, y, time) {
+  const cam = { x, y, w, h: 1080 };
+  ctx.setTransform(S, 0, 0, S, 0, 0); world.back(ctx, cam, time, dawn);
+  ctx.save(); ctx.translate(-x, -y); world.terrain(ctx, cam, time, S);
+  if (q.has('sock')) for (const [c, color] of [[8, '#ff6b5e'], [10, '#ffd34d'], [25, '#ff6b5e'], [44, '#ffd34d'], [65, '#ff6b5e'], [86, '#ffd34d']]) { let r = 0; while (level.at(c, r + pad) !== '#') r++; ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(c * 60, (r + pad) * 60 - 70, 52, 70, 22); ctx.fill(); }
+  ctx.restore(); world.front(ctx, cam, time);
+}
+const X = num('x', 0), Y = num('y', rows * 60 - 1080);
+if (q.has('live')) { const loop = ms => { const s = ms / 1000; frame(X + (Math.sin(s * .15 - 1.5) + 1) / 2 * (cols * 60 - w), Y, s); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+else {
+  const s0 = performance.now(); frame(X, Y, t); const first = performance.now() - s0;
+  if (num('bench', 1)) {
+    const maxX = cols * 60 - w, step = i => frame(maxX / 2 + (i - 60) * 8, Y, t + i / 60), tick = () => new Promise(r => requestAnimationFrame(r)); // 480 единиц в секунду
+    const js = []; let worst = 0;
+    for (let i = 0; i < 60; i++) { step(i); await tick(); } // прогрев: куски готовы
+    const from = performance.now(); for (let i = 0; i < 120; i++) { const a = performance.now(); step(i); const d = performance.now() - a; js.push(d); worst = Math.max(worst, d); await tick(); }
+    const pace = (performance.now() - from) / 120, whole = performance.now(); // чтение точки заставляет дорисовать всю очередь
+    for (let i = 0; i < 120; i++) step(i); ctx.getImageData(0, 0, 1, 1); const full = (performance.now() - whole) / 120;
+    const f = n => n.toFixed(2);
+    window.report = `${theme}: код ${f(js.reduce((a, b) => a + b) / 120)} мс, вместе с заливкой ${f(full)} мс, худший кадр ${f(worst)} мс, шаг кадров ${f(pace)} мс, самый первый ${f(first)} мс`;
+  }
+  if (q.has('to')) { const a = dawn, b = num('to', 1); let worst = 0; for (let i = 0; i <= 200; i++) { dawn = a + (b - a) * Math.min(1, i / 120); const s = performance.now(); frame(X, Y, t); worst = Math.max(worst, performance.now() - s); await new Promise(r => requestAnimationFrame(r)); } window.report = `${theme}: рассвет на ходу, худший кадр ${worst.toFixed(2)} мс`; }
+  frame(X, Y, t);
+}
+window.done = true;
+</script></body></html>

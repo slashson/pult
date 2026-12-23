@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Кухня</title>
+<link rel="stylesheet" href="/sdk/tokens.css">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style></head>
+<body><canvas></canvas>
+<script type="module">
+// ?tall=1&x=0&up=0..1&dawn=0&t=3&id=...&calm=1&bench=1&sock=1&plain=1 (без WebGL)&still=1 (два кадра с одним t обязаны совпасть)&mute=terrain
+// Свой createWorld: общий world.js темы kitchen ещё не знает, правила те же
+import { createStrip, seedOf, sheet, alpha, rad, lin } from '/world-kit.js';
+import { createTerrain } from '/world-terrain.js';
+import { plain } from '/world-kitchen-fire.js';
+import { createPost } from '/post.js'; // &post=1: с общей обработкой
+const q = new URLSearchParams(location.search), theme = await import(`/world-${q.get('theme') ?? 'kitchen'}.js`), num = (k, d) => q.has(k) ? +q.get(k) : d, tall = q.has('tall'), t = num('t', 3), dawn = num('dawn', 0), cols = tall ? 34 : 100, rows = tall ? 70 : 20;
+if (q.has('settle')) await new Promise(r => setTimeout(r, 2500)); // как в игре: до уровня кухни страница давно загружена
+plain.on = q.has('plain'); await document.fonts.load('800 40px "Golos Text"', 'Мука');
+
+const grid = Array.from({ length: rows }, () => Array(cols).fill(' '));
+const put = (c, r, w, h, s = '#') => { for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (grid[y]?.[x] !== undefined) grid[y][x] = s; };
+if (tall) {
+  put(0, 65, 34, 5); put(0, 0, 1, 66); put(33, 0, 1, 66); put(10, 63, 5, 2); put(18, 65, 5, 2, '~'); put(24, 61, 4, 2); put(28, 58, 5, 1, '='); put(17, 58, 5, 1); put(8, 56, 5, 1, '='); put(1, 53, 5, 2); put(9, 49, 4, 1, '='); put(16, 47, 6, 2); put(26, 45, 4, 1, '='); put(29, 41, 4, 2); put(20, 40, 4, 1, '='); put(11, 38, 5, 2); put(3, 35, 4, 1, '='); put(1, 31, 4, 1);
+  put(9, 29, 5, 1, '='); put(17, 27, 5, 2); put(25, 25, 3, 1, '='); put(28, 21, 5, 2); put(19, 20, 5, 1, '='); put(10, 18, 6, 1); put(3, 15, 4, 1, '='); put(9, 11, 4, 2); put(16, 9, 5, 1, '='); put(23, 7, 10, 2);
+} else {
+  put(0, 15, 14, 5); put(6, 13, 3, 2); put(11, 11, 3, 9); put(0, 9, 3, 2); put(4, 8, 4, 1, '='); put(14, 18, 6, 2); put(14, 16, 6, 2, '~');
+  put(20, 14, 12, 6); put(16, 12, 2, 1); put(23, 13, 2, 1, 'w'); put(27, 12, 4, 2); put(22, 8, 5, 1); put(28, 6, 3, 1, '='); put(33, 9, 3, 2);
+  put(32, 16, 8, 4); put(36, 16, 2, 1, 'w'); put(40, 12, 10, 8); put(42, 6, 6, 2); put(50, 17, 9, 3); put(50, 15, 9, 2, '~'); put(52, 11, 2, 1, '='); put(56, 9, 2, 1, '=');
+  put(59, 13, 14, 7); put(62, 10, 2, 3); put(66, 12, 4, 1); put(70, 7, 3, 6); put(64, 5, 5, 1, '='); put(76, 13, 4, 1); put(73, 19, 9, 1, '~'); put(82, 11, 9, 9); put(84, 6, 7, 2); put(80, 4, 3, 1, '=');
+  put(91, 14, 9, 6); put(94, 13, 1, 1, 'w'); put(97, 0, 3, 14); put(0, 0, 1, 9);
+}
+const at = (c, r) => c < 0 || c >= cols || r >= rows ? '#' : r < 0 ? ' ' : grid[r][c], level = { id: q.get('id') ?? 'проба', theme: 'kitchen', cols, rows, at };
+
+function createWorld(calm) {
+  const seed = q.has('seed') ? num('seed') : seedOf(level.id), width = cols * 60, lift = Math.max(0, rows * 60 - 1080), scene = theme.createScene({ seed, width, lift, calm }), strips = scene.layers.map(l => l.paint && createStrip(l, { width, lift })), nearby = scene.near && createStrip(scene.near, { width, lift }), terrain = createTerrain(level, theme.look, { calm }), job = { free: true }; let shade = null;
+  return { scene,
+    back(ctx, cam, t) { job.free = true; const time = calm ? t * .4 : t; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, cam.w, cam.h); ctx.clip(); scene.sky(ctx, cam, time, dawn);
+      scene.layers.forEach((l, i) => { strips[i]?.draw(ctx, cam, dawn, job); if (l.live) { ctx.save(); ctx.translate(-cam.x * l.p, -(cam.y - lift) * (l.pv ?? l.p)); l.live(ctx, { x0: cam.x * l.p, x1: cam.x * l.p + cam.w, y0: (cam.y - lift) * (l.pv ?? l.p), t: time, dawn, w: cam.w, h: cam.h }); ctx.restore(); } }); ctx.restore(); },
+    terrain(ctx, cam, t, s) { terrain.draw(ctx, cam, t, s, job); },
+    front(ctx, cam, t) { nearby?.draw(ctx, cam, dawn, job); scene.front?.(ctx, cam, calm ? t * .4 : t, dawn);
+      if (!shade) { shade = sheet(cam.w / 4, cam.h / 4); const g = shade.getContext('2d'), s = theme.look.shadow; g.scale(.25, .25); g.save(); g.translate(cam.w / 2, cam.h * .52); g.scale(cam.w / cam.h, 1); g.fillStyle = rad(g, 0, 0, cam.h * .78, [0, alpha(s, 0)], [.6, alpha(s, 0)], [.85, alpha(s, .24)], [1, alpha(s, .52)]); g.fillRect(-cam.w, -cam.h, cam.w * 2, cam.h * 2); g.restore(); g.fillStyle = lin(g, 0, 0, 0, 130, alpha(s, .3), alpha(s, 0)); g.fillRect(0, 0, cam.w, 130); }
+      ctx.globalAlpha = 1 - dawn * .4; ctx.drawImage(shade, 0, 0, cam.w, cam.h); ctx.globalAlpha = 1; } };
+}
+const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: q.has('soft') }), k = devicePixelRatio; canvas.width = innerWidth * k; canvas.height = innerHeight * k;
+const S = canvas.height / 1080, w = canvas.width / S, began = performance.now(), world = createWorld(q.has('calm')), made = performance.now() - began;
+const X = num('x', 0), Y = (rows * 60 - 1080) * (1 - num('up', 0)), solo = q.get('mute');
+function frame(x, y, time) {
+  const cam = { x, y, w, h: 1080 }; ctx.setTransform(S, 0, 0, S, 0, 0); world.back(ctx, cam, time);
+  ctx.save(); ctx.translate(-x, -y); if (solo !== 'terrain') world.terrain(ctx, cam, time, S);
+  if (q.has('sock')) for (const [c, color] of tall ? [[4, '#ff6b5e'], [19, '#ffd34d'], [12, '#4fb8ff'], [30, '#ff6b5e']] : [[8, '#ff6b5e'], [10, '#ffd34d'], [25, '#4fb8ff'], [44, '#ffd34d'], [65, '#ff6b5e'], [86, '#4fb8ff']]) { let r = Math.max(0, Math.floor(y / 60) + 2); while (level.at(c, r) !== '#') r++; ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(c * 60, r * 60 - 70, 52, 70, 22); ctx.fill(); }
+  ctx.restore(); world.front(ctx, cam, time);
+}
+if (q.has('time')) for (const pass of ['холодные', 'прогретые']) { const out = [`${pass}: создание ${made.toFixed(0)}`]; const lift = rows * 60 - 1080, cam = { x: X, y: Y, w, h: 1080 }; for (const [i, l] of [...world.scene.layers, world.scene.near].entries()) { if (!l?.paint) continue; const s = createStrip(l, { width: cols * 60, lift }), a = performance.now(); ctx.setTransform(S, 0, 0, S, 0, 0); s.draw(ctx, cam, dawn, { free: false }); const b = performance.now(); ctx.getImageData(0, 0, 1, 1); out.push(`слой ${i}: ${(b - a).toFixed(0)}+${(performance.now() - b).toFixed(0)}`); } console.log(out.join(', ')); }
+const s0 = performance.now(); frame(X, Y, t); const js0 = performance.now() - s0; ctx.getImageData(0, 0, 1, 1); const first = performance.now() - s0, tick = () => new Promise(r => requestAnimationFrame(r));
+if (num('bench', 1)) {
+  const maxX = cols * 60 - w, maxY = rows * 60 - 1080, step = i => tall ? frame(X, maxY * .5 - (i - 60) * 8, t + i / 60) : frame(maxX / 2 + (i - 60) * 8, Y, t + i / 60), js = []; let worst = 0;
+  for (let i = 0; i < 60; i++) { step(i); await tick(); }
+  for (let i = 0; i < 120; i++) { const a = performance.now(); step(i); const d = performance.now() - a; js.push(d); worst = Math.max(worst, d); await tick(); }
+  const whole = performance.now(); for (let i = 0; i < 120; i++) step(i); ctx.getImageData(0, 0, 1, 1); const full = (performance.now() - whole) / 120, f = n => n.toFixed(2);
+  window.report = `${q.get('theme') ?? 'кухня'}: код ${f(js.reduce((a, b) => a + b) / 120)} мс, вместе с заливкой ${f(full)} мс, худший кадр ${f(worst)} мс, создание ${f(made)} мс, самый первый кадр ${f(js0)} мс, с заливкой ${f(first)}`;
+}
+if (q.has('still')) { const grab = () => ctx.getImageData(0, 0, canvas.width, canvas.height).data; frame(X, Y, t); const a = grab(); await tick(); await tick(); frame(X, Y, t); const b = grab(); let n = 0, most = 0, box = [9e9, 9e9, 0, 0]; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { n++; most = Math.max(most, Math.abs(a[i] - b[i])); const p = i >> 2, x = p % canvas.width, y = p / canvas.width | 0; box = [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)]; } window.report = `пауза: различается ${n}, самое большое ${most} из 255, где ${box}`; }
+frame(X, Y, t);
+if (q.has('post')) { const post = createPost(canvas); post.canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh'; document.body.append(post.canvas); post.render({ t, w: canvas.width, h: canvas.height, theme: 'kitchen', dawn, haze: .3, lights: world.scene.lights({ x: X, y: Y, w, h: 1080 }, t).slice(0, 12).map(l => ({ ...l, x: l.x / w, y: l.y / 1080, r: l.r / 1080 })) }); }
+if (q.has('squint')) document.body.style.filter = 'blur(16px)'; // прищур: видно ли первым то, по чему ходят
+window.done = true;
+</script></body></html>

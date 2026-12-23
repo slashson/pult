@@ -1,0 +1,148 @@
+<!doctype html><meta charset="utf-8"><title>Звук: пробы</title><body style="background:#111;color:#eee;font:16px monospace"><pre id="log">считаю…</pre>
+<script type="module">
+import { createSound } from '/sound.js';
+import { SOUND_NAMES } from '/sound-bake.js';
+import { TUNES, barNotes } from '/sound-tunes.js';
+const SR = 48000, db = v => +(20 * Math.log10(Math.max(v, 1e-6))).toFixed(1), r3 = v => +v.toFixed(3);
+
+// Рендер: script(sound, t) зовём каждые step секунд, как это делала бы игра. split: музыка слева, звуки справа, каждая шина в моно
+async function render(seconds, step, script, { gap } = {}) {
+  const context = new OfflineAudioContext(2, Math.round(seconds * SR), SR), music = new GainNode(context), sounds = new GainNode(context);
+  music.connect(context.destination); sounds.connect(context.destination);
+  window.Pult = { audio: { context, music, sounds } };
+  const t0 = performance.now(), sound = createSound(), baked = performance.now() - t0, stats = { voices: 0, live: 0, decks: 0 };
+  let error = null;
+  const frame = t => { try { script(sound, t); const v = sound.voices; stats.voices = Math.max(stats.voices, v.music); stats.live = Math.max(stats.live, v.sounds); stats.decks = Math.max(stats.decks, v.decks); stats.end = v; } catch (e) { error ??= e.stack; } };
+  frame(0);
+  for (let t = step; t < seconds - .01; t += step) if (!gap || t < gap[0] || t > gap[1]) context.suspend(t).then(() => { frame(context.currentTime); context.resume(); });
+  const buffer = await context.startRendering(); if (error) throw new Error(error);
+  return { a: buffer.getChannelData(0), b: buffer.getChannelData(1), stats, baked };
+}
+
+const N = 2048, hann = Float32Array.from({ length: N }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / N));
+function spectrum(x, s) { // энергия по полосам шириной SR / N, окно с отсчёта s
+    const re = new Float64Array(N), im = new Float64Array(N); for (let i = 0; i < N; i++) re[i] = (x[s + i] ?? 0) * hann[i];
+    for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) [re[i], re[j]] = [re[j], re[i]]; }
+    for (let L = 2; L <= N; L <<= 1) for (let i = 0; i < N; i += L) for (let k = 0; k < L / 2; k++) { const w = -2 * Math.PI * k / L, c = Math.cos(w), d = Math.sin(w), p = i + k, q = p + L / 2, u = re[q] * c - im[q] * d, v = re[q] * d + im[q] * c; re[q] = re[p] - u; im[q] = im[p] - v; re[p] += u; im[p] += v; }
+    return re.subarray(0, N / 2).map((v, i) => v * v + im[i] ** 2);
+}
+function centroid(x) { // средняя частота по окнам, взвешенная по энергии
+  let top = 0, sum = 0; const hop = Math.max(N, Math.floor(x.length / 60));
+  for (let s = 0; s + 64 < x.length; s += hop) spectrum(x, s).forEach((e, i) => { if (i) { top += e * i * SR / N; sum += e; } });
+  return Math.round(top / (sum || 1));
+}
+function measure(...ch) {
+  let peak = 0, energy = 0, last = 0, first = -1, jump = 0, clicks = 0, quiet = 0, blocks = 0; const n = ch[0].length, W = 1024;
+  for (const x of ch) for (let i = 0; i < n; i++) { const a = Math.abs(x[i]); if (a > peak) peak = a; energy += a * a; if (a > .001) { if (i > last) last = i; if (first < 0 || i < first) first = i; } if (i) jump = Math.max(jump, Math.abs(x[i] - x[i - 1])); }
+  for (let s = 0; s + 480 < last; s += 480) { let e = 0; for (const x of ch) for (let i = s; i < s + 480; i++) e += x[i] ** 2; blocks++; if (Math.sqrt(e / 480 / ch.length) < .001) quiet++; }
+  // Щелчок: одинокий излом, который в десять с лишним раз резче всего вокруг
+  const x = ch[0], d = new Float32Array(n), where = []; for (let i = 2; i < n; i++) d[i] = x[i] - 2 * x[i - 1] + x[i - 2];
+  for (let s = 0, i; s < n; s += W) { let e = 0, top = 0, at = 0; for (i = s; i < Math.min(n, s + W); i++) { e += d[i] ** 2; if (Math.abs(d[i]) > top) { top = Math.abs(d[i]); at = i; } } if (top > .008 && top > 10.5 * Math.sqrt(e / W)) { clicks++; if (where.length < 6) where.push(r3(at / SR)); } }
+  // Поломки: не числа, постоянная составляющая, самая долгая тишина внутри
+  let nan = 0, dc = 0, hush = 0, run = 0; for (const x of ch) { let sum = 0; for (const v of x) { if (!Number.isFinite(v)) nan++; sum += v; } dc = Math.max(dc, Math.abs(sum / n)); }
+  for (let i = first; i < last; i++) { run = ch.every(x => Math.abs(x[i]) < .001) ? run + 1 : 0; hush = Math.max(hush, run); }
+  return { nan, dc: db(dc), hush: Math.round(hush / SR * 1000), peak: r3(peak), peakDb: db(peak), rmsDb: db(Math.sqrt(energy / n / ch.length)), sec: r3(last / SR), startMs: +(first / SR * 1000).toFixed(1), silence: r3(quiet / Math.max(1, blocks)), hz: centroid(x), jump: r3(jump), clicks, where: where.join(' ') };
+}
+const row = (name, m, extra = '') => `${name.padEnd(16)} пик ${String(m.peakDb).padStart(6)} дБ  rms ${String(m.rmsDb).padStart(6)}  ${String(m.sec).padStart(6)} с  старт ${m.startMs} мс  тишина ${m.silence}  центр ${m.hz} Гц  скачок ${m.jump}  щелчков ${m.clicks} ${m.where} ${m.nan ? `НЕ ЧИСЛА ${m.nan} ` : ''}${m.dc > -70 ? `ПОСТОЯННАЯ ${m.dc} дБ ` : ''}${extra}`;
+
+const measureTop = r => [r.a, r.b].map(x => x.reduce((a, v) => Math.max(a, Math.abs(v)), 0));
+const lines = []; const say = s => { lines.push(s); document.getElementById('log').textContent = lines.join('\n'); };
+const same = (p, q) => { let d = 0, e = 0; for (let i = 0; i < p.length; i++) { d += (p[i] - q[i]) ** 2; e += p[i] ** 2; } return db(Math.sqrt(d / e)); };
+try {
+  const only = new URLSearchParams(location.search).get('only');
+  /* ?only=bath,chase,sounds,loops,stress считает только названное, всё сразу не уложится в минуту. Ещё есть mix-тема, clicks-тема, draw-тема и draw-sounds */
+  /* Гармония: на сильных долях мелодия и подголосок в аккорде, такты сходятся по длине */
+  for (const [name, t] of Object.entries(TUNES)) {
+    let strong = 0, good = 0, all = 0, inside = 0; const bad = [], strongBeats = t.meter === 4 ? [0, 2] : [0];
+    for (const [i, b] of t.bars.entries()) for (const [who, bar] of [['мелодия', b.lead], ['ответ', b.counter]]) if (bar) {
+      if (Math.abs(bar.beats - t.meter) > 1e-6) bad.push(`такт ${i + 1} ${who}: ${bar.beats} доли`);
+      for (const n of bar.notes) {
+        const c = b.chords[Math.min(b.chords.length - 1, Math.floor(n.beat / (t.meter / b.chords.length)))], ok = c.tones.includes(n.midi % 12); all++; inside += ok;
+        if (strongBeats.some(s => n.beat <= s && n.beat + n.dur > s)) { const s = strongBeats.find(s => n.beat <= s && n.beat + n.dur > s), h = b.chords[Math.min(b.chords.length - 1, Math.floor(s / (t.meter / b.chords.length)))]; strong++; if (h.tones.includes(n.midi % 12)) good++; else bad.push(`такт ${i + 1} доля ${s + 1} ${who} ${n.midi} против ${h.text}`); }
+      }
+    }
+    say(`ноты ${name.padEnd(8)} тактов ${t.bars.length}, круг ${(t.bars.length * t.meter * 60 / t.bpm).toFixed(1)} с, сильные доли в аккорде ${good}/${strong}, всего в аккорде ${Math.round(inside / all * 100)}% ${bad.join('; ')}`);
+  }
+  for (const name of Object.keys(TUNES)) if (!only || only.split(',').includes(name)) {
+    const t = TUNES[name], sec = t.bars.length * t.meter * 60 / t.bpm * 2 + 1;
+    const r = await render(sec, .05, (s, now) => { s.music(name); s.update(.05, {}); });
+    const m = measure(r.a, r.b), cut = Math.floor(r.a.length / 8), parts = Array.from({ length: 8 }, (_, i) => { let e = 0; for (let k = i * cut; k < (i + 1) * cut; k++) e += r.a[k] ** 2; return db(Math.sqrt(e / cut)); });
+    say(row(name, m, `голосов ${r.stats.voices}  по восьмым круга×2: ${parts.join(' ')}  волны за ${Math.round(r.baked)} мс`));
+    // Стык повтора: громкость по полсекунды вокруг конца круга против обычной, и тишина не длиннее, чем в других местах
+    const turn = (t.bars.length * t.meter * 60 / t.bpm + .08) * SR | 0, loud = (a, b) => { let e = 0; for (let i = a | 0; i < b; i++) e += r.a[i] ** 2 + r.b[i] ** 2; return db(Math.sqrt(e / (b - a) / 2)); };
+    say(`  стык ${name}: ${[-1, -.5, 0, .5].map(o => loud(turn + o * SR, turn + (o + .5) * SR)).join(' ')} дБ, первые секунды ${loud(.1 * SR, 2.1 * SR)}, дольше всего тихо ${m.hush} мс, постоянная ${m.dc} дБ`);
+  }
+  // Баланс: ?only=mix-bath, каждый голос темы отдельно
+  if (only?.startsWith('mix-')) for (const [name, t] of Object.entries(TUNES)) if (only.includes(name)) {
+    const keep = structuredClone(t.mix), sec = Math.min(40, t.bars.length * t.meter * 60 / t.bpm), found = [];
+    for (const voice of Object.keys(keep)) {
+      for (const v in t.mix) t.mix[v][1] = v === voice ? keep[v][1] : 0;
+      const r = await render(sec, .3, s => { s.music(name); s.update(.3, {}); }), loud = []; let peak = 0;
+      for (let i = 0; i + 4800 < r.a.length; i += 4800) { let e = 0; for (let k = i; k < i + 4800; k++) { e += r.a[k] ** 2; peak = Math.max(peak, Math.abs(r.a[k])); } loud.push(Math.sqrt(e / 4800)); }
+      loud.sort((a, b) => b - a); found.push(`${voice} ${db(loud[Math.floor(loud.length * .1)])} (пик ${db(peak)})`); // громкость там, где голос действительно играет
+    }
+    for (const v in keep) t.mix[v][1] = keep[v][1];
+    say(`баланс ${name.padEnd(8)} ${found.join('  ')}`);
+  }
+  // ?only=clicks: чьи щелчки и как выглядит излом
+  if (only?.startsWith('clicks-')) for (const [name, t] of Object.entries(TUNES)) if (only.includes(name)) {
+    const keep = structuredClone(t.mix);
+    for (const voice of Object.keys(keep)) {
+      for (const v in t.mix) t.mix[v][1] = v === voice ? keep[v][1] : 0;
+      const r = await render(18, .3, s => { s.music(name); s.update(.3, {}); }), m = measure(r.a, r.b), at = Math.round(+m.where.split(' ')[0] * SR);
+      say(`щелчки ${name} ${voice}: ${m.clicks} ${m.where} ${m.clicks ? [...r.a.slice(at - 30, at + 50)].map(v => Math.round(v * 1e4)).join(' ') : ''}`);
+    }
+    for (const v in keep) t.mix[v][1] = keep[v][1];
+  }
+  // ?only=draw-kitchen или draw-sounds: форма волны и спектр глазами, снизу вверх от 60 Гц до 12 кГц
+  if (only?.startsWith('draw-')) {
+    const draw = (x, title, w, h, sec) => {
+      const c = document.createElement('canvas'), g = c.getContext('2d'), half = h * .3 | 0, tall = h - half, img = g.createImageData(w, tall), len = sec * SR, bins = []; c.width = w; c.height = h; c.style.margin = '2px'; document.body.append(c);
+      g.fillStyle = '#1b1b22'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffc46b'; let top = 0; for (const v of x) top = Math.max(top, Math.abs(v));
+      for (let i = 0; i < w; i++) { let a = 0, b = 0; for (let k = i * len / w | 0; k < (i + 1) * len / w && k < x.length; k++) { a = Math.min(a, x[k]); b = Math.max(b, x[k]); } g.fillRect(i, half / 2 - b / top * half / 2, 1, Math.max(1, (b - a) / top * half / 2)); bins.push(spectrum(x, Math.max(0, (i + .5) * len / w - N / 2 | 0))); }
+      const max = Math.max(...bins.map(b => Math.max(...b)));
+      for (let i = 0; i < w; i++) for (let y = 0; y < tall; y++) { const f = 60 * 200 ** (1 - y / tall), k = Math.max(0, 1 + Math.log10(bins[i][Math.min(N / 2 - 1, Math.round(f * N / SR))] / max + 1e-9) / 5.5), o = (y * w + i) * 4; img.data.set([255 * k ** 1.2, 210 * k ** 2, 90 + 80 * k * (1 - k) * 4 - 60 * k, 255], o); }
+      g.putImageData(img, 0, half); g.fillStyle = '#fff'; g.font = '15px monospace'; g.fillText(title, 6, 16); g.font = '11px monospace'; for (const f of [100, 440, 1000, 4000]) g.fillText(f, 2, half + tall * (1 - Math.log(f / 60) / Math.log(200)));
+    };
+    document.getElementById('log').hidden = true; const what = only.slice(5);
+    if (TUNES[what]) { const t = TUNES[what], sec = t.bars.length * t.meter * 60 / t.bpm; const r = await render(sec, .3, s => { s.music(what); s.update(.3, {}); }), mono = r.a.map((v, i) => (v + r.b[i]) / 2); for (let i = 0; i < 3; i++) draw(mono.slice(i * sec / 3 * SR), `${what} ${i + 1} треть, ${(sec / 3).toFixed(1)} с`, 1890, 340, sec / 3); }
+    else {
+      for (const name of SOUND_NAMES.slice(SOUND_NAMES.indexOf('spinHook'))) { const r = await render(1.2, .1, (s, t) => { if (t === 0) s.play(name, {}); s.update(.1, {}); }); draw(r.a, name, 372, 340, 1); }
+      for (const name of ['spin', 'ride']) { const r = await render(6, .02, (s, t) => s.update(.02, { [name]: t < 4 ? t / 4 : 0 })); draw(r.a, name + ' 0→1 за 4 с', 372, 340, 6); }
+    }
+  }
+  // ?only=loops: раскрутка и ролик, плавно и рывками
+  if (!only || only.includes('loops')) for (const name of ['spin', 'ride']) {
+    const run = async (label, sec, f) => { const r = await render(sec, .02, (s, t) => s.update(.02, { [name]: f(t) })); say(row(`${name} ${label}`, measure(r.a, r.b), JSON.stringify(r.stats.end))); return r; };
+    for (const v of [.05, .25, .5, .75, 1]) await run(v, 5, () => v);
+    await run('скачки 0-1', 5, t => Math.floor(t * 4) % 2); await run('пила', 5, t => t * 3 % 1); await run('каждый кадр', 5, t => Math.round(t * 25) % 2);
+    const r = await run('стих', 5, t => t < 2 ? 1 : 0), left = r.a.slice(4 * SR).reduce((a, v) => Math.max(a, Math.abs(v)), 0), zero = await render(3, .02, s => s.update(.02, { [name]: 0 })), bad = await render(2, .02, s => s.update(.02, { [name]: NaN }));
+    say(`  ${name}: через 2 с после нуля осталось ${left}, при нуле ${Math.max(...measureTop(zero))}, при NaN ${Math.max(...measureTop(bad))}`);
+  }
+  if (!only || only.includes('sounds')) for (const name of SOUND_NAMES) { const r = await render(name === 'dawn' ? 6 : 3, .1, (s, t) => { if (t === 0) s.play(name, {}); s.update(.1, {}); }); say(row(name, measure(r.a, r.b))); }
+  if (!only || only.includes('stress')) {
+    // Провалы кадров по 0,3 с не должны менять ни одного сэмпла
+    const song = step => render(12, step, s => { s.music('room'); s.update(step, {}); }), [p, q] = [await song(.025), await song(.3)];
+    say(`кадры по 25 мс против 300 мс: разница ${same(p.a, q.a)} дБ`);
+    const g = await render(14, .05, s => { s.music('bath'); s.update(.05, {}); }, { gap: [4, 8] }), hear = (a, b) => { let e = 0; for (let i = a * SR; i < b * SR; i++) e += g.a[i] ** 2; return db(Math.sqrt(e / (b - a) / SR)); };
+    say(row('перерыв 4 с', measure(g.a, g.b), `голосов ${g.stats.voices}  до ${hear(2, 4)}  внутри ${hear(6, 7.9)}  сразу после ${hear(8, 8.3)}  дальше ${hear(9, 12)}`));
+    const list = Array.from({ length: 24 }, (_, i) => SOUND_NAMES[i]);
+    const b = await render(5, .02, (s, t) => { s.music('chase'); s.update(.02, { danger: 1, taut: 1 }); if (Math.abs(t - 2) < .009) for (const n of list) s.play(n, {}); });
+    say(row('24 сразу+погоня', measure(b.a, b.b), `звуков ${b.stats.live}`));
+    let i = 0; const c = await render(6, .02, (s, t) => { s.music('chase'); s.update(.02, { danger: 1, taut: Math.abs(Math.sin(t * 3)) }); if (t > 1 && i < 96) { s.play(list[i++ % 24], { pan: Math.sin(i) }); } });
+    say(row('очередь+погоня', measure(c.a, c.b), `звуков ${c.stats.live}, в конце ${JSON.stringify(c.stats.end)}`));
+    const order = ['bath', 'chase', 'bath', 'balcony', 'room', 'home', 'kitchen', 'flood', 'kitchen', 'dream', 'home', null];
+    const d = await render(42, .05, (s, t) => { s.music(order[Math.min(11, Math.floor(t / 3))]); s.update(.05, {}); });
+    say(row('переходы', measure(d.a, d.b), `голосов ${d.stats.voices}, пластов ${d.stats.decks}, в конце ${JSON.stringify(d.stats.end)}`));
+    const fresh = SOUND_NAMES.slice(SOUND_NAMES.indexOf('spinHook'));
+    const f = await render(8, .02, (s, t) => { s.music('flood'); s.update(.02, { danger: 0, taut: Math.abs(Math.sin(t * 3)), spin: Math.abs(Math.sin(t)), ride: Math.abs(Math.cos(t)) }); if (t > 1) s.play(fresh[Math.round(t * 50) % fresh.length], { pan: Math.sin(t * 9) }); });
+    say(row('всё новое+молоко', measure(f.a, f.b), `голосов ${f.stats.voices}, звуков ${f.stats.live}, в конце ${JSON.stringify(f.stats.end)}`));
+    const h = await render(6, .02, (s, t) => s.update(.02, { danger: Math.min(1, t / 3) * (t < 4), taut: 0 })), k = await render(6, .02, (s, t) => s.update(.02, { danger: 0, taut: t < 4 ? .5 + .5 * Math.abs(Math.sin(t * 2)) : 0 }));
+    say(row('пылесос', measure(h.a, h.b), JSON.stringify(h.stats.end))); say(row('нитка', measure(k.a, k.b), JSON.stringify(k.stats.end)));
+    // Спящий настоящий контекст: ничего не падает и не копится
+    const real = new AudioContext(); await real.suspend(); window.Pult = { audio: { context: real, music: new GainNode(real), sounds: new GainNode(real) } };
+    const s = createSound(); for (const n of [...SOUND_NAMES, 'нет такого']) s.play(n); s.play('jump', { pan: NaN, power: undefined }); s.music('bath'); for (let j = 0; j < 50; j++) s.update(0, { danger: 1, taut: 1, spin: 1, ride: 1 }); s.music(null); s.update(0); say(`спящий контекст: ${JSON.stringify(s.voices)}`); await real.close();
+  }
+} catch (e) { say('ОШИБКА ' + (e.stack ?? e)); }
+window.report = lines.join('\n'); window.done = true;
+</script>

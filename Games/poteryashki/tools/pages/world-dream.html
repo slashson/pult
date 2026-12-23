@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>«Ночник»</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style></head>
+<body><canvas></canvas>
+<script type="module">
+// ?x=0&y=0&dawn=.85&t=3&id=...&rows=20|34&calm=1&bench=1&live=1&sock=1&nogl=1 (без WebGL) &lights=1 (показать огни) &post=1 (с общей обработкой) &grey=1 (прищур: серое и размытое) &theme=room (сравнить)
+// &still=1: два кадра с одним t обязаны совпасть до точки
+const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d;
+if (q.has('nogl')) { const own = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, ...a) { return /webgl/.test(type) ? null : own.call(this, type, ...a); }; }
+// Настоящий world.js, но с нашей темой: пока сборка её не подключила, вписываем на лету
+let code = await (await fetch('/world.js')).text();
+if (!code.includes('world-dream')) code = `import * as dream from './world-dream.js';\n${code.replace(/const THEMES = \{/, '$& dream,')}`;
+const { createWorld } = await import(URL.createObjectURL(new Blob([code.replaceAll("'./", `'${location.origin}/`)], { type: 'text/javascript' })));
+const dream = await import(`${location.origin}/world-dream.js`);
+await document.fonts?.ready; if (q.has('prof') || q.has('bench')) await new Promise(r => setTimeout(r, 1000)); // как в игре: до уровня проходит время
+
+const theme = q.get('theme') ?? 'dream', t = num('t', 3), rows = num('rows', 20), cols = 120, dawn = num('dawn', .85), H = 34;
+const grid = Array.from({ length: H }, () => Array(cols).fill(' ')), put = (c, r, w, h, s = '#') => { for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (grid[y + 14]?.[x] !== undefined) grid[y + 14][x] = s; };
+put(0, 15, 12, 5); put(4, 13, 3, 2); put(8, 9, 3, 1); put(12, 17, 5, 3); put(12, 16, 5, 1, '~'); put(14, 11, 4, 1, '='); put(17, 13, 9, 7); put(19, 12, 2, 1, 'w'); put(23, 11, 2, 2); put(21, 6, 4, 2); put(28, 9, 2, 1); put(26, 18, 8, 2, '~'); put(31, 6, 2, 1, '=');
+put(34, 14, 10, 6); put(36, 10, 5, 1); put(41, 12, 2, 2); put(46, 11, 3, 1); put(50, 8, 3, 2); put(55, 12, 4, 1, '='); put(60, 15, 8, 5); put(63, 14, 1, 1); put(61, 8, 6, 2); put(70, 12, 2, 8); put(74, 9, 4, 1); put(72, 18, 8, 2, '~'); put(80, 13, 14, 7); put(83, 11, 4, 2); put(89, 10, 3, 3); put(86, 6, 3, 1); put(92, 5, 4, 1, '=');
+put(96, 15, 6, 5); put(98, 14, 2, 1, 'w'); put(104, 11, 4, 2); put(110, 12, 10, 8); put(113, 8, 3, 1); put(118, 0, 2, 12);
+for (const [c, r, w, h, s] of [[2, -4, 5, 1], [10, -8, 3, 2], [16, -3, 4, 1, '='], [24, -6, 6, 1], [33, -10, 3, 1], [38, -4, 4, 2], [45, -8, 5, 1], [52, -2, 3, 1, '='], [58, -6, 6, 2], [68, -10, 4, 1], [74, -3, 5, 1], [84, -7, 3, 3], [92, -4, 6, 1], [102, -9, 4, 1, '=']]) put(c, r, w, h, s);
+const level = { id: q.get('id') ?? 'проба', theme, cols, rows, at: (c, r) => c < 0 || c >= cols || r >= rows ? '#' : r < 0 ? ' ' : grid[r - rows + H]?.[c] ?? ' ' };
+
+const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d'), k = devicePixelRatio; canvas.width = innerWidth * k; canvas.height = innerHeight * k;
+const S = canvas.height / 1080, w = canvas.width / S, world = createWorld(level, { calm: q.has('calm') }), pad = rows - H;
+const bare = q.has('sky') && dream.createScene({ seed: 5, width: cols * 60, lift: Math.max(0, rows * 60 - 1080), calm: false }); // &sky=1: одно небо
+function frame(x, y, time) {
+  const cam = { x, y, w, h: 1080 }; if (bare) { ctx.setTransform(S, 0, 0, S, 0, 0); return bare.sky(ctx, cam, time, dawn); } ctx.setTransform(S, 0, 0, S, 0, 0); world.back(ctx, cam, time, dawn); ctx.save(); ctx.translate(-x, -y); world.terrain(ctx, cam, time, S);
+  if (q.has('sock')) for (const [c, color] of [[2, '#ff6b5e'], [9, '#ffd34d'], [22, '#ff6b5e'], [37, '#ffd34d'], [47, '#ff6b5e'], [62, '#ffd34d'], [88, '#ff6b5e'], [105, '#ffd34d']]) { let r = Math.max(0, rows - 20); while (level.at(c, r) !== '#') r++; ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(c * 60 + 4, r * 60 - 70, 52, 70, 22); ctx.fill(); }
+  ctx.restore(); world.front(ctx, cam, time);
+  if (q.has('lights')) for (const o of dream.lights(cam, time, { width: cols * 60, lift: Math.max(0, rows * 60 - 1080) })) { ctx.strokeStyle = `rgb(${o.color.map(v => v * 255)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 7); ctx.moveTo(o.x + 9, o.y); ctx.arc(o.x, o.y, 9, 0, 7); ctx.stroke(); }
+}
+const post = q.has('post') && (await import(`${location.origin}/post.js`)).createPost(canvas);
+if (post) { document.body.append(post.canvas); Object.assign(post.canvas.style, { position: 'fixed', inset: 0, width: '100vw', height: '100vh' }); }
+if (q.has('grey')) (post?.canvas ?? canvas).style.filter = 'grayscale(1) blur(7px)';
+function finish(x, y, time) { if (post) post.render({ t: time, w: canvas.width, h: canvas.height, theme, dawn, calm: q.has('calm'), quality: 2, lights: dream.lights({ x, y, w, h: 1080 }, time).map(o => ({ ...o, x: o.x / w, y: o.y / 1080, r: o.r / 1080 })), waves: [], speed: { x: 0, y: 0 }, haze: 0, flash: 0 }); }
+const X = num('x', 0), Y = num('y', rows * 60 - 1080), f = n => n.toFixed(2), tick = () => new Promise(r => requestAnimationFrame(r));
+if (q.has('live')) { const loop = ms => { const s = ms / 1000; frame(X + (Math.sin(s * .1 - 1.5) + 1) / 2 * (cols * 60 - w), Y, s); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+else {
+  if (q.has('prof')) { // из чего складывается первый кадр: каждый кусок вместе с заливкой
+    const cam = { x: X, y: Y, w, h: 1080 }, out = [], lap = (name, f) => { const a = performance.now(); f(); const b = performance.now(); ctx.getImageData(0, 0, 1, 1); out.push(`${name}: код ${(b - a).toFixed(0)}, с заливкой ${(performance.now() - a).toFixed(0)}`); }, scene = dream.createScene({ seed: 5, width: cols * 60, lift: 0, calm: false });
+    ctx.setTransform(S, 0, 0, S, 0, 0); lap('пусто', () => ctx.fillRect(0, 0, 9, 9)); lap('небо', () => scene.sky(ctx, cam, t, dawn)); const { createStrip } = await import(`${location.origin}/world-kit.js`);
+    scene.layers.forEach((l, i) => { lap(`слой ${i}`, () => createStrip(l, { width: cols * 60, lift: 0 }).draw(ctx, cam, dawn, { free: false })); if (l.live) lap(`живое ${i}`, () => l.live(ctx, { x0: X * l.p, x1: X * l.p + w, y0: 0, t, dawn, w, h: 1080 })); }); lap('земля', () => world.terrain(ctx, cam, t, S)); window.report = out.join('\n'); window.done = true; await new Promise(() => {});
+  }
+  const s0 = performance.now(); frame(X, Y, t); if (num('bench', 0)) ctx.getImageData(0, 0, 1, 1); const first = performance.now() - s0;
+  if (num('bench', 0)) {
+    const step = i => frame(1200 + i * 8, Y, t + i / 60); for (let i = 0; i < 120; i++) { step(i); await tick(); }
+    const js = []; for (let i = 0; i < 240; i++) { const a = performance.now(); step(120 + i); js.push(performance.now() - a); await tick(); }
+    const a = performance.now(); for (let i = 0; i < 120; i++) step(240 + i); ctx.getImageData(0, 0, 1, 1); const full = (performance.now() - a) / 120; js.sort((p, r) => p - r);
+    window.report = `${theme} ${canvas.width}×${canvas.height}: код в среднем ${f(js.reduce((p, r) => p + r) / js.length)} мс, 95% кадров до ${f(js[228])}, худший ${f(js[239])}; вместе с заливкой ${f(full)} мс; самый первый ${f(first)} мс`;
+  }
+  if (q.has('still')) { // снимки складываем на свои холсты и читаем в самом конце: чтение переключает холст с видеокарты на процессор
+    const copy = () => { const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; frame(X, Y, t); c.getContext('2d').drawImage(canvas, 0, 0); return c; };
+    for (let i = 0; i < 30; i++) { frame(X, Y, t); await tick(); } const a = copy(); for (let i = 0; i < 10; i++) { frame(X, Y, t); await tick(); } const b = copy(), [p, r] = [a, b].map(c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data); let n = 0; const where = []; for (let i = 0; i < p.length; i++) if (p[i] !== r[i]) { n++; if (n < 14) where.push(`${(i >> 2) % canvas.width},${Math.floor((i >> 2) / canvas.width)}:${p[i] - r[i]}`); } window.report = `на паузе отличается точек: ${n} ${where.join(' ')}`; }
+  frame(X, Y, t); finish(X, Y, t);
+}
+window.done = true;
+</script></body></html>

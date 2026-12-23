@@ -1,0 +1,41 @@
+/* 1rem = 10 px макета 1920×1080 */
+body { overflow: hidden; }
+#world { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+#tags { position: fixed; inset: 0; transition: opacity .2s; }
+#tags.early { opacity: 0; }
+.tag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: .8rem; white-space: nowrap; color: var(--text-inverse); background: var(--c); border-radius: 3rem; padding: .2rem 1.3rem; font: 800 2.8rem/1.3 var(--font-display); box-shadow: 0 .3rem 1.2rem rgb(0 0 0 / .5); }
+.tag span { font: 700 2.8rem/1.3 var(--font-text); }
+.tag.hand { outline: .4rem solid var(--text-primary); }
+.tag.hand.wait { opacity: .5; }
+.pop { position: absolute; left: 0; top: 0; font: 800 6rem/1 var(--font-display); color: var(--c); text-shadow: 0 0 1.2rem #000, 0 .4rem 0 #000; }
+.card { position: fixed; width: 29rem; height: 17rem; box-sizing: border-box; padding: 1.6rem 1.6rem; border-radius: 2rem; background: rgb(21 23 29 / .86); border-left: 1.2rem solid var(--c); transition: opacity .3s; }
+.card.right { border-left: 0; border-right: 1.2rem solid var(--c); }
+.card.out { opacity: .72; }
+.card.away { opacity: .4; }
+.card .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 2.8rem/1.3 var(--font-text); }
+.card .score { font: 800 5.6rem/1.25 var(--font-display); }
+.card .plus { font: 800 3.2rem/1 var(--font-display); color: var(--c); margin-left: 1.2rem; }
+.card .state { display: flex; align-items: center; gap: .8rem; height: 3.6rem; font: 500 2.8rem/1 var(--font-text); color: var(--text-secondary); }
+.card svg { width: 3rem; height: 3rem; color: var(--c); }
+#banner { position: fixed; left: 50%; top: 50%; width: 116rem; transform: translate(-50%, -50%); text-align: center; text-shadow: 0 0 3rem #000, 0 .4rem 1.2rem #000; pointer-events: none; opacity: 0; transition: opacity .15s; }
+#banner.on { opacity: 1; }
+#banner.low { top: auto; bottom: 3rem; transform: translate(-50%, 0); } /* победителя раунда не закрываем */
+#banner small { font: 700 3.6rem/1.4 var(--font-text); }
+#banner h1 { margin: 0; font: 800 9.6rem/1.1 var(--font-display); }
+#banner p { margin: 1.2rem 0 0; font: 700 4rem/1.3 var(--font-text); }
+#feed { position: fixed; left: 50%; top: 1.6rem; transform: translateX(-50%); display: grid; justify-items: center; gap: .4rem; }
+#feed div { padding: .2rem 2.4rem; border-radius: 3rem; background: rgb(7 8 11 / .8); font: 700 2.8rem/1.4 var(--font-text); white-space: nowrap; }
+#feed b { color: var(--c); }
+#keys { position: fixed; left: 50%; bottom: 3rem; transform: translateX(-50%); margin: 0; font: 700 2.8rem/1.3 var(--font-text); color: var(--text-secondary); white-space: nowrap; }
+#vote { position: fixed; left: 9.6rem; right: 9.6rem; bottom: 5.4rem; text-align: center; }
+#vote h2 { position: fixed; top: 5.4rem; left: 0; right: 0; margin: 0; font: 800 6.4rem/1.1 var(--font-display); text-shadow: 0 0 3rem #000, 0 .4rem 1.2rem #000; }
+#vote .row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.6rem; }
+#vote .place { height: 20rem; box-sizing: border-box; padding: 1.8rem 1.4rem; border-radius: 2rem; background: rgb(21 23 29 / .9); border: .5rem solid transparent; }
+#vote .now { border-color: var(--text-primary); background: rgb(45 49 61 / .95); }
+#vote b { font: 700 3.4rem/1.2 var(--font-text); }
+#vote p { margin: .4rem 0 0; min-height: 7rem; font: 500 2.8rem/1.2 var(--font-text); color: var(--text-secondary); }
+#vote .who { display: flex; justify-content: center; gap: .5rem; height: 3.4rem; }
+#vote i { min-width: 3.4rem; border-radius: 2rem; color: var(--text-inverse); font: 800 2.4rem/3.4rem var(--font-display); }
+#vote .time { height: .8rem; margin-top: 1.6rem; border-radius: 1rem; background: var(--text-primary); transform-origin: left; }
+#vote[hidden], #cards[hidden] { display: none; }
+.pop.word { font-size: 3.6rem; }

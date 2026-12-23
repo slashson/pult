@@ -1,0 +1,25 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><link rel="stylesheet" href="/sdk/pult.css"><link rel="stylesheet" href="/style.css"></head><body>
+<canvas id="view"></canvas><div id="hud"><div id="clock"></div><div id="found"></div></div><div id="card" hidden><small></small><h1></h1><p></p></div><div id="pick" hidden><h1>Откуда побежите?</h1><div id="levels"></div><p id="wait"></p></div>
+<script type="module">
+// Настоящая игра с подставным Pult: нажатия берём из записи tools/runs/N.json
+const q = new URLSearchParams(location.search), n = +(q.get('level') ?? 1), on = {}, ac = new AudioContext(), bus = () => { const g = ac.createGain(); g.gain.value = 0; g.connect(ac.destination); return g; };
+const runs = {}; for (let i = 1; i <= 12; i++) runs[i] = await fetch(`/runs/${i}.json`).then(r => r.ok ? r.json() : []).catch(() => []);
+const road = { won: Array.from({ length: 12 }, (_, i) => i < n - 1), last: n - 1, found: [3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], best: null }; let loop, time = 0, keys = [{ x: 0 }, { x: 0 }], frames = [], at = 0; window.log = []; window.worst = 0;
+const player = (i, number, name, color) => ({ id: `p${i}`, number, name, color, online: true, vibrate() {}, pad() {}, isDown: () => false, x: 0, y: 0 });
+window.Pult = { settings: { calm: false }, players: [player(0, 1, q.get('name') ?? 'Лера', '#ff8a5c'), player(1, 2, 'Макс', '#5cc8ff')], storage: { get: (k, d) => k === 'road' && n > 1 ? road : d, set() {} }, audio: { context: ac, sounds: bus(), music: bus() },
+  on: (e, f) => { on[e] = f; }, pad: p => { window.pad = p; }, loop: f => { loop = f; }, finish: r => { window.result = r; }, ready() { loop(0, 0); window.done = true; }, after() {}, every() {}, plural: () => '' };
+await import('/main.js');
+// Записанные нажатия переводим в то, что шлёт phone.html
+let was = [{}, {}]; const turn = (dt, t) => { window.Pult.players.forEach((player, i) => { const k = keys[i]; on.message({ player, data: { v: k.x, r: k.hold ? 2 : 0, ...(k.jump && !was[i].jump && { j: 1 }) } }); }); was = keys; loop(dt, t); };
+const list = path => path.flatMap(([len, k]) => Array.from({ length: len }, () => k));
+let cur = n; frames = list(runs[n]);
+window.go = seconds => { // прокрутить игру
+  const from = performance.now(); let k = 0;
+  for (; k < seconds * 60 && !window.result; k++) { const f = frames[at++]; keys = f ?? [{ x: 0 }, { x: 0 }]; time += 1 / 60; const t0 = performance.now(); turn(1 / 60, time); const cost = performance.now() - t0; if (cost > window.worst) window.worst = cost; if (cost > 40) window.log.push(`  кадр ${cost.toFixed(0)} мс на ${time.toFixed(2)} с`);
+    if (at >= frames.length && /5:00/.test(document.getElementById('clock').textContent) && cur < 12) { window.log.push(`уровень ${cur} пройден на ${time.toFixed(0)} с, самый долгий кадр ${window.worst.toFixed(0)} мс`); window.worst = 0; window.next(); } }
+  return { t: time, ms: +((performance.now() - from) / k).toFixed(2), result: window.result, pad: window.pad?.type };
+};
+window.live = async seconds => { const slow = []; let n = 0, sum = 0, was = performance.now(); for (; time < seconds;) { await new Promise(requestAnimationFrame); const now = performance.now(), gap = now - was; was = now; const f = frames[at++]; keys = f ?? [{ x: 0 }, { x: 0 }]; time += 1 / 60; turn(1 / 60, time); await null; const cost = performance.now() - now; n++; sum += cost; if (cost > 12 || gap > 40) slow.push(`${time.toFixed(2)} с: код ${cost.toFixed(0)}, промежуток ${gap.toFixed(0)} мс`); } return { frames: n, average: +(sum / n).toFixed(2), slow }; }; // в настоящем темпе
+window.next = () => { cur++; frames = list(runs[cur] ?? []); at = 0; };
+window.begin = () => { on.start(); if (n > 1 && !q.has('pick')) { for (let i = 0; i < 30; i++) loop(1 / 60, time += 1 / 60); on.message({ player: window.Pult.players[0], data: { t: 1 } }); } };
+</script></body></html>
