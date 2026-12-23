@@ -23,8 +23,8 @@ export function createPlay(kit, hud) {
   const boom = box('group', top), bang = [], bangBlot = box('group', boom);
   const paintHands = colors => { const key = colors.join(); if (key === tint) return; tint = key; colors.slice(0, 2).forEach((c, i) => { fill[i].replaceChildren(); hands[i].replaceChildren(); const r = rods[i] = pic(copy(once(`сила ${c} ${i}`, () => rod(c, i ? 1 : -1, k))), TUBE.w, TUBE.h, fill[i]); r.$c = ''; pic(copy(once(`ладонь ${c} ${i}`, () => palm(c, 104, k, i === 1))), 104 * 184 / 225 + 20.8, 124.8, hands[i]); }); };
   /* герои */
-  const tags = [0, 1].map(i => { const g = box('group', field), t = { i, g, away: box('group', g), tag: box('group', g), help: box('group', g), key: '', show: 0, off: new Spring(0, 200, 18), hint: 0 }; t.arrow = box('group', t.away); t.ring = box('group', t.away); t.face = box('group', t.away); t.words = box('ink center', t.help, 'Лопните пузырь!'); t.poke = box('group', t.help); return t; });
-  const lift = box('ink center', field, 'Звук подхватил вас и несёт дальше!'); let lifted = 9; // звук перенёс застрявших к следующей отметке
+  const tags = [0, 1].map(i => { const g = box('group', field), t = { i, g, away: box('group', g), tag: box('group', g), help: box('group', g), key: '', show: 0, off: new Spring(0, 200, 18), hint: 0 }; t.arrow = box('group', t.away); t.ring = box('group', t.away); t.face = box('group', t.away); t.words = box('group', t.help); box('ink fit', t.words, 'Лопните пузырь!'); t.poke = box('group', t.help); return t; });
+  const lift = box('group', field); box('ink fit', lift, 'Звук подхватил вас и несёт дальше!'); let lifted = 9; // звук перенёс застрявших к следующей отметке
   async function dress(t, ctx) {
     const color = ctx.colors[t.i], name = ctx.names?.[t.i] ?? '', hero = ctx.heroes?.[t.i] ?? ['tara', 'ram'][t.i], pal = ctx.colors[1 - t.i] ?? color, key = `${color} ${name} ${hero} ${pal}`; if (t.key === key) return; t.key = key; for (const q of [t.tag, t.arrow, t.ring, t.face, t.poke]) q.replaceChildren(); if (name) kit.ribbon(name, color, t.tag, { size: 30, tails: false });
     pic(copy(once(`стрелка ${color}`, () => wedge(color, 62, k))), 86.8, 86.8, t.arrow); pic(copy(once(`медаль ${color} 118`, () => medal(color, 118, k))), 141.6, 141.6, t.ring); pic(copy(once(`палец ${pal}`, () => palm(pal, 84, k))), 84 * 184 / 225 + 16.8, 100.8, t.poke); const img = await hud.bust(hero, color, 128); if (t.key === key) pic(copy(img), 128, 128, t.face);
@@ -46,7 +46,7 @@ export function createPlay(kit, hud) {
   };
   P.update = (dt, ctx, open) => {
     if (!ctx.sim || !ctx.level) { fade(el, 0); return; } const { sim } = ctx, calm = kit.calm, beat = ctx.beat ?? kit.t * 2, hop = calm ? 0 : Math.pow(1 - (beat % 1), 3); if (ctx.level !== level) enter(ctx); here = clamp(here + (open ? dt : -dt) / .4); if (!dt && open && !here) here = 1; if (open) age += dt; fade(el, here > 0 ? 1 : 0); const slide = 1 - out3(here); paintHands(ctx.colors);
-    lifted += dt; move(lift, kit.W / 2 - 200, 300, 1.25) /* растёт от левого края */; fade(lift, clamp(Math.min(lifted * 5, (3.4 - lifted) * 3)));
+    lifted += dt; move(lift, kit.W / 2, 300, 1.25); fade(lift, clamp(Math.min(lifted * 5, (3.4 - lifted) * 3)));
     /* счёт */
     flying = flying.filter(f => { f.t += dt; const p = clamp((f.t - f.wait) / .55), e = p * p * (3 - 2 * p), x = lerp(f.x, PURSE[0], e) + Math.sin(p * Math.PI) * f.bend * .5, y = lerp(f.y, PURSE[1], e * e * .6 + e * .4) - Math.sin(p * Math.PI) * 60; move(f.el, x, y, lerp(1.15, .75, p), f.bend * .2 * (1 - p)); fade(f.el, f.t < f.wait ? 0 : 1); if (p < 1) return true; f.el.$busy = false; fade(f.el, 0); owed = Math.max(0, owed - f.worth); pulse.kick(3.4); return false; });
     if (!flying.length) owed = 0; count.set(Math.max(0, Math.round(sim.notes - owed))); const b = pulse.tick(dt); move(purse, 96 + 44, 54 + 62 - slide * 260); move(icon, 0, 0, 1 + b * .3, b * -14); move(num, 58, 2 - b * 8, 1 + b * .12);
