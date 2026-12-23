@@ -21,6 +21,9 @@ html, body { height: 100%; overflow: hidden; background: #120c22; touch-action: 
 #slider { position: absolute; left: 0; top: 0; width: 184px; height: 56px; margin: -28px 0 0 -92px; border-radius: 28px; background: rgb(18 12 34 / .8); box-shadow: inset 0 0 0 3px var(--text-primary); opacity: 0; pointer-events: none; transition: opacity 90ms linear; }
 #slider.on { opacity: 1; }
 #slider i { position: absolute; left: 50%; top: 50%; width: 60px; height: 36px; margin: -18px 0 0 -30px; border-radius: 18px; background: var(--text-primary); }
+/* В полёте это круглый джойстик: бегунок ходит во все стороны на 44 */
+#slider.fly { width: 144px; height: 144px; margin: -72px 0 0 -72px; border-radius: 50%; }
+#slider.fly i { width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; }
 #slider.go i { background: var(--c); }
 
 /* Что телефон понял: стрелка и слово */

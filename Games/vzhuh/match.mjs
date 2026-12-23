@@ -22,7 +22,7 @@ export const PEOPLE = { // love: как часто закладывает пов
 };
 const DIRS = ['up', 'down', 'left', 'right'];
 const knob = x => { const a = Math.abs(x); return a < .03 ? 0 : Math.sign(x) * (TUNE.dead + (TUNE.travel - TUNE.dead) * clamp((a - .05) / .95, 0, 1) ** (2 / 3)); }; // куда поставить палец, чтобы вышел такой руль
-const lift = y => Math.abs(y) < .03 ? 0 : -Math.sign(y) * TUNE.lift * (.2 + .8 * Math.min(1, Math.abs(y)));
+const lift = y => Math.abs(y) < .03 ? 0 : -Math.sign(y) * TUNE.lift * (.16 + .84 * clamp((Math.abs(y) - .05) / .95, 0, 1) ** (1 / 1.3));
 export class Human {
   t = 0; mail = []; now = { x: 0, y: 0 }; slider = new Slider(TUNE); send = 0; solve = 0; shake = null; ready = false;
   constructor(kind, seed) { this.p = PEOPLE[kind]; this.head = new Driver({ ...this.p, seed, delay: 0, auto: true }); this.rnd = random(seed * 13 + 3); this.slider.down(0, 0, 0); }
@@ -131,6 +131,13 @@ function study(nth) {
       const r = alone(), k = r.karts[0]; put(k, b.s + w, d, 0, h); k.v = 38; const s = k.s; for (let t = 0; t < 2.5; t += 1 / 30) r.step(1 / 30, [{ x }]); least = Math.min(least, k.s - s); if (Math.abs(k.d) > reach(track, k) + .1) fail('у развилки за бортиком', id);
     }
     say(`${id}: из любой точки развилки за 2,5 с проезжает не меньше ${least.toFixed(0)} м`); if (least < 30) fail('застревает у развилки', `${id} ${least.toFixed(0)}`);
+    // Свернул на срезку и дёрнул рулём к главной: рывок не выкидывает, потом руль пустил (0) или правит дальше (1)
+    let thrown = 0, jerks = 0; for (const b of track.lanes.slice(1)) for (const wait of [0, .15, .4]) for (const hold of [.15, .3, .5]) for (const after of [0, 1]) {
+      const r = alone(), k = r.karts[0], head = new Driver({ skill: .95, seed: 2, auto: true, cuts: 1 }); put(k, b.s - 90, b.from * .3); k.v = 35; let on = null;
+      for (let t = 0; t < 14 && track.apart(k.s, b.s) < b.len * .5; t += 1 / 60) { let { x } = head.think(k, r, 1 / 60); if (on === null && k.lane === b.i) on = t; const q = on === null ? -1 : t - on - wait; if (q >= 0 && q < hold) x = -Math.sign(b.from); else if (q >= hold && !after) x = 0; r.step(1 / 60, [{ x }]); }
+      if (on !== null) { jerks++; if (k.lane !== b.i) thrown++; }
+    }
+    say(`${id}: рывок к главной на въезде в срезку выкинул ${thrown} раз из ${jerks}`); if (thrown || !jerks) fail('рывок выкидывает со срезки', id);
     // Выгода: участок со срезкой и без неё, та же рука. И попадает ли, куда хотел
     const cuts = track.lanes.slice(1).map(b => ({ b, got: [[], []], from: null, on: false, lost: 0, stray: 0 }));
     for (const want of [0, 1]) for (let seed = 1; seed <= 5; seed++) {
@@ -157,6 +164,12 @@ function study(nth) {
     }
     is(landed && landed.w >= q.len - 1 && landed.w < q.len + 25, 'сел не на дорогу'); is(log.filter(e => e.type === 'glide').length === 1, 'крыло раскрылось не один раз'); if (!landed) continue; is(landed.e.power < .4, 'жёсткая посадка'); if (why !== 'spin') is(slowest > 34 && landed.v > 34, `в полёте теряет скорость, x ${x} y ${y} ${why}: ${slowest.toFixed(0)}, сел ${landed.v.toFixed(0)}, ${log.map(e => e.type + (e.why ?? ''))}`); else is(log.some(e => e.type === 'hit'), 'в полёте не закрутило');
     if (!why && !x) { if (y > 0) is(top > 14, 'вверх не летит'); if (y < 0) is(low < 5, 'вниз не летит'); if (!y) is(low > 6.5 && top < 12, 'без пальца не держится середины'); }
+  }
+  // Вертолётик: полный палец быстро слушается, отпустил — повис там, где был, и вбок, и по высоте
+  for (const q of track.skies) for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1]]) {
+    const r = alone(), k = r.karts[0]; put(k, q.s - 2); k.v = 38; k.up = k.now.up = k.was.up = 2.5; const go = (t, hand) => { for (; t > 0; t -= 1 / 60) r.step(1 / 60, [hand]); }; go(.9, {});
+    const a = [k.d, k.up]; go(.4, { x, y }); const b = [k.d, k.up]; go(.5, {}); const c = [k.d, k.up]; go(.5, {}); is(k.fly, 'полёт короче двух с лишним секунд');
+    if (x) is((b[0] - a[0]) * x > 2.5, 'в полёте вбок не слушается'); if (y) is((b[1] - a[1]) * y > 2, 'в полёте высоты не слушается'); is(Math.abs(k.d - c[0]) < .6 && Math.abs(k.up - c[1]) < .6, 'отпустил, а не повис');
   }
 
   let drift = 0;

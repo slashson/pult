@@ -51,7 +51,7 @@ function view(i) {
   if (state.phase === 'cup') return { kind: 'pick', mark: 'side', title: CUPS[state.cup].name, text: 'Смахивай вбок. Коснись, чтобы выбрать' };
   if (state.phase === 'pick') return state.chosen[i] ? { kind: 'wait', mark: 'flag', title: DRIVERS.find(d => d.id === state.chosen[i]).name, text: 'Выбор сделан' } : { kind: 'pick', mark: 'side', title: HEROES[state.at[i]].name, text: 'Смахивай вбок. Коснись, чтобы выбрать' };
   if (state.phase === 'car') return state.rides[i] ? { kind: 'wait', mark: 'flag', title: GARAGE.find(c => c.id === state.rides[i]).name, text: 'Выбор сделан' } : { kind: 'pick', mark: 'side', title: GARAGE[state.carAt[i]].name, text: 'Смахивай в любую сторону. Коснись, чтобы выбрать' };
-  const k = race.karts[i]; if (['wait', 'intro', 'race'].includes(state.phase) && k.finished === null) return { kind: 'race', need: k.shake ? k.shake.need[k.shake.done] ?? null : null, fly: !!k.fly };
+  const k = race.karts[i]; if (['wait', 'intro', 'race'].includes(state.phase) && k.finished === null) return { kind: 'race', need: k.shake ? k.shake.need[k.shake.done] ?? null : null, fly: k.fly ? 2 : !k.lane && race.track.skies.some(q => { const g = race.track.apart(q.s, k.s); return g > 0 && g < 84; }) ? 1 : 0 }; // 1: до взлёта пара секунд, телефон уже слушает высоту
   return { kind: 'wait', ...notes[i] };
 }
 const note = (i, title, text) => { notes[i] = { mark: 'flag', title, text }; };

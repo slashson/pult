@@ -1,6 +1,6 @@
 // Водитель-компьютер. Раз в несколько мгновений выбирает, где ехать, потом рулит туда. Правила для него те же, что для людей:
 // руль, занос, свайпы, срезки, полёт. Дебаффы он сбивает сам (rules.js, #ridTime). Слабый видит позже, рука дрожит, срезает хуже, реже заносит и дольше думает над предметом.
-import { KART, DRIFT, SLIDE, START, ITEMS, TRICK, SHOVE } from './numbers.js';
+import { KART, DRIFT, SLIDE, FLY, START, ITEMS, TRICK, SHOVE } from './numbers.js';
 import { random, TUBE } from './track.js';
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), LANES = [-.95, -.78, -.6, -.42, -.2, 0, .2, .42, .6, .78, .95];
 
@@ -35,7 +35,7 @@ export class Driver {
     // Куда смотреть, чтобы приехать в своё место, и сколько для этого поворачивать
     let off = this.#aim + this.#error * (f.lane ? .5 : 1) - f.d; if (tube > .99 && Math.abs(off) > Math.PI * TUBE) off -= Math.sign(off) * 2 * Math.PI * TUBE;
     const own = f.lane === k.lane ? now : track.curve(k.s, k.lane), want = clamp(off / (v * .75), -.55, .55), need = (want - f.h) * this.gain + (now - own) * v + (1 - KART.assist) * own * v / Math.max(.4, 1 - own * k.d * flat) + k.h * (this.#drift ? DRIFT.back : 1.7);
-    let x = need / KART.turn; this.#since += dt;
+    let x = k.fly ? off * 1.6 / FLY.side : need / KART.turn; this.#since += dt;
     const side = Math.sign(soon), sharp = Math.abs(soon) > .0125 && !tube && !sky && f.lane === k.lane;
     if (sharp && side !== this.#turn) { this.#turn = side; this.#dare = rnd() < this.love; this.#goal = rnd() < skill * 1.1 ? 2 : 1; }
     if (!sharp && Math.abs(soon) < .006) this.#turn = 0;

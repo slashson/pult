@@ -4,7 +4,7 @@
 
 export const TUNE = {
   travel: 62,  // ход руля от середины до края. Было 46, вышло резко
-  lift: 44,    // в полёте: ход вверх и вниз
+  lift: 48,    // в полёте: ход вверх и вниз
   dead: 6,     // середина, где карт едет прямо
   swipe: 24,   // с какого пути движение уже свайп. Вслепую ведут коротко: в среднем 66 px, а каждый десятый раз меньше 40
   tap: 260,    // касание не дольше
@@ -15,10 +15,10 @@ const far = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
 /* ---------- ползунок ---------- */
 // Середина там, куда лёг палец. Ушёл дальше края: ползунок едет за ним, поэтому обратно разворачиваются сразу, без лишнего пути.
 export class Slider {
-  on = false; v = 0; w = 0; knob = 0; c = 0; cy = 0; x = 0; y = 0; // v: руль, w: высота в полёте, вверх плюс
+  on = false; v = 0; w = 0; knob = 0; c = 0; cy = 0; height = 0; lean = 0; x = 0; y = 0; // v: руль, w: высота в полёте, вверх плюс
   #from = null; #trail = []; #path = [];
   constructor(tune) { this.tune = tune; }
-  down(x, y, t) { this.on = true; this.v = this.w = this.knob = 0; this.c = this.x = x; this.cy = this.y = y; this.#from = { x, y, t }; this.#trail = [this.#from]; this.#path = [this.#from]; }
+  down(x, y, t) { this.on = true; this.v = this.w = this.knob = this.lean = 0; this.c = this.x = x; this.cy = this.y = y; this.#from = { x, y, t }; this.#trail = [this.#from]; this.#path = [this.#from]; }
   move(x, y, t) {
     const { travel } = this.tune, dead = this.tune.dead / travel, way = Math.sign(x - this.c), last = this.#trail.at(-1);
     this.x = x; this.y = y;
@@ -27,10 +27,13 @@ export class Slider {
     if (Math.abs(x - this.c) > travel) this.c = x - way * travel;
     this.knob = (x - this.c) / travel;
     const k = (Math.abs(this.knob) - dead) / (1 - dead); this.v = k > 0 ? way * (.05 + .95 * k ** 1.5) : 0; // у середины руль мягче
-    const { lift } = this.tune; if (Math.abs(y - this.cy) > lift) this.cy = y - Math.sign(y - this.cy) * lift;
-    const up = (this.cy - y) / lift, q = (Math.abs(up) - .2) / .8; this.w = q > 0 ? Math.sign(up) * q : 0;
+    const rise = Math.sign(this.cy - y), lift = this.#reach(rise); if (Math.abs(y - this.cy) > lift) this.cy = y + rise * lift;
+    const up = this.lean = (this.cy - y) / lift, q = (Math.abs(up) - .16) / .84; this.w = q > 0 ? Math.sign(up) * Math.min(1, .05 + .95 * q ** 1.3) : 0;
   }
-  level() { this.cy = this.y; this.w = 0; } // взлетели: высоту считаем оттуда, где палец сейчас
+  // Скоро взлёт: высоту считаем оттуда, где палец сейчас. Зовут заранее, вместе с подсказкой: кто потянул палец ещё на земле, взлетит уже вверх.
+  // У самого края экрана места на полный ход нет, там он короче. height: высота экрана
+  level(height = this.height) { this.height = height; this.cy = this.y; this.w = this.lean = 0; }
+  #reach(way) { const { lift } = this.tune; return this.height ? Math.max(20, Math.min(lift, (way > 0 ? this.cy : this.height - this.cy) - 6)) : lift; }
   #keep(p) {
     this.#trail.push(p); while (this.#trail.length > 2 && p.t - this.#trail[1].t > 70) this.#trail.shift();
     this.#path.push(p); while (p.t - this.#path[0].t > 400) this.#path.shift();

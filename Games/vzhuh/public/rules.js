@@ -33,8 +33,8 @@ export class Race {
       steer: 0, drift: 0, charge: 0, level: 0, boost: 0, item: null, roulette: 0, lid: 0, broom: 0, wet: 0, magnet: 0, magnetTo: null, spin: 0, safe: 0,
       rough: false, air: false, wrong: false, place: grid[i] + 1, finished: null,
       shake: null, jam: 0, trick: 0, trickDir: null, tricks: 0, leap: false, draft: 0, shoveIn: 0, shoveDir: 0,
-      lane: 0, fly: false, pitch: 0, slide: 0, // полоса; летит на крыле; куда носом в полёте −1…1; насколько вошёл в занос 0…1 (плавно)
-      push: 0, help: 0, shoving: 0, shoved: false, asks: [], hush: 0, idle: 0, rid: 0, cold: 0, held: false, armed: false, lean: 0, lead: 0, tapAt: -99, clean: false, forked: 0, guide: null, pipe: false, landing: false, ringAt: {}, wing: 0, pad: false, touch: 0, dragged: false, // служебное: картинке не нужно
+      lane: 0, keep: 0, quit: 0, paved: false, fly: false, pitch: 0, slide: 0, // полоса; летит на крыле; куда носом в полёте −1…1; насколько вошёл в занос 0…1 (плавно)
+      push: 0, help: 0, shoving: 0, shoved: false, asks: [], hush: 0, idle: 0, rid: 0, cold: 0, held: false, armed: false, lean: 0, lead: 0, tapAt: -99, clean: false, forked: 0, guide: null, pipe: false, landing: false, ringAt: {}, wing: 0, hover: 0, pad: false, touch: 0, dragged: false, // служебное: картинке не нужно
     }));
     this.#order = [...this.karts].sort((a, b) => a.place - b.place); this.#order.forEach((k, n) => { k.place = n + 1; });
     this.#drivers = racers.map((r, i) => new Driver({ skill: r.human ? .4 : r.skill ?? .5, seed: seed * 131 + i * 17 + 5 }));
@@ -225,7 +225,7 @@ export class Race {
       half = track.road(k.s, lane), sweep = k.broom > 0, spin = k.spin > 0, zone = k.air ? null : track.zone(k.s, lane), ice = zone === 'ice', rate = this.#rate(lane);
     this.#slide(k, tube); k.slide += ((k.drift && k.auto ? 1 : 0) - k.slide) * SLIDING;
     // Скорость
-    const on = k.boost > 0 && !spin; k.rough = !k.air && !tube && Math.abs(k.d) > half + .3;
+    const on = k.boost > 0 && !spin; k.rough = !k.air && !tube && Math.abs(k.d) > half + .3 && !k.paved;
     let top = on ? BOOST.speed : KART.top * (k.rough ? KART.rough : 1); if (sweep) top = ITEMS.broom.speed;
     else if (k.magnet > 0) top = Math.max(top, ITEMS.magnet.speed); if (zone === 'belt' && !spin) top += BELT; top *= this.#pace[lane];
     if (k.wet > 0) top *= ITEMS.cloud.slow; if (k.dragged) top *= ITEMS.magnet.slow;
@@ -235,9 +235,12 @@ export class Race {
     else if (!k.air || k.fly) k.v = Math.max(top, k.v - ((k.v - top) * (k.rough ? 3.5 : 2.5) + 1.5) * TICK);
     // Поворот: руль минус изгиб дороги; часть изгиба карт берёт сам. Отпустил руль: сам выравнивается вдоль дороги
     const g = k.guide, along = k.v * Math.cos(k.h) / Math.max(.35, 1 - curve * aside), power = Math.abs(k.steer), out = Math.sign(k.d), old = k.drift && !k.auto;
-    if (sweep) k.h += (clamp(((tube ? k.d : half * .5 * clamp(curve * 40, -1, 1)) - k.d) * .06, -.4, .4) - k.h) * ease(.15);
+    if (k.fly && !spin && !sweep) { // вертолётик: палец задаёт скорость вбок, а не поворот. Дорогу под собой держит сам, отпустил — повис, у края тормозит заранее
+      const lim = this.#lim(k.s, lane), want = clamp(k.steer * FLY.side, -Math.max(0, lim + k.d) * FLY.soft, Math.max(0, lim - k.d) * FLY.soft);
+      k.h += (Math.asin(clamp(want / Math.max(k.v, FLY.side), -.8, .8)) - k.h) * WING;
+    } else if (sweep) k.h += (clamp(((tube ? k.d : half * .5 * clamp(curve * 40, -1, 1)) - k.d) * .06, -.4, .4) - k.h) * ease(.15);
     else {
-      const turning = spin ? 0 : old ? k.drift * DRIFT.base + k.steer * DRIFT.range : k.steer * KART.turn * (1 + SLIDE.extra * k.slide), free = tube || k.fly || this.joint(k.s, lane), // края здесь нет: не доворачиваем
+      const turning = spin ? 0 : old ? k.drift * DRIFT.base + k.steer * DRIFT.range : k.steer * KART.turn * (1 + SLIDE.extra * k.slide), free = tube || k.fly || this.joint(k.s, lane) && !(k.keep && k.d * k.keep > 0), // края здесь нет: не доворачиваем
         edge = !free && Math.abs(k.d) > half * .8 && k.h * out > 0 && !old ? KART.guard * clamp(power * 3) : 0, // у самого края носом наружу: карт сам доворачивает
         home = !free && Math.abs(k.d) > half ? -out * .14 * (1 - power) : 0, back = spin ? 3 : old ? DRIFT.back : KART.back[0] + (KART.back[1] - KART.back[0]) * power + edge;
       k.h += (turning * (k.fly ? .9 : k.air && !k.drift ? .6 : ice ? ICE.turn : 1) + ((k.human && !k.gone && k.idle > HELP.sleep ? KART.doze : KART.assist) * (g ? track.curve(g.s, g.lane) : bend) - bend) * along * (spin ? .3 : 1) - (k.h + (g ? g.turn + clamp(g.d * CUTS.pull, -.4, .4) : 0) - home) * back * (ice && !edge ? ICE.back : 1)) * TICK;
@@ -251,12 +254,19 @@ export class Race {
   #face(k) { k.h = clamp(k.h, -KART.angle, KART.angle); k.was.h = clamp(k.was.h, -KART.angle, KART.angle); } // та дорога идёт почти поперёк: довернуть нос
   // Насколько карт не хочет ехать вдоль этой полосы: куда смотрит нос и рулит рука (в среднем: дёрганье туда-сюда не в счёт) сверх того, что нужно на её изгиб
   #doubt(k, h, s, lane) { return Math.abs(h + CUTS.hand * (k.lead - (1 - KART.assist) * this.track.curve(s, lane) * k.v / KART.turn)); }
+  // Свернул на срезку: у развилки её край со стороны главной дороги держит, и рывок руля обратно не выкидывает. Передумал: держит руль к главной дольше CUTS.hold секунд
+  // keep: с какой стороны держит (±1, 0 не держит); quit: сколько уже рулит обратно; paved: под колёсами заодно и полотно главной, это не обочина
+  #hold(k, at, j) {
+    if (!k.lane || at !== 1) { k.keep = k.quit = 0; k.paved = false; return; }
+    const main = -Math.sign(this.track.lanes[k.lane].from), lean = (k.steer - (1 - KART.assist) * this.track.curve(k.s, k.lane) * k.v / KART.turn) * main;
+    k.quit = lean > CUTS.lean && !k.spin ? k.quit + TICK : 0; k.paved = !!j && Math.abs(j.d) < this.track.lanes[0].half; k.keep = k.quit > CUTS.hold ? 0 : main;
+  }
   // Развилка и слияние: карт едет по той полосе, вдоль которой смотрит и рулит, а съехал со своего полотна на чужое — сразу по чужой.
   // С главной на срезку у слияния нос не считается: там она уже кончается
   #road(k) {
-    const at = this.joint(k.s, k.lane); k.guide = null; if (!at && !k.lane) { k.forked = 0; return; }
-    const { lanes } = this.track, j = at ? this.track.join(k.s, k.d, k.lane, -4) : null, wish = j && this.#doubt(k, k.h + j.turn, j.s, j.lane) < this.#doubt(k, k.h, k.s, k.lane) - (k.lane ? CUTS.back : CUTS.turn + (CUTS.late - CUTS.turn) * clamp((Math.abs(j.turn) - .12) / .25));
-    if (j && Math.abs(j.d) < lanes[j.lane].half && (Math.abs(k.d) > lanes[k.lane].half || (k.lane || at === 1) && wish)) { this.#move(k, j); this.#face(k); }
+    const at = this.joint(k.s, k.lane); k.guide = null; if (!at && !k.lane) { k.forked = k.keep = k.quit = 0; k.paved = false; return; }
+    const { lanes } = this.track, j = at ? this.track.join(k.s, k.d, k.lane, -4) : null; this.#hold(k, at, j); const wish = j && !k.keep && this.#doubt(k, k.h + j.turn, j.s, j.lane) < this.#doubt(k, k.h, k.s, k.lane) - (k.lane ? CUTS.back : CUTS.turn + (CUTS.late - CUTS.turn) * clamp((Math.abs(j.turn) - .12) / .25));
+    if (j && !k.keep && Math.abs(j.d) < lanes[j.lane].half && (Math.abs(k.d) > lanes[k.lane].half || (k.lane || at === 1) && wish)) { this.#move(k, j); this.#face(k); }
     else {
       if (wish && at === 1) k.guide = j; // до того полотна ещё не доехал, но рулит туда: сам выравнивается уже вдоль него и к его середине
       if (k.lane && at !== 2 && k.forked !== k.lane && (!j || Math.abs(j.d) > lanes[0].half)) { k.forked = k.lane; this.#tell('fork', k.i, { lane: k.lane }); }
@@ -309,8 +319,10 @@ export class Race {
   // Над пропастью держит крыло, что бы ни случилось: оно раскрыто ровно там, где нет дороги. up: палец, без пальца к середине коридора; к концу коридор сам опускает на дорогу
   #glide(k, { low, top }) {
     const { track } = this;
-    if (!k.fly) { k.vy = clamp(track.ramps.find(r => r.fly).high / 13 * k.v, 0, 11); Object.assign(k, { fly: true, air: true, leap: false, trick: 0, tricks: 0, landing: false }); this.#drop(k); this.#tell('glide', k.i); }
-    const hand = k.spin ? 0 : k.wing, want = hand * FLY.climb + (1 - Math.abs(hand)) * clamp(((low + top) / 2 - k.up) * FLY.home, -FLY.climb, FLY.climb);
+    if (!k.fly) { k.vy = clamp(track.ramps.find(r => r.fly).high / 13 * k.v, 0, 11); Object.assign(k, { hover: FLY.start, fly: true, air: true, leap: false, trick: 0, tricks: 0, landing: false }); this.#drop(k); this.#tell('glide', k.i); }
+    // Палец задаёт скорость вверх и вниз. Отпустил: остаётся на той высоте, где был (hover). Пока высоту не трогали, сам поднимается от трамплина к середине
+    const hand = k.spin ? 0 : k.wing; if (hand) k.hover = k.up + k.vy * FLY.glide;
+    const want = clamp(hand ? hand * FLY.climb : (clamp(k.hover, low, top) - k.up) * FLY.home, -Math.min(FLY.climb, Math.max(0, k.up - low) * FLY.soft), Math.min(FLY.climb, Math.max(0, top - k.up) * FLY.soft));
     k.vy += (want - k.vy) * WING; k.up += k.vy * TICK; if (k.up > top) { k.up = top; k.vy = Math.min(0, k.vy); } if (k.up < low) { k.up = low; k.vy = Math.max(0, k.vy); }
     k.pitch = clamp(k.vy / FLY.climb, -1, 1); if (k.finished !== null) return;
     const lap = Math.floor(k.s / track.length);
@@ -319,9 +331,9 @@ export class Race {
 
   #wall(k) {
     const { track } = this, lim = this.#lim(k.s, k.lane), side = Math.sign(k.d), tube = k.lane ? 0 : track.tube(k.s); if (Math.abs(k.d) < lim || tube > FULL) return;
-    const j = !tube && this.joint(k.s, k.lane) ? track.join(k.s, k.d, k.lane, KART.radius) : null; if (j) { this.#move(k, j); return this.#face(k); } // между полосами стенки нет
+    const held = k.keep === side, j = !tube && !held && this.joint(k.s, k.lane) ? track.join(k.s, k.d, k.lane, KART.radius) : null; if (j) { this.#move(k, j); return this.#face(k); } // между полосами стенки нет
     k.d = side * lim; const speed = (k.v * Math.sin(k.h) + (k.shoving ? 0 : k.push)) * side; if (k.shoving && speed <= 0) k.push = 0; if (speed <= 0) return;
-    if (tube || k.fly) { k.h -= k.h * ease(.12); k.push = 0; k.touch = .6; return; } // бить не обо что: дальше просто не пускает. И сразу после посадки или трубы тоже скользит, а не бьётся
+    if (tube || k.fly || held) { k.h -= k.h * ease(.12); k.push = 0; k.touch = .6; return; } // бить не обо что: дальше просто не пускает. И сразу после посадки или трубы тоже скользит, а не бьётся
     const power = clamp(speed / 14);
     if (speed > 2.5 && !k.touch) { k.v *= 1 - (1 - KART.wall) * power; this.#drop(k); this.#tell('wall', k.i, { power }); k.h = -side * .05; k.push = -side * (1 + power * 3); } // дальше скользит вдоль
     else { k.h = side * Math.min(0, k.h * side); k.push = 0; }

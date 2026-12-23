@@ -37,3 +37,7 @@ test('короткое касание это предмет, и свайпом �
 test('полёт: палец вверх поднимает, вбок высоту почти не трогает', () => {
   const s = new Slider(TUNE); s.down(300, 200, 0); s.move(300, 200 - TUNE.lift, 40); assert.equal(s.w, 1); s.level(); assert.equal(s.w, 0); s.move(360, 200 - TUNE.lift + 6, 80); assert.equal(s.w, 0, 'дрожь'); s.move(360, 260, 120); assert.equal(s.w, -1);
 });
+test('взлёт: палец потянули вверх заранее, по подсказке, и он уже поднимает. У края экрана тоже', () => {
+  for (const y of [200, 30, 310]) for (const way of [1, -1]) { const s = new Slider(TUNE); s.down(300, y, 0); s.move(330, y, 20); const { v } = s; s.level(330); assert.equal(s.w, 0, 'сам не тянет'); assert.equal(s.v, v, 'руль не сбился');
+    const to = Math.max(2, Math.min(328, y - way * TUNE.lift)); s.move(330, to, 60); if (Math.abs(to - y) >= 20) assert.equal(s.w, way, `с ${y} в сторону ${way}: ${s.w}`); }
+});

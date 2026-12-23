@@ -85,9 +85,9 @@ export class Stage {
     if (first) { c.yaw = lead; c.turn = 0; c.d = c.was = k.d; c.v = k.v; c.hill = seen; c.up = up; c.lane = lane; c.bank = roll; }
     // Сменилась полоса или d перескочило через потолок трубы: числа прыгнули, место в мире нет. Сдвигаем сглаженное d вслед, а остаток, если он есть, плавно гасим в мире
     const jump = !first && (lane !== c.lane || Math.abs(k.d - c.was) > 5); if (jump) c.d += k.d - c.was; c.lane = lane; c.was = k.d;
-    c.up += (up - c.up) * soft(fly ? 16 : 10, dt); c.up = up - clamp(up - c.up, -.55, .75); A.set(p.x + nx * c.up, p.y + ny * c.up, p.z + nz * c.up);
+    c.up += (up - c.up) * soft(fly ? 9 : 10, dt); c.up = up - clamp(up - c.up, -.55 - c.fly * .6, .75 + c.fly * .6); A.set(p.x + nx * c.up, p.y + ny * c.up, p.z + nz * c.up);
     if (jump) { D.copy(c.last).addScaledVector(c.move, dt).sub(A); if (D.length() < 6) c.off.add(D); } c.off.multiplyScalar(Math.exp(-7 * dt)); if (!first && dt && !jump) c.move.copy(A).sub(c.last).divideScalar(dt); c.last.copy(A); A.add(c.off);
-    const quick = soft(done ? 3 : 6.5, dt); c.yaw += turn(lead - c.yaw) * quick; c.turn += turn((k.h || 0) * .7 + (k.drift || 0) * .08 - c.turn) * quick; c.hill += (seen * .8 + (fly ? (k.pitch || 0) * .1 : 0) - c.hill) * soft(4.5, dt);
+    const quick = soft(done ? 3 : 6.5, dt); c.yaw += turn(lead - c.yaw) * quick; c.turn += turn((k.h || 0) * (.7 - c.fly * .45) + (k.drift || 0) * .08 - c.turn) * quick; c.hill += (seen * .8 + (fly ? (k.pitch || 0) * .1 : 0) - c.hill) * soft(4.5, dt);
     // Крен: полный оборот остаётся непрерывным и через потолок. При calm на стенке меньше и мягче
     c.bank += turn(roll - (calm ? Math.sin(roll) * .45 : 0) - c.bank) * soft(calm ? 4.5 : 9, dt);
     c.v += (k.v - c.v) * soft(2.6, dt); c.d += (k.d - c.d) * soft(9, dt); c.fast += (clamp((k.v - 12) / (KART.top - 12)) - c.fast) * soft(3, dt); c.fly += ((fly ? 1 : 0) - c.fly) * soft(2.6, dt);

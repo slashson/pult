@@ -37,14 +37,14 @@ function card(el, { mark, title = '', text = '' }, state = '') {
 function look() {
   const play = d.kind === 'race', need = play && MARKS[d.need] ? d.need : null; // need: стрелка, которой сбивают дебафф
   stage.classList.toggle('whole', !play); stage.style.setProperty('--c', color);
-  if (play) card(left, d.fly ? { mark: 'all', title: 'Лети!', text: 'Вбок: руль. Вверх и вниз: высота' } : { mark: 'move', title: 'Руль', text: 'Веди пальцем вбок. Газ сам' });
+  if (play) card(left, d.fly ? { mark: 'all', title: 'Лети!', text: 'Куда палец, туда и летишь. Отпусти: зависнет' } : { mark: 'move', title: 'Руль', text: 'Веди пальцем вбок. Газ сам' });
   card(right, !play ? d : need ? { mark: need, title: 'Стряхни!', text: 'Смахивай по стрелкам' } : { mark: 'tap', title: 'Предмет', text: 'Коснись: вперёд. Смахни вниз: назад, вбок: толчок' }, need ? 'ready' : '');
 }
 Phone.on('data', next => {
   if (!next) return;
   const old = d; d = next; color = d.color ?? color;
   if (old && old.kind !== d.kind) { drop(); hush(); }
-  if (d.fly && !old?.fly) slider.level();
+  if (d.fly && !old?.fly && walker !== null) slider.level(H); // fly: 1 скоро взлёт, 2 летит
   if (!old) layout(); look();
   if (old && old.go !== d.go) { told = ''; tell(true); } // отсчёт кончился, а палец уже лежит: сразу говорим, где он
 });
@@ -75,7 +75,7 @@ function heard(m, f) {
 }
 // Ведёт тот палец левой половины, который двигается. Ладонь лежит ближе к краю: если телефон засчитал и её, ползунок она у пальца не отберёт
 let was = 0, brink = false; // в какую сторону шёл и упёрся ли в край: телефон вздрагивает один раз
-function lead(id, x, y) { const old = fingers.get(walker); if (old) old.from = [old.x, old.y]; walker = id; was = 0; brink = false; slider.down(x, y); Phone.vibrate(8); }
+function lead(id, x, y) { const old = fingers.get(walker); if (old) old.from = [old.x, old.y]; walker = id; was = 0; brink = false; slider.down(x, y); if (d.fly) slider.level(H); Phone.vibrate(8); }
 function walk(x, y) {
   slider.move(x, y);
   const way = Math.sign(slider.v), full = Math.abs(slider.v);
@@ -157,10 +157,10 @@ function tail(path, now, width) {
 function frame(now) {
   requestAnimationFrame(frame); if (!d) return;
   for (const f of fingers.values()) f.strokes?.tick(now);
-  const thumb = fingers.get(walker); knob.classList.toggle('on', !!thumb);
+  const thumb = fingers.get(walker); knob.classList.toggle('on', !!thumb); knob.classList.toggle('fly', !!d.fly);
   if (thumb) { // капсула над кончиком пальца. У верхнего края экрана выше некуда, поэтому она прижимается к нему
-    const x = Math.max(100, Math.min(W - 100, slider.c)), y = Math.max(36, slider.y - 78);
-    knob.style.transform = `translate(${x}px, ${y}px)`; knob.firstElementChild.style.transform = `translateX(${slider.knob * 56}px)`; knob.classList.toggle('go', !!slider.v);
+    const x = Math.max(100, Math.min(W - 100, slider.c)), y = d.fly ? Math.max(76, slider.y - 118) : Math.max(36, slider.y - 78), tall = d.fly ? -slider.lean * 44 : 0;
+    knob.style.transform = `translate(${x}px, ${y}px)`; knob.firstElementChild.style.transform = `translate(${slider.knob * (d.fly ? 44 : 56)}px, ${tall}px)`; knob.classList.toggle('go', !!slider.v || !!d.fly && !!slider.w);
   }
   c.clearRect(0, 0, W, H);
   const light = right.classList.contains('ready') ? '#2a1020' : '#f4f1ea';
