@@ -3,6 +3,7 @@ import {T,pi,clamp,smooth,group,add,box,ball,tube,lit,sign} from './model.js'
 import {arena} from './arenas.js'
 import {pastaFinish} from './kitchen.js'
 import {cartFinish} from './lidl.js'
+import {duckFinish} from './homestudio.js'
 import {fighter,aimAt} from './fighters.js'
 import {effects} from './fx.js'
 import {crowd} from './crowd.js'
@@ -58,7 +59,7 @@ function props(){
   tube(stamp,0x751727,0,.653,0,.195,.92,.376)
   ball(stamp,0xcd2830,0,1.126,0,.472,.323,.445)
   sign(stamp,'BEZAHLT',0,0,.957,1.616,.388,'#ffe9a4','#812017')
-  const pasta=pastaFinish(all),cart=cartFinish(all)
+  const pasta=pastaFinish(all),cart=cartFinish(all),duck=duckFinish(all)
   const debris=Array.from({length:52},(_,j)=>{
     const p=group(spray)
     const drop=ball(p,j%2?0x2daeea:0x9fe5fb,0,0,0,.066,.192,.066)
@@ -67,15 +68,16 @@ function props(){
     const noodle=box(p,j%2?0xffba24:0xffe154,0,0,0,.042,.38,.042)
     // Покупки: апельсины, банки, пачки и бутылки.
     const food=[()=>ball(p,0xff8a1c,0,0,0,.13),()=>tube(p,0xd0202a,0,0,0,.08,.22),()=>box(p,0xffd21a,0,0,0,.24,.3,.1),()=>tube(p,0x2f8a45,0,0,0,.04,.36,.07)][j%4]()
-    return {p,drop,card,paper,noodle,food}
+    const crumb=j%3?box(p,0x2b2d36,0,0,0,.17,.17,.12):ball(p,0xffc81f,0,0,0,.05,.17,.02)
+    return {p,drop,card,paper,noodle,food,crumb}
   })
   return (g,loss,move)=>{
     all.visible=g.phase==='result'&&g.fatal
     if(!all.visible)return
     const t=g.time-g.since-(g.stage===0?.09:.34),s=loss?-1:1,x=home[loss]
-    const pier=g.stage===0,office=g.stage===2,kitchen=g.stage===3,lidl=g.stage===4
+    const pier=g.stage===0,office=g.stage===2,kitchen=g.stage===3,lidl=g.stage===4,room=g.stage===5
     carton.visible=g.stage===1;stamp.visible=office
-    pasta(kitchen,x,t,move,calm);cart(lidl,x,s,t,move,calm)
+    pasta(kitchen,x,t,move,calm);cart(lidl,x,s,t,move,calm);duck(room,x,s,t,move,calm)
     const crash=smooth((t-.18)/.536),escape=smooth((t-1.184)/1.52)
     if(pier){
       const f=clamp((t-.149)/1.186)
@@ -95,9 +97,9 @@ function props(){
     const time=(t-(pier?1.194:.66))
     spray.visible=time>=0&&time<2.6
     spray.position.set(pier?x-s*.71:x,pier ? 0.03:kitchen?1.44:1,pier?-5.34:.326)
-    if(spray.visible)debris.forEach(({p,drop,card,paper,noodle,food},j)=>{
+    if(spray.visible)debris.forEach(({p,drop,card,paper,noodle,food,crumb},j)=>{
       drop.visible=pier;food.visible=lidl;paper.visible=office;card.visible=carton.visible
-      noodle.visible=kitchen
+      noodle.visible=kitchen;crumb.visible=room
       const u=time/(1.3+(j%8)*.16),a=j*2.4,r=(.86+j%7*.514)*u
       p.position.set(Math.sin(a)*r,4*u*(1-u)*(1.6+j%9*.26)-u*.965,Math.cos(a)*r)
       p.rotation.set(u*4+a,u*3,a+u*5)
@@ -113,7 +115,8 @@ const scraps=[
   {colors:[0xcf9450,0xe8b26a,0xffcc00,0xd41020],shape:[.24,.2,.02]},
   {colors:[0xfff6dc,0xf1e3b8,0xffffff,0x97be92],shape:[.26,.36,.012]},
   {colors:[0xffc333,0xffe78a,0xffa726],shape:[.036,.23,.036]},
-  {colors:[0xd9772a,0xb8551f,0xe0a03a,0x7d4a22],shape:[.2,.17,.012]}
+  {colors:[0xd9772a,0xb8551f,0xe0a03a,0x7d4a22],shape:[.2,.17,.012]},
+  {colors:[0x2b2d36,0x3a3d48,0x1f2027,0xffc81f],shape:[.15,.15,.1]}
 ]
 let kick=0,twist=0,jolt=0,streaks=0
 const at=new T.Vector3(),tip=new T.Vector3()
@@ -137,7 +140,7 @@ function react(g,e,rigs){
       const x=to.spots.feet().x
       fx.ring(at,e.last?4.2:2.1,color,e.last?.4:.26);fx.ring(at,e.last?5.4:3,0xffffff,.5,true);fx.puff(x,.2,e.last?22:10,e.last?1.7:1)
       fx.debris(x+dir*.4,.2,-.7,e.last?22:7,heat.colors,heat.shape,e.last?1.1:.75)
-      set?.jolt?.(e.last?1:.5)
+      set?.jolt?.(e.last?1:.5,g.round)
     }
     kick=Math.max(kick,e.last?1:e.heavy?.62:e.light?.08:.2);twist=dir*(e.last?1:e.heavy?.6:.14)
     jolt=Math.max(jolt,e.last?1:e.heavy?.55:e.light?.07:.18);set?.people?.cheer(e.last?1.3:e.heavy?.7:e.light?.1:.24)
@@ -235,14 +238,14 @@ function build(g,f,i){
 function place(stage){
   if(!sets[stage]){
     const s=sets[stage]=arena(stage)
-    s.scene.environment=surroundings(stage,[[0xff6f7c,0x5a2638,0xff7a3c,0x5fd0ff,0xffd9c0],[0x7f9cc4,0x3a4250,0xffc257,0x7fdcff,0xeaf6ff],[0xffd59a,0x5b4636,0xffb45e,0x8fd8ff,0xfff2d8],[0xb5b6d7,0x354fff,0x7291ff,0xffbf93,0xe3fff9],[0x4a5f94,0x2a2c38,0xff9440,0xffcf8a,0xdcebff]][stage])
-    if(stage!==3)s.people=crowd(s.scene,stage,colors)
+    s.scene.environment=surroundings(stage,[[0xff6f7c,0x5a2638,0xff7a3c,0x5fd0ff,0xffd9c0],[0x7f9cc4,0x3a4250,0xffc257,0x7fdcff,0xeaf6ff],[0xffd59a,0x5b4636,0xffb45e,0x8fd8ff,0xfff2d8],[0xb5b6d7,0x354fff,0x7291ff,0xffbf93,0xe3fff9],[0x4a5f94,0x2a2c38,0xff9440,0xffcf8a,0xdcebff],[0x8a96a8,0x2c2d33,0xcfdcf0,0xf2e6d2,0xe8eef8]][stage])
+    if(stage!==3&&stage!==5)s.people=crowd(s.scene,stage,colors)
   }
   return sets[stage]
 }
 // Цвет кадра: у каждой арены свой.
 function grade(stage){
-  const [shade,tint]=stage==='pick'?[[.94,.95,1.08],[1.03,1,.97]]:[[[.95,.9,1.1],[1.05,1,.94]],[[.9,.97,1.1],[1.05,1.01,.92]],[[.95,.97,1.02],[1.04,1.01,.94]],[[.9,.91,1.14],[1.03,1,.99]],[[.86,.95,1.16],[1.04,1.01,.95]]][stage]
+  const [shade,tint]=stage==='pick'?[[.94,.95,1.08],[1.03,1,.97]]:[[[.95,.9,1.1],[1.05,1,.94]],[[.9,.97,1.1],[1.05,1.01,.92]],[[.95,.97,1.02],[1.04,1.01,.94]],[[.9,.91,1.14],[1.03,1,.99]],[[.86,.95,1.16],[1.04,1.01,.95]],[[.93,.97,1.07],[1.03,1.01,.98]]][stage]
   lens.shade.value.set(...shade);lens.tint.value.set(...tint)
 }
 function headshot(rig,i,environment){
@@ -287,6 +290,7 @@ export function prepare(g){
     set.tick(1.2,0);set.people?.step(1.2,0)
     if(stage===3)aim(2.4,2.65,7.2,-.55,1.55,-1.8)
     else if(stage===4)aim(-2.4,2.5,4.4,-3.6,1.9,-9)
+    else if(stage===5)aim(-.5,2.1,5.6,-.75,1.95,-4)
     else aim(.6,2.3,10.4,0,2.15,-1)
     grade(stage);pool.render(set.scene,camera);post.render(set.scene,camera)
     card.getContext('2d').drawImage(canvas,0,0,560,315);return card
@@ -336,7 +340,7 @@ export function render(g){
     if(phase==='intro'&&dg>0&&g.time-g.since>.78&&g.time-dg-g.since<=.78){fx.puff(home[i],.2,14,1.3);fx.ring(spots.feet(),2.6,f.player.color,.5,true);jolt=.5;set.people?.cheer(.6)}
     if(f.react?.name==='super'||f.react?.name==='fall'){
       const a=g.time-f.react.at,land=f.react.name==='super'?.62:.7
-      if(a>=land&&a-dg<land){fx.puff(spots.chest().x,.1,20,1.6);jolt=Math.max(jolt,.6);set.jolt?.(.5)}
+      if(a>=land&&a-dg<land){fx.puff(spots.chest().x,.1,20,1.6);jolt=Math.max(jolt,.6);set.jolt?.(.5,g.round)}
     }
   })
   // Жар в воздухе, как на обложке.

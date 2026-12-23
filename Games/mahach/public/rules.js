@@ -4,7 +4,8 @@ export const stages=[
   {name:'Сортировка DHL',short:'DHL',place:'НОЧНАЯ СМЕНА  /  ТЕРМИНАЛ 04',fatal:'Экспресс-доставка',seq:['right','down','right']},
   {name:'Налоговая консультация',short:'Налоговая',place:'БУХГАЛТЕРИЯ  /  31 ДЕКАБРЯ',fatal:'Печать поставлена',seq:['up','right','up']},
   {name:'Кухня Вовико',short:'Кухня',place:'ДОМА  /  ПОЛНОЧЬ',fatal:'Паста готова!',seq:['down','left','up']},
-  {name:'Парковка Lidl',short:'Lidl',place:'ВАЙБЛИНГЕН  /  ДОЖДЛИВЫЙ ВЕЧЕР',fatal:'В корзину!',seq:['left','down','right'],rain:true}
+  {name:'Парковка Lidl',short:'Lidl',place:'ВАЙБЛИНГЕН  /  ДОЖДЛИВЫЙ ВЕЧЕР',fatal:'В корзину!',seq:['left','down','right'],rain:true},
+  {name:'Домашняя студия',short:'Студия',place:'У СЕБЯ В КОМНАТЕ  /  ПАСМУРНЫЙ ДЕНЬ',fatal:'Кря!',seq:['up','left','down']}
 ]
 export const directions=['left','up','right','down']
 // Отрезки боя сменяют друг друга для обоих сразу. lines — подсказки внизу экрана, каждый раз следующая.
@@ -36,7 +37,7 @@ export const heroes=[
   {id:'granny',name:'Бабушка',tag:'Мастер скалки',special:'Раскатка',tip:'Удар скалкой пробивает защиту.'},
   {id:'hardhat',name:'Курьер',tag:'Стальная каска',special:'Тяжёлый груз',tip:'Подними посылку над головой и обрушь её на соперника.'},
   {id:'voviko',name:'Вовико',tag:'1,74 м',special:'Удар в полёте',tip:'Пробей блок ударом ноги в прыжке.'},
-  {id:'dimos',name:'DiMos (SoAmI)',short:'DiMos',tag:'DJ  •  BW Post  •  1,85 м',special:'Бас-дроп',
+  {id:'dimos',name:'DiMos (SoAmI)',short:'DiMos',voice:'Димос',tag:'DJ  •  BW Post  •  1,85 м',special:'Бас-дроп',
     tip:'Работает в BW Post. Пишет музыку, иногда рэп. Звуковая волна пробивает блок.'}
 ]
 export const profile=f=>heroes.find(h=>h.id===f.hero)

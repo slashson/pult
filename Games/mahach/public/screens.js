@@ -220,7 +220,8 @@ export function pick(g,view,dt){
 }
 
 /* ---------- выбор арены ---------- */
-const card={w:320,h:180,gap:26,y:768}
+// Шесть арен помещаются в ряд только уже прежних.
+const card={w:280,h:158,gap:22,y:782}
 export function select(g,view){
   const arena=stages[g.stage]
   fade(0,400,false,.97);fade(620,460,true,.96)

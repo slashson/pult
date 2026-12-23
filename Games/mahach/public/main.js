@@ -4,6 +4,7 @@ import {tone,impact,bell,ending,whoosh,clang,roar,beat,rainfall} from './sound.j
 import {prepare,render} from './scene.js'
 import {pairUp,think,levels} from './bot.js'
 import {lobby} from './lobby.js'
+import {announce,warm} from './announcer.js'
 
 // Один телефон — второй боец за компьютером. Состав решается при загрузке и до конца матча не меняется.
 const crew=pairUp(Pult.players),solo=!!crew[1].bot
@@ -30,7 +31,7 @@ function pace(){
   if(game.real<game.stop)return 0
   return game.real<game.slow?game.rate:1
 }
-const tell=(type,data)=>{game.events.push({type,...data});if(game.events.length>60)game.events.shift()}
+const tell=(type,data)=>{game.events.push({type,...data});if(game.events.length>60)game.events.shift();announce(game,type,data)}
 function pop(f,str,kind='say'){
   game.pops=game.pops.filter(p=>game.real-p.at<1.6)
   game.pops.push({id:f?f.id:-1,text:str,kind,at:game.real,n:game.pops.length})
@@ -71,7 +72,7 @@ function combo(f){
 const loose=f=>Object.assign(f,{want:0,down:false,held:false,palm:0,cover:false}) // пальцев на телефоне нет
 function reset(f){
   loose(f)
-  Object.assign(f,{hp:100,energy:0,injury:'',guard:0,guardAt:-9,stamina:1,spent:false,restedAt:-9,ready:0,swift:0,dazed:0,chain:0,last:-5,hit:-5,dir:'',
+  Object.assign(f,{hp:100,energy:0,injury:'',guard:0,guardAt:-9,early:null,stamina:1,spent:false,restedAt:-9,ready:0,swift:0,dazed:0,chain:0,last:-5,hit:-5,dir:'',
     move:null,react:null,pending:[],queue:[],counter:0,streak:0,streakAt:-5,rage:false,cursor:0,seq:[],pattern:0,error:-1,drawn:false,ink:[],note:null,wakes:0,
     x:home(f),vx:0,kick:0,walk:0,gait:0,lunge:0,step:0,dashed:-9,hop:null,farAt:-9,heard:game.real})
 }
@@ -187,14 +188,25 @@ function shield(f,dt){
   const t=game.time
   if(f.palm&&!f.held&&t-f.palm>.3)f.palm=0 // лежит, но не держит: палец ползёт, это не блок
   if(f.held&&!f.spent&&!f.cover){
-    if(f.stamina>LEAST){f.cover=true;f.guardAt=f.palm||t;tone(290,.12,'triangle')}
-    else f.spent=true
+    if(f.stamina>LEAST){
+      f.cover=true;f.guardAt=f.palm;tone(290,.12,'triangle') // остался лежать после своего удара: palm 0, такой щит не парирует
+      // Удар пришёл, пока телефон решал, щит это или касание. Щит: закрылись вовремя.
+      const e=f.early;f.early=null
+      if(e&&e.palm===f.palm){Object.assign(e.by,{pending:e.by.pending.filter(p=>p.power),chain:0});game.pops=game.pops.filter(p=>p.id!==f.id||p.text!=='БЛОК');parry(f,e.by,e.more);tell('block',{by:e.by.id,to:f.id,perfect:true,name:e.name})}
+    }else f.spent=true
   }
   if(!f.held&&f.cover){f.cover=false;f.restedAt=t}
   if(!f.cover){if(t-f.restedAt>.4)f.stamina=Math.min(1,f.stamina+dt/1.8);return}
   f.stamina=Math.max(0,f.stamina-dt/1.6)
   if(f.stamina){if(!busy(f))f.guard=t+.14;return}
   f.cover=false;f.spent=true;f.palm=0;f.restedAt=t;tone(180,.2,'triangle',90);f.player.vibrate([12,40,12])
+}
+// Парирование: нападающий открыт почти на секунду, отвечать можно сразу.
+function parry(f,by,more){
+  const t=game.time
+  f.counter=t+1.8;charge(f,more);f.player.vibrate([40,30,90])
+  daze(by,'parried',.9);by.ready=Math.max(by.ready,t+1);f.ready=t;f.dazed=t
+  freeze(.1);slow(.55,.35);pop(f,'ПАРИРОВАНИЕ!','gold');clang(true);roar(.4)
 }
 // Палец лёг или поднялся. Закрыт сразу: щит на экране поднимется чуть позже, когда станет понятно, что это не свайп.
 function touch(f,down){
@@ -299,17 +311,17 @@ function connect(f,h){
   }
   const palm=b.palm&&b.stamina>LEAST&&!busy(b)
   if((b.guard>t||palm)&&!h.power){
-    // Парирование: палец лёг в последний миг, но не случайно. Кто только что бил, лишь коснулся перед своим свайпом
-    // или поднимал щит меньше 0,8 секунды назад, тот просто закрылся: ритмом «положил, поднял» не парируют.
-    const from=b.guard>t?b.guardAt:b.palm,perfect=t-from>.07&&t-from<=.22&&t-b.last>.45&&from-b.restedAt>.8
+    // Парирование: палец лёг в последний миг и остался щитом. Кто только что бил или поднимал щит меньше 0,8 секунды назад,
+    // тот просто закрылся: ритмом «положил, поднял» не парируют. Касание это или щит, телефон скажет чуть позже: тогда решит shield.
+    const up=b.guard>t,from=up?b.guardAt:b.palm,early=t-from>.07&&t-from<=.22&&t-b.last>.45&&from-b.restedAt>.8
+    const perfect=early&&(up||b.held),points=h.light?2:8
     cancel();f.chain=0
-    b.counter=t+(perfect?1.8:1.4);daze(b,'block',.16);b.kick+=ahead(f)*(h.light?.5:1.6)
-    charge(b,perfect?16:h.light?2:8);b.player.vibrate(perfect?[40,30,90]:50)
-    if(perfect){
-      daze(f,'parried',.9);f.ready=Math.max(f.ready,t+1);b.ready=t;b.dazed=t
-      freeze(.1);slow(.55,.35);pop(b,'ПАРИРОВАНИЕ!','gold');clang(true);roar(.4)
-    }else{
+    b.counter=t+1.4;daze(b,'block',.16);b.kick+=ahead(f)*(h.light?.5:1.6)
+    if(perfect)parry(b,f,16)
+    else{
+      charge(b,points);b.player.vibrate(50)
       freeze(h.light?.02:.05);pop(b,'БЛОК');clang(false)
+      if(early)b.early={by:f,palm:b.palm,more:16-points,name:h.name}
     }
     tell('block',{by:f.id,to:b.id,perfect,name:h.name});return
   }
@@ -412,7 +424,7 @@ Pult.on('message',({player,data:m})=>{
 let thaw=false
 Pult.on('pause',()=>{thaw=true;fighters.forEach(loose)})
 Pult.on('leave',()=>finish(true))
-Pult.on('start',()=>{game.running=true;beat(0)})
+Pult.on('start',()=>{game.running=true;beat(0);announce(game,'start')})
 fighters.forEach(f=>{reset(f);show(f)})
 prepare(game);render(game)
 // Проверка гоняет время пачками по несколько шагов за кадр, рисовать хватает последний.
@@ -463,4 +475,4 @@ Pult.loop(raw=>{
   fighters.forEach(show)
   draw()
 })
-Pult.ready()
+Pult.ready();warm()

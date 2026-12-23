@@ -4,6 +4,7 @@ import {moves} from './public/moves.js'
 import {pairUp,think,levels} from './public/bot.js'
 import {lobby} from './public/lobby.js'
 import {FIGURES,shape} from './public/gestures.js'
+import {announce,warm} from './public/announcer.js'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 const {stages,modes,durations,heroes,ring,ahead,directions,figures}=rules
@@ -12,6 +13,8 @@ let seed=Number(process.argv[2])||1
 Math.random=()=>{seed=seed+0x6d2b79f5|0;let x=Math.imul(seed^seed>>>15,1|seed);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296}
 const code=fs.readFileSync(new URL('./public/main.js',import.meta.url),'utf8').replace(/^import .*$/gm,'')
 const noop=()=>{}
+// Диктор: heard — что он сказал, ready — что игра попросила приготовить.
+const heard=[],ready=new Set();globalThis.Pult={audio:{say:async text=>(heard.push(text),true),prepare:list=>list.forEach(text=>ready.add(text))}}
 const KINDS=['fight','draw','menu','wait'],MARKS=['move','swipe','seq','side','all','tall','tap','up','wait','check','square','bolt']
 // Телефон показывает только то, что умеет, и слова на нём короткие.
 function page(p){
@@ -26,7 +29,7 @@ function start(stop='arena',{people=2,disk={},calm=false}={}){
   let tick,count=0,scores,final,beat=0
   const pult={players,settings:{calm},ready:noop,on:(ev,cb)=>events[ev]=cb,loop:cb=>tick=cb,finish:r=>{count++;final=r;scores=r.scores?.map(s=>s.score)},
     storage:{get:(k,d)=>disk[k]??d,set:(k,v)=>{disk[k]=v}}}
-  const kit={Pult:pult,render:noop,prepare:noop,tone:noop,bell:noop,impact:noop,ending:noop,whoosh:noop,clang:noop,roar:noop,beat:noop,rainfall:noop,...rules,moves,pairUp,think,levels,lobby}
+  const kit={Pult:pult,render:noop,prepare:noop,tone:noop,bell:noop,impact:noop,ending:noop,whoosh:noop,clang:noop,roar:noop,beat:noop,rainfall:noop,...rules,moves,pairUp,think,levels,lobby,announce,warm}
   const game=Function(...Object.keys(kit),code+';return game')(...Object.values(kit))
   const [one,two]=game.fighters,say=(i,data)=>events.message({player:players[i],data})
   // Пальцы: v — ползунок, r — правый палец (0 поднят, 1 лежит, 2 держит блок). Пока лежат, телефон повторяет это раз в 0,3 секунды.
@@ -162,7 +165,7 @@ m=start();m.fight();m.block(1);m.run(.3);m.swipe(0,'up');m.run(.3)
 assert.equal(m.two.hp,100);assert.equal(m.two.energy,8);assert.equal(m.two.react.name,'block');assert(m.look(1).shield)
 m.free(1);m.swipe(1,'right');m.run(.45);assert.equal(m.one.hp,93,'ответ после блока сильнее на пять')
 // Парирование: палец лёг в последний миг, щит на экране ещё не поднялся.
-m=start();m.fight();m.swipe(0,'up');m.run(.05);m.hand(1,{r:1});m.run(.3);assert.equal(m.two.hp,100);assert.equal(m.one.react.name,'parried');assert.equal(m.two.energy,16)
+m=start();m.fight();m.swipe(0,'up');m.run(.05);m.block(1);m.run(.16);assert.equal(m.two.hp,100);assert.equal(m.one.react.name,'parried');assert.equal(m.two.energy,16)
 const dazed=m.one.last;m.swipe(0,'up');m.run(.1);assert.equal(m.one.last,dazed,'после парирования бить нельзя')
 // Частые касания не парируют: кто сам только что бил, тот просто закрылся.
 m=start();m.fight();let parried=0;for(let k=0;k<240;k++){if(k%16===0)m.hand(1,{r:1});if(k%16===5){m.hand(1,{r:0});m.tap(1)}if(k%50===0)m.swipe(0,['up','right'][k/50%2]);m.run(1/60);parried+=m.game.events.splice(0).filter(e=>e.type==='block'&&e.perfect).length}assert(parried<=1,'касаниями парируют: '+parried)
@@ -184,6 +187,16 @@ for(let k=0;k<12;k++){m.swipe(0,['up','right'][k%2]);m.run(.1);m.hand(1,{r:1});m
 assert.equal(own,0,'свой свайп парирует: '+own);own=0
 m=start();m.fight('keys');for(let k=0;k<6;k++){m.game.left=9;const [a,b,c]=m.one.seq;m.swipe(0,a);m.run(.1);m.swipe(0,b);m.run(.1);m.hand(1,{r:1});m.run(.02);m.swipe(0,c);m.run(.05);m.two.ready=m.game.time+.4;m.swipe(1,m.two.seq[m.two.cursor]);m.run(1);m.hand(1,{r:0});m.run(1.6);own+=perfect(m);m.one.hp=m.two.hp=100}
 assert.equal(own,0,'своя стрелка парирует: '+own)
+// Касание и медленный свайп, начатые перед самым ударом: телефон ещё не знает, что это не щит.
+for(const lead of [.06,.08,.1,.12])for(const long of [.1,.13])for(const tap of [true,false]){m=start();m.fight();m.swipe(0,'up');m.run(.14-lead);m.hand(1,{r:1});m.run(long);tap?m.tap(1):m.swipe(1,'left');m.hand(1,{r:0});m.run(1);if(long>lead+.02)assert.equal(m.two.hp,100);own+=perfect(m)}
+assert.equal(own,0,'касание парирует: '+own)
+// Тот же миг, но палец остался лежать: это щит, и он парирует. Лёг раньше или позже — обычный блок.
+for(const lead of [.08,.1,.12,.15,.18]){m=start();m.fight();m.two.x=1;m.swipe(0,'up');const wait=lead-.14;if(wait>0){m=start();m.fight();m.hand(1,{r:1});m.run(wait);m.swipe(0,'up');m.run(.14-wait);m.hand(1,{r:2});m.run(.3)}else{m.run(-wait);m.block(1);m.run(.3)}assert.equal(perfect(m),1,'щит за '+lead);assert.equal(m.one.react.name,'parried');assert.equal(m.two.energy,16);assert.deepEqual(m.game.pops.filter(p=>p.id===m.two.id).map(p=>p.text),['ПАРИРОВАНИЕ!'],'щит за '+lead)}
+// Провёл стрелку и оставил палец лежать: это щит, но лёг он давно.
+m=start();m.fight('keys');m.hand(1,{r:1});m.run(.05);m.swipe(1,m.two.seq[0]);m.run(.2);m.hand(1,{r:2});m.run(1/60);m.one.cursor=2;m.swipe(0,m.one.seq[2]);m.run(.3);assert.equal(perfect(m),0,'палец остался после стрелки');assert.equal(m.two.hp,100)
+for(const lead of [.03,.3]){m=start();m.fight();if(lead>.14){m.block(1);m.run(lead-.28);m.swipe(0,'up');m.run(.4)}else{m.swipe(0,'up');m.run(.14-lead);m.block(1);m.run(.3)}assert.equal(perfect(m),0,'обычный блок за '+lead);assert.equal(m.two.hp,100);assert.equal(m.two.energy,8)}
+// Пока телефон решал, нападающий начал следующий удар: парирование отменяет и его.
+m=start();m.fight();m.swipe(0,'up');m.run(.05);m.hand(1,{r:1});m.run(.1);m.one.pending.push({at:m.game.time+.12,damage:2,name:'left1',dir:'left',kind:'swipe'});m.run(.04);m.hand(1,{r:2});m.run(.5);assert.equal(m.two.hp,100);assert.equal(m.one.react.name,'parried');assert.equal(m.one.pending.length,0)
 // Кладёт и поднимает палец по ритму, не глядя на экран: закрывается, но почти не парирует.
 m=start();m.fight();m.chase(0);for(let k=0;k<1800;k++){if(k%30===0)m.hand(1,{r:1});if(k%30===8)m.hand(1,{r:2});if(k%30===21)m.hand(1,{r:0});if(k%47===0)m.swipe(0,['up','right','left'][k/47%3]);m.game.left=9;m.one.hp=m.two.hp=100;m.run(1/60);sure+=perfect(m)}assert(sure<=2,'ритмом парируют: '+sure)
 done('парирование только нарочно: не свайпом, не стрелкой и не по ритму')
@@ -345,6 +358,22 @@ for(const phase of ['menu','pick','select','intro','fight','knock','trace','resu
 }
 done('соло: супер, стрелки, фаталити, выход в любой момент')
 
+/* ---------- диктор ---------- */
+const later=()=>new Promise(setImmediate) // фразы подряд ждут друг друга
+heard.length=0;m=start();m.fight();assert.deepEqual(heard,['Махач!','Бабушка','Курьер','Раунд один.','Бой!'])
+m.during('keys');assert.equal(heard.at(-1),'Комбинации!');m.during('swipe');assert.equal(heard.at(-1),'Удары!')
+m.one.energy=100;m.power(0);m.run(.1);assert.equal(heard.at(-1),'Раскатка!');m.during('keys');m.during('swipe');m.two.hp=1;m.one.hp=60;m.chase(0);while(m.game.phase==='fight'){m.swipe(0,'up');m.run(.1)}
+assert.equal(heard.at(-1),'Нокаут!');m.until('trace');assert.equal(heard.at(-1),'Добивай!');m.run(1.2);m.draw(0,'square');m.free(0);for(const d of stages[0].seq){m.run(.12);m.swipe(0,d)}
+await later();assert.deepEqual(heard.slice(-2),['Фаталити!','Побеждает Бабушка!']);m.until('fight');assert.deepEqual(heard.slice(-2),['Раунд два.','Бой!'])
+// Никто не упал: рисуют наперегонки. Не вышло ни у кого, и это ничья.
+m.game.beat=4;m.game.left=.01;m.until('trace');assert.equal(heard.at(-1),'Кто быстрее?');m.until('result');await later();assert.equal(heard.at(-1),'Ничья!')
+m.until('fight');m.during('swipe');m.two.hp=1;m.one.hp=100;m.chase(0);while(m.game.phase==='fight'){m.swipe(0,'up');m.run(.1)}assert.equal(heard.at(-1),'Идеально!')
+// Третий раунд взял один, а бой другой: имени нет, счёт покажет PALY.
+for(const [one,two,by,word] of [[2,1,0,'Побеждает Бабушка!'],[1,2,1,'Побеждает Курьер!'],[2,1,1,'Бой окончен!'],[1,1,1,'Бой окончен!'],[1,0,undefined,'Бой окончен!'],[1,1,undefined,'Ничья!']]){
+  m.one.wins=one;m.two.wins=two;m.game.round=3;announce(m.game,'result',{by});assert.equal(heard.at(-1),word)
+}
+done('диктор: каждое событие названо, новое обрывает прошлое')
+
 /* ---------- случайные матчи ---------- */
 // Любые касания, любая частота кадров, все герои, арены и уровни.
 let played=0
@@ -365,4 +394,7 @@ for(let n=0;n<120;n++){
   }
   assert(t<600,'матч не кончился');m.outcome();assert(m.one.wins+m.two.wins<=3);played++
 }
+// Всё, что диктор сказал за эти матчи, приготовлено заранее. Имён игроков и цифр в его словах нет.
+await later();for(const text of heard)assert(ready.has(text),'не приготовлено: '+text);for(const text of ready)assert(/^[А-ЯЁ][а-яё А-ЯЁ-]*[.!?]?$/.test(text)&&text.length<=30,text)
+assert(ready.size<=40&&[...ready].join('').length<500,'фраз '+ready.size)
 done(played+' случайных матчей: вдвоём и против компьютера')

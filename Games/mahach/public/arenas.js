@@ -1,5 +1,6 @@
 import {wet} from './post.js'
 import {kitchen} from './kitchen.js'
+import {homestudio} from './homestudio.js'
 import {lidl} from './lidl.js'
 import {T,pi,group,add,box,ball,tube,link,hoop,paint,lit,sign,shadow,texture,glow,batch,mesh} from './model.js'
 const iron=0x202335,brass=0xb57136,cream=0xffe6ae,yellow=0xffb000,steel=0x45566a
@@ -255,18 +256,18 @@ function office(scene,g,dyn){
 const nightColor=0x141526
 export function arena(index){
   const scene=new T.Scene(),g=group(scene),dyn=group(scene)
-  scene.fog=new T.FogExp2([0x6a2a50,0x3d5470,0x7c5536,0x695a72,0x1a2138][index],[.03,.041,.038,.019,.021][index])
+  scene.fog=new T.FogExp2([0x6a2a50,0x3d5470,0x7c5536,0x695a72,0x1a2138,0x4a4e56][index],[.03,.041,.038,.019,.021,.012][index])
   if(index<3)floor(g,index)
-  const tick=[pier,depot,office,kitchen,lidl][index](scene,g,dyn)
+  const tick=[pier,depot,office,kitchen,lidl,homestudio][index](scene,g,dyn)
   batch(g)
-  add(scene,new T.HemisphereLight([0xffdbef,0xe9faff,0xfff2d5,0xffeff0,0x8fa4dc][index],0x8a5560,[.62,.8,.8,.68,.5][index]))
-  const key=add(scene,new T.DirectionalLight(0xffe3c2,[1.75,1.9,1.9,1.66,1.7][index]),-3,7,4.2)
+  add(scene,new T.HemisphereLight([0xffdbef,0xe9faff,0xfff2d5,0xffeff0,0x8fa4dc,0xc3d2e6][index],0x8a5560,[.62,.8,.8,.68,.5,.5][index]))
+  const key=add(scene,new T.DirectionalLight(index===5?0xeef0f6:0xffe3c2,[1.75,1.9,1.9,1.66,1.7,1.15][index]),-3,7,4.2)
   key.castShadow=true;key.shadow.mapSize.set(1024,1024)
   Object.assign(key.shadow.camera,{left:-5,right:5,bottom:-4,top:4,near:.1,far:17})
   key.shadow.normalBias=.019;key.shadow.bias=-.0002
-  add(scene,new T.DirectionalLight([0xff8841,0xffbd3b,0xffc359,0x436eff,0xff9034][index],[2.5,2,2,1.69,2.3][index]),-3.5,index===3 ? .8 : 3,-4.2)
-  add(scene,new T.DirectionalLight([0x63dfff,0x63dfff,0x63dfff,0xffbe86,0xd5e8ff][index],[2.2,1.8,1.2,1.95,2.3][index]),4.8,2,-2.46)
+  add(scene,new T.DirectionalLight([0xff8841,0xffbd3b,0xffc359,0x436eff,0xff9034,0xdcebff][index],[2.5,2,2,1.69,2.3,2.7][index]),-3.5,index===3 ? .8 : 3,-4.2)
+  add(scene,new T.DirectionalLight([0x63dfff,0x63dfff,0x63dfff,0xffbe86,0xd5e8ff,0xeaf3ff][index],[2.2,1.8,1.2,1.95,2.3,2.7][index]),4.8,2,-2.46)
   // Мягкий свет от зрителя, чтобы лица читались с дивана.
-  add(scene,new T.DirectionalLight(0xfff1e2,[1.15,1,1,.92,.72][index]),.6,2.6,8)
+  add(scene,new T.DirectionalLight(0xfff1e2,[1.15,1,1,.92,.72,.85][index]),.6,2.6,8)
   return {scene,tick,jolt:tick.jolt}
 }

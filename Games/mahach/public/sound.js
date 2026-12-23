@@ -43,7 +43,7 @@ export function bell(){
   for(const f of [621,917,1375])tone(f,.76,'sine',f*.998,.1)
 }
 export function ending(stage){
-  const melody=[[493,369,246,123],[523,659,784,1046],[392,349,261,196],[659,784,988,1318],[587,740,880,1175]][stage]
+  const melody=[[493,369,246,123],[523,659,784,1046],[392,349,261,196],[659,784,988,1318],[587,740,880,1175],[523,659,587,784]][stage]
   melody.forEach((v,i)=>tone(v,.45,'triangle',v,.24,.1+i*.117))
   if(stage===3)for(const f of [354,883,1486])tone(f,.83,'sine',f*.96,.17,1)
   // Тележка гремит, касса пробивает ценник.
@@ -51,6 +51,8 @@ export function ending(stage){
     for(let i=0;i<7;i++)burst(5200-i*300,2400,.05,.13,{q:2,delay:.12+i*.075})
     tone(1480,.13,'square',1480,.05,1.42);for(const f of [2093,2637,3136])tone(f,.5,'triangle',f*.995,.07,1.56)
   }
+  // Утка пищит, когда на неё давят, и ещё раз потише, когда расправляется.
+  if(stage===5)for(const [d,v] of [[.92,.17],[1.32,.1],[1.7,.06]]){tone(620,.13,'sawtooth',1150,v,d);tone(1150,.16,'sawtooth',540,v,d+.12);tone(1240,.2,'triangle',2300,v,d)}
   tone(154,.49,'triangle',32,.38,stage===0?1.18:.64)
 }
 /* ---------- дождь на парковке: ровный шум и капли вразнобой ---------- */
@@ -77,6 +79,11 @@ export function rainfall(on){
 export function siren(){
   for(let i=0;i<5;i++)tone(i%2?622:784,.26,'square',i%2?622:784,.03,i*.59)
 }
+// Поролон: треск клея и мягкий шлепок об пол.
+export function unstick(corner){
+  for(let i=0;i<(corner?3:6);i++)burst(2400+i*260,1300,.035,corner?.1:.15,{q:1.4,delay:i*.028})
+}
+export function thump(){burst(520,110,.16,.3,{type:'lowpass'});tone(96,.13,'sine',48,.2)}
 /* ---------- музыка боя: четыре такта по кругу, каждый раунд чуть быстрее ---------- */
 function track(c){
   if(wood)return wood
