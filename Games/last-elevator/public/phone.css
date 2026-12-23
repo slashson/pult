@@ -1,0 +1,88 @@
+/* Имена и значения переменных те же, что в Figma: PALY, коллекции Color, Size и Motion */
+@font-face { font-family: Unbounded; font-weight: 200 900; src: url(fonts/unbounded-cyrillic-wght-normal.woff2); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+2116; }
+@font-face { font-family: Unbounded; font-weight: 200 900; src: url(fonts/unbounded-latin-wght-normal.woff2); unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: "Golos Text"; font-weight: 400 900; src: url(fonts/golos-text-cyrillic-wght-normal.woff2); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+2116; }
+@font-face { font-family: "Golos Text"; font-weight: 400 900; src: url(fonts/golos-text-latin-wght-normal.woff2); unicode-range: U+0000-00FF, U+2000-206F; }
+:root {
+  color-scheme: dark;
+  --bg-base: #07080b; --text-primary: #f4f1ea; --text-secondary: #f4f1eab8; --text-disabled: #f4f1ea73; --text-inverse: #07080b;
+  --surface-inverse: #f4f1ea; --surface-inverse-pressed: #cfcbc1; --surface-control: #20232c; --surface-control-active: #2d313d;
+  --border-panel: #f4f1ea38; --border-button: #f4f1ea8c; --player-1: #ff9a3d;
+  --phone-margin: 24px; --phone-gap: 16px; --phone-control: 64px; --radius-phone-control: 32px; --radius-phone-key: 28px; --radius-row: 24px;
+  --duration-press: 120ms; --ease-focus: cubic-bezier(.2, .8, .2, 1);
+}
+@media (prefers-reduced-motion: reduce) { :root { --duration-press: 0ms; } }
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg-base); }
+body { position: fixed; inset: 0; display: flex; flex-direction: column; color: var(--text-primary);
+  font: 500 18px/1.4 "Golos Text", system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+button { font: inherit; color: inherit; border: 0; padding: 0; background: none; touch-action: manipulation; }
+svg { display: block; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+h1, h2 { font: 800 28px/1.16 Unbounded, sans-serif; letter-spacing: -.01em; text-align: center; text-wrap: balance; }
+
+/* PhoneHeader */
+#header { flex: none; display: flex; align-items: center; gap: 12px; background: var(--player-1); color: var(--text-inverse);
+  height: calc(72px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left)); }
+#header i { flex: none; width: 40px; height: 40px; border-radius: 20px; background: var(--bg-base); color: var(--text-primary); display: grid; place-items: center; font: 700 20px/1 "Golos Text", sans-serif; }
+#header b { flex: 1; min-width: 0; font-weight: 700; font-size: 20px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#menuBtn { width: 48px; height: 48px; display: grid; place-items: center; }
+#menuBtn svg { width: 32px; height: 32px; }
+
+main { flex: 1; min-height: 0; display: flex; flex-direction: column;
+  padding: 24px max(var(--phone-margin), env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(var(--phone-margin), env(safe-area-inset-left)); }
+main > section { flex: 1; min-height: 0; width: 100%; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; }
+
+/* PhoneNotice + PhoneButton */
+#notice { justify-content: center; gap: 24px; overflow: auto; }
+#notice > div { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+#notice svg { width: 64px; height: 64px; }
+#notice p { color: var(--text-secondary); text-wrap: pretty; }
+.btn { flex: none; width: 100%; height: var(--phone-control); border-radius: var(--radius-phone-control); font: 800 20px/1 Unbounded, sans-serif;
+  background: var(--surface-control); transition: background var(--duration-press) var(--ease-focus); }
+.btn:active { background: var(--surface-control-active); }
+.btn.primary { background: var(--surface-inverse); color: var(--text-inverse); }
+.btn.primary:active { background: var(--surface-inverse-pressed); }
+#notice .btn + .btn { margin-top: -8px; }
+
+/* Вход: PhoneField */
+#login { display: flex; flex-direction: column; width: 100%; max-width: 480px; margin: 0 auto; gap: 24px; padding-top: max(32px, env(safe-area-inset-top)); }
+#login label { display: grid; gap: 8px; font-size: 16px; color: var(--text-secondary); }
+#login input { width: 100%; height: var(--phone-control); padding: 0 24px; border: 2px solid transparent; border-radius: var(--radius-row); outline: 0; background: var(--surface-control); color: var(--text-primary); font: 700 20px "Golos Text", sans-serif; -webkit-user-select: text; user-select: text; }
+#login input:focus { border-color: var(--surface-inverse); }
+#login input::placeholder { color: var(--text-secondary); }
+#login small { display: flex; justify-content: space-between; gap: 8px; font-size: 16px; }
+
+/* Пульт: Pad + PadButton */
+#play { gap: var(--phone-gap); touch-action: none; }
+#pad { flex: 1; min-height: 0; padding: 16px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; overflow: hidden; text-align: center; touch-action: none;
+  background: var(--surface-control); border-radius: var(--radius-phone-key); box-shadow: inset 0 0 0 2px var(--border-panel); transition: background var(--duration-press) var(--ease-focus); }
+#pad.active { background: var(--surface-control-active); box-shadow: inset 0 0 0 3px var(--surface-inverse); }
+#pad * { pointer-events: none; }
+#pad svg { flex: none; width: 64px; height: 64px; }
+#pad p { color: var(--text-secondary); }
+#buttons { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: var(--phone-gap); touch-action: none; }
+.key { height: clamp(76px, 18dvh, 120px); border-radius: var(--radius-phone-key); background: var(--surface-control); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(2px, 1.4dvh, 12px); font-weight: 700; font-size: 20px; line-height: 1.2; touch-action: none; transition: background var(--duration-press) var(--ease-focus); }
+.key svg { width: 48px; height: 48px; }
+.key.wide { grid-column: 1 / -1; }
+.key.down { background: var(--surface-control-active); box-shadow: inset 0 0 0 3px var(--surface-inverse); }
+.key:disabled { color: var(--text-disabled); }
+
+/* Меню: PhoneRow + PhoneToggle */
+#menu { gap: 12px; overflow: auto; }
+.row { flex: none; display: flex; align-items: center; gap: 16px; height: var(--phone-control); padding: 0 24px; border-radius: var(--radius-row); background: var(--surface-control); font-weight: 700; font-size: 20px; text-align: left; }
+.row:active { background: var(--surface-control-active); }
+.row span { flex: 1; }
+.row svg { width: 32px; height: 32px; }
+.row i { flex: none; width: 64px; height: 36px; border-radius: 40px; border: 2px solid var(--border-button); padding: 2px; transition: background var(--duration-press); }
+.row i::before { content: ""; display: block; width: 28px; height: 28px; border-radius: 14px; background: var(--surface-inverse); transition: transform var(--duration-press) var(--ease-focus); }
+.row[aria-checked=true] i { background: var(--surface-inverse); border-color: var(--surface-inverse); }
+.row[aria-checked=true] i::before { background: var(--bg-base); transform: translateX(28px); }
+
+@media (max-height: 560px) { #pad { gap: 8px; } #pad svg { width: 44px; height: 44px; } #pad h2 { font-size: 22px; } #pad p { font-size: 16px; line-height: 1.25; } .key svg { width: 36px; height: 36px; } main { padding-top: 16px; } }
+/* Телефон лёг набок: поле слева, кнопки справа */
+@media (orientation: landscape) and (max-height: 500px) {
+  #header { height: calc(52px + env(safe-area-inset-top)); }
+  main > section { max-width: none; } #notice, #menu, #login { max-width: 480px; } #notice { justify-content: safe center; gap: 16px; }
+  #play { flex-direction: row; } #buttons { width: 50%; grid-auto-rows: 1fr; } .key { height: auto; min-height: 0; }
+}

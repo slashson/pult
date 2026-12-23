@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Тест управления с телефона</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #000; color: #eee; font: 15px system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #join { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; text-align: center; background: #000; z-index: 2; }
+  #join h1 { margin: 0; font-size: 28px; }
+  #join p { margin: 0; color: #999; max-width: 460px; line-height: 1.5; }
+  #join img { width: 280px; height: 280px; border-radius: 12px; background: #fff; }
+  #stats { position: fixed; top: 20px; left: 20px; font: 14px/1.7 ui-monospace, monospace; color: #888; white-space: pre; }
+  #stats b { color: #fff; font-size: 26px; }
+  #scene { position: fixed; inset: 0; display: grid; place-items: center; perspective: 1100px; pointer-events: none; }
+  #model { width: 200px; height: 400px; position: relative; transform-style: preserve-3d; }
+  #model div { position: absolute; display: grid; place-items: center; }
+  .front, .back { inset: 0; border-radius: 26px; border: 3px solid #5cf; }
+  .front { background: #0b2a3a; transform: translateZ(12px); font-size: 60px; }
+  .back { background: #333; transform: rotateY(180deg) translateZ(12px); color: #999; }
+  .left, .right { width: 24px; top: 24px; bottom: 24px; left: 88px; background: #27748f; }
+  .left { transform: rotateY(-90deg) translateZ(100px); }
+  .right { transform: rotateY(90deg) translateZ(100px); }
+  .top, .bottom { height: 24px; left: 24px; right: 24px; top: 188px; background: #3aa0c4; }
+  .top { transform: rotateX(90deg) translateZ(200px); }
+  .bottom { transform: rotateX(-90deg) translateZ(200px); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="scene" hidden><div id="model">
+  <div class="front">↑</div><div class="back">зад</div>
+  <div class="left"></div><div class="right"></div><div class="top"></div><div class="bottom"></div>
+</div></div>
+<div id="stats"></div>
+<div id="join">
+  <h1>Отсканируй телефоном</h1>
+  <img id="qr" alt="QR-код для подключения телефона">
+  <p id="url"></p>
+  <p id="hint">Телефон и компьютер должны быть в одной сети Wi-Fi. Браузер предупредит о сертификате: он локальный, выбери «Подробнее» и продолжи.</p>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const canvas = $('c'), ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  const d = devicePixelRatio;
+  W = innerWidth; H = innerHeight;
+  canvas.width = W * d; canvas.height = H * d;
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+}
+addEventListener('resize', resize); resize();
+
+// ---------- связь ----------
+const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const code = sessionStorage.code ??= [...crypto.getRandomValues(new Uint8Array(4))].map(n => alphabet[n % 32]).join('');
+const socket = io();
+let pc, dc, peerId, queue = Promise.resolve();
+let s = null, lastAt = 0, arrivals = [], rtts = [];
+
+socket.on('connect', () => socket.emit('join', { role: 'host', code }, r => {
+  if (r.error) return void ($('url').textContent = r.error);
+  $('qr').src = r.qr; $('url').textContent = r.url;
+}));
+socket.on('replaced', () => { socket.disconnect(); $('join').hidden = false; $('hint').textContent = 'Эта комната открыта в другой вкладке.'; });
+
+socket.on('peer', async id => {
+  closePeer();
+  peerId = id; s = null; rtts = []; arrivals = [];
+  $('join').hidden = true;
+  const conn = pc = new RTCPeerConnection();
+  // Без повторов и порядка: старые данные джойстика никому не нужны.
+  const ch = conn.createDataChannel('input', { ordered: false, maxRetransmits: 0 });
+  ch.onopen = () => { if (pc === conn) { dc = ch; rtts = []; } };
+  ch.onclose = () => { if (dc === ch) { dc = null; rtts = []; } };
+  ch.onmessage = e => { if (pc === conn) receive(JSON.parse(e.data)); };
+  conn.onicecandidate = e => e.candidate && pc === conn && socket.emit('signal', { id, candidate: e.candidate });
+  await conn.setLocalDescription(await conn.createOffer());
+  if (pc === conn) socket.emit('signal', { id, sdp: conn.localDescription });
+});
+socket.on('signal', m => {
+  const conn = pc;
+  if (m.id !== peerId || !conn) return;
+  queue = queue.then(() => m.sdp ? conn.setRemoteDescription(m.sdp) : conn.addIceCandidate(m.candidate)).catch(console.warn);
+});
+socket.on('data', receive);
+socket.on('peer-left', () => { closePeer(); s = null; $('join').hidden = false; });
+function closePeer() { pc?.close(); pc = dc = peerId = null; }
+
+const send = m => dc?.readyState === 'open' ? dc.send(JSON.stringify(m)) : socket.volatile.emit('data', m);
+// Ping измеряется одними часами (компьютера): туда и обратно.
+setInterval(() => peerId && send({ ping: performance.now() }), 100);
+
+// Телефон шлёт полное состояние; нажатия и свайпы - счётчиками, поэтому потерянный пакет не страшен.
+function receive(m) {
+  const now = performance.now();
+  if (m.pong !== undefined) { rtts.push(now - m.pong); if (rtts.length > 30) rtts.shift(); return; }
+  if (!m.seq || (s && m.seq <= s.seq)) return;
+  const prev = s;
+  s = m; lastAt = now; arrivals.push(now);
+  if (!prev) { if (m.o) reference = rotation(m.o); return; }
+  if (m.aN > prev.aN) rings.push({ x: orb.x, y: orb.y, t: now, color: '#ff5c7a' });
+  if (m.bN > prev.bN) hue = (hue + 67) % 360;
+  if (m.swN > prev.swN) swipe = { angle: m.swA, t: now };
+  if (m.o && (!prev.o || m.calN > prev.calN)) reference = rotation(m.o);
+  if (m.touch) trail.push({ x: m.touch[0], y: m.touch[1], t: now, start: !prev.touch });
+}
+
+// ---------- ориентация ----------
+const mul = (a, b) => a.map((r, i) => r.map((_, j) => a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j]));
+const transpose = m => m.map((r, i) => r.map((_, j) => m[j][i]));
+let reference = null;
+function rotation([alpha, beta, gamma]) { // порядок Z-X'-Y'' по спецификации DeviceOrientation
+  const [a, b, g] = [alpha, beta, gamma].map(v => v * Math.PI / 180);
+  const { sin, cos } = Math;
+  return mul(mul([[cos(a), -sin(a), 0], [sin(a), cos(a), 0], [0, 0, 1]],
+                 [[1, 0, 0], [0, cos(b), -sin(b)], [0, sin(b), cos(b)]]),
+                 [[cos(g), 0, sin(g)], [0, 1, 0], [-sin(g), 0, cos(g)]]);
+}
+function poseModel(o) {
+  const r = mul(transpose(reference), rotation(o)); // поворот относительно откалиброванной позы
+  // В CSS ось Y смотрит вниз, поэтому у элементов с одним индексом Y меняется знак.
+  const c = r.map((row, i) => row.map((v, j) => (i === 1) !== (j === 1) ? -v : v));
+  $('model').style.transform = `matrix3d(${[0, 1, 2].map(j => `${c[0][j]},${c[1][j]},${c[2][j]},0`).join()},0,0,0,1)`;
+}
+
+// ---------- отрисовка ----------
+const orb = { x: W / 2, y: H / 2 };
+let hue = 190, rings = [], trail = [], swipe = null, last = performance.now(), statsAt = 0;
+function circle(x, y, r, fill, stroke) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 3; ctx.stroke(); }
+}
+function frame() {
+  requestAnimationFrame(frame);
+  const now = performance.now(), dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  ctx.clearRect(0, 0, W, H);
+  const alive = s && now - lastAt < 1000;
+  const mode = s?.mode, color = `hsl(${hue} 90% 60%)`;
+  $('scene').hidden = !(mode === 'tilt' && s.o);
+
+  if (s && mode !== 'tilt') {
+    if (mode === 'stick') {
+      if (alive) { orb.x += s.j[0] * 900 * dt; orb.y += s.j[1] * 900 * dt; }
+      circle(W - 130, H - 130, 80, null, '#444');
+      circle(W - 130 + s.j[0] * 80, H - 130 + s.j[1] * 80, 26, '#aaa');
+    }
+    if (mode === 'pad') {
+      if (s.touch) { orb.x = s.touch[0] * W; orb.y = s.touch[1] * H; }
+      trail = trail.filter(p => now - p.t < 700);
+      ctx.lineCap = 'round'; ctx.lineWidth = 8; ctx.strokeStyle = color;
+      for (let i = 1; i < trail.length; i++) if (!trail[i].start) {
+        ctx.globalAlpha = 1 - (now - trail[i].t) / 700;
+        ctx.beginPath(); ctx.moveTo(trail[i - 1].x * W, trail[i - 1].y * H); ctx.lineTo(trail[i].x * W, trail[i].y * H); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      if (swipe && now - swipe.t < 700) {
+        const k = (now - swipe.t) / 700;
+        ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(swipe.angle); ctx.globalAlpha = 1 - k;
+        ctx.fillStyle = '#fff'; ctx.font = '160px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('→', k * 160, 0); ctx.restore();
+      }
+    }
+    orb.x = Math.max(40, Math.min(W - 40, orb.x)); orb.y = Math.max(40, Math.min(H - 40, orb.y));
+    circle(orb.x, orb.y, s.a || s.b ? 54 : 36, color);
+  }
+  if (mode === 'tilt') {
+    orb.x = W / 2; orb.y = H / 2;
+    if (s.o && reference) poseModel(s.o);
+    else { ctx.fillStyle = '#999'; ctx.font = '20px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Нажми «Включить датчики» на телефоне', W / 2, H / 2); }
+    if (s.acc) s.acc.forEach((v, i) => { // ускорение без гравитации
+      const y = H - 110 + i * 30, x = W / 2;
+      ctx.fillStyle = '#888'; ctx.font = '14px ui-monospace, monospace'; ctx.textAlign = 'left';
+      ctx.fillText(`${'XYZ'[i]} ${v.toFixed(1)} м/с²`, x + 215, y + 11);
+      ctx.fillStyle = '#222'; ctx.fillRect(x - 200, y, 400, 12);
+      ctx.fillStyle = ['#ff5c7a', '#5cff9d', '#5ccfff'][i]; ctx.fillRect(x, y, Math.max(-200, Math.min(200, v * 10)), 12);
+    });
+  }
+  rings = rings.filter(r => now - r.t < 600);
+  for (const r of rings) { const k = (now - r.t) / 600; ctx.globalAlpha = 1 - k; circle(r.x, r.y, 40 + k * 260, null, r.color); }
+  ctx.globalAlpha = 1;
+
+  if (now - statsAt > 200) {
+    statsAt = now;
+    arrivals = arrivals.filter(t => now - t < 1000);
+    if (!peerId) $('stats').textContent = '';
+    else {
+      const sorted = [...rtts].sort((a, b) => a - b), rtt = sorted[sorted.length >> 1];
+      const f = v => v === undefined ? '-' : v.toFixed(1);
+      $('stats').innerHTML = `<b>≈ ${f(rtt && rtt / 2)} мс</b> в одну сторону\n` +
+        `туда-обратно: ${f(rtt)} мс (макс. ${f(sorted.at(-1))})\n` +
+        `пакетов/с:    ${arrivals.length}\n` +
+        `канал:        ${dc ? 'WebRTC (напрямую)' : 'через сервер'}\n` +
+        (alive ? '' : 'нет данных от телефона');
+    }
+  }
+}
+frame();
+</script>
+</body>
+</html>

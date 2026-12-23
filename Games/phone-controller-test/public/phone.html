@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Джойстик</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Джойстик">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #000; color: #eee; font: 16px system-ui, sans-serif; }
+  body { position: fixed; inset: 0; height: 100dvh; display: flex; flex-direction: column; gap: 14px;
+    padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  button { font: inherit; color: #eee; background: #1c1c1e; border: 0; border-radius: 12px; min-height: 48px; padding: 0 16px; }
+  #status { text-align: center; color: #999; font-size: 14px; }
+  #tabs { display: flex; gap: 8px; } #tabs button { flex: 1; }
+  #tabs .on { background: #5cf; color: #000; }
+  main { flex: 1; min-height: 0; display: grid; }
+  main section { min-height: 0; display: grid; place-items: center; }
+  #base { width: min(70vw, 42vh); aspect-ratio: 1; border-radius: 50%; background: #111; border: 2px solid #444; display: grid; place-items: center; }
+  #knob { width: 38%; aspect-ratio: 1; border-radius: 50%; background: #5cf; pointer-events: none; }
+  #padArea { width: 100%; height: 100%; background: #111; border: 2px solid #444; border-radius: 20px; display: grid; place-items: center; color: #777; }
+  #tilt { align-content: center; gap: 16px; text-align: center; }
+  #angles { font: 16px/1.7 ui-monospace, monospace; color: #aaa; white-space: pre; }
+  #btns { display: flex; gap: 14px; }
+  #btns button { flex: 1; min-height: 84px; font-size: 28px; font-weight: 700; }
+  #A { background: #a92a45; } #B { background: #28708c; }
+  #btns .down { filter: brightness(1.6); }
+  #install { position: fixed; inset: 0; z-index: 5; background: #000; display: grid; align-content: center; justify-items: center; gap: 18px; padding: 28px; text-align: center; }
+  #install img { width: 96px; border-radius: 22px; }
+  #install h1 { margin: 0; font-size: 24px; }
+  #install ol { margin: 0; padding-left: 24px; text-align: left; line-height: 1.5; max-width: 320px; }
+  #install li { margin-bottom: 10px; }
+  #installBtn { background: #5cf; color: #000; font-weight: 600; }
+  #skip { background: none; color: #999; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="install" hidden>
+  <img src="/icon-192.png" alt="">
+  <h1>Добавь джойстик на рабочий стол</h1>
+  <ol id="steps"></ol>
+  <button id="installBtn" hidden>Установить</button>
+  <button id="skip">Продолжить в браузере</button>
+</div>
+<div id="status">Подключение…</div>
+<div id="tabs">
+  <button data-mode="stick" class="on">Джойстик</button><button data-mode="pad">Свайпы</button><button data-mode="tilt">Наклон</button>
+</div>
+<main>
+  <section id="stick"><div id="base"><div id="knob"></div></div></section>
+  <section id="pad" hidden><div id="padArea">Води пальцем или свайпай</div></section>
+  <section id="tilt" hidden>
+    <button id="enable">Включить датчики</button>
+    <div id="angles"></div>
+    <button id="cal" hidden>Калибровать: это ровно</button>
+  </section>
+</main>
+<div id="btns"><button id="A">A</button><button id="B">B</button></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const code = new URLSearchParams(location.search).get('room');
+const state = { seq: 0, mode: 'stick', j: [0, 0], a: 0, b: 0, aN: 0, bN: 0, touch: null, swN: 0, swA: 0, o: null, acc: null, calN: 0 };
+
+// ---------- связь ----------
+const socket = io({ autoConnect: false });
+let pc, dc, peerId, queue = Promise.resolve(), lastSent = 0;
+const status = t => $('status').textContent = t;
+const join = () => socket.emit('join', { role: 'phone', code }, r => {
+  status(r.error ?? 'Подключено');
+  if (r.retry) setTimeout(() => socket.connected && join(), 1500);
+});
+socket.on('connect', join);
+socket.on('connect_error', () => status('Нет связи с компьютером…'));
+socket.on('disconnect', () => { closePeer(); status('Связь потеряна…'); });
+socket.on('peer-left', () => { closePeer(); status('Экран закрыт. Открой его снова на компьютере'); });
+socket.on('replaced', () => { socket.disconnect(); status('Подключился другой телефон'); });
+socket.on('data', m => reply(m, r => socket.emit('data', r)));
+socket.on('signal', m => {
+  if (m.sdp) {
+    closePeer(); peerId = m.id;
+    const conn = pc = new RTCPeerConnection();
+    conn.onicecandidate = e => e.candidate && pc === conn && socket.emit('signal', { id: m.id, candidate: e.candidate });
+    conn.ondatachannel = ({ channel }) => {
+      channel.onmessage = e => reply(JSON.parse(e.data), r => channel.send(JSON.stringify(r)));
+      channel.onclose = () => { if (dc === channel) dc = null; };
+      dc = channel;
+    };
+    status('Подключено');
+    queue = queue.then(async () => {
+      await conn.setRemoteDescription(m.sdp);
+      await conn.setLocalDescription(await conn.createAnswer());
+      if (pc === conn) socket.emit('signal', { id: m.id, sdp: conn.localDescription });
+    }).catch(console.warn);
+  } else if (m.id === peerId) {
+    const conn = pc;
+    queue = queue.then(() => conn.addIceCandidate(m.candidate)).catch(console.warn);
+  }
+});
+function closePeer() { pc?.close(); pc = dc = peerId = null; }
+function reply(m, respond) { if (m.ping !== undefined) respond({ pong: m.ping }); }
+function push() {
+  state.seq++; lastSent = performance.now();
+  if (dc?.readyState === 'open') dc.send(JSON.stringify(state));
+  else if (socket.connected) socket.volatile.emit('data', state);
+}
+// Подстраховка: если пакет потерялся, следующий всё равно придёт в пределах 50 мс.
+setInterval(() => performance.now() - lastSent > 45 && push(), 50);
+
+// ---------- установка на рабочий стол ----------
+// С иконки подключаемся сразу, а в браузере сначала предлагаем установить.
+if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) socket.connect();
+else {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const steps = ios
+    ? ['Нажми «Поделиться» (квадрат со стрелкой вверх). Если его не видно, сначала нажми «•••»', 'Выбери «На экран „Домой“»', 'Нажми «Добавить» и открой «Джойстик» с рабочего стола']
+    : ['Открой меню браузера «⋮»', 'Выбери «Добавить на главный экран» или «Установить приложение»', 'Открой «Джойстик» с рабочего стола'];
+  $('steps').innerHTML = steps.map(t => `<li>${t}</li>`).join('');
+  $('install').hidden = false;
+  $('skip').onclick = () => { $('install').hidden = true; socket.connect(); };
+  let prompt; // Android может разрешить системное окно установки; на iPhone такого API нет
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; $('steps').hidden = true; $('installBtn').hidden = false; });
+  $('installBtn').onclick = () => { prompt?.prompt(); prompt = null; $('installBtn').hidden = true; $('steps').hidden = false; };
+  addEventListener('appinstalled', () => { $('steps').hidden = true; $('installBtn').hidden = true; $('install').querySelector('h1').textContent = 'Готово! Открой «Джойстик» с рабочего стола'; });
+}
+
+// ---------- режимы ----------
+$('tabs').onclick = e => {
+  const mode = e.target.dataset.mode;
+  if (!mode) return;
+  state.mode = mode; state.j = [0, 0]; state.touch = null; $('knob').style.transform = '';
+  for (const b of $('tabs').children) b.classList.toggle('on', b === e.target);
+  for (const id of ['stick', 'pad', 'tilt']) $(id).hidden = id !== mode;
+  push();
+};
+
+// Один палец на элемент; остальные пальцы свободны для кнопок A/B.
+function track(el, down, move, up) {
+  let id = null;
+  const end = e => { if (e.pointerId === id) { id = null; up(e); push(); } };
+  el.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; el.setPointerCapture(id); down(e); push(); });
+  el.addEventListener('pointermove', e => { if (e.pointerId === id) { move(e); push(); } });
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+}
+
+function stick(e) {
+  const r = $('base').getBoundingClientRect(), R = r.width / 2;
+  let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R;
+  const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; }
+  state.j = [+x.toFixed(3), +y.toFixed(3)];
+  $('knob').style.transform = `translate(${x * R}px, ${y * R}px)`;
+}
+track($('base'), stick, stick, () => { state.j = [0, 0]; $('knob').style.transform = ''; });
+
+let start;
+function pad(e) {
+  const r = $('padArea').getBoundingClientRect(), c = v => +Math.max(0, Math.min(1, v)).toFixed(4);
+  state.touch = [c((e.clientX - r.left) / r.width), c((e.clientY - r.top) / r.height)];
+}
+track($('padArea'), e => { start = { x: e.clientX, y: e.clientY, t: performance.now() }; pad(e); }, pad, e => {
+  state.touch = null;
+  const dx = e.clientX - start.x, dy = e.clientY - start.y;
+  if (e.type === 'pointerup' && Math.hypot(dx, dy) > 40 && performance.now() - start.t < 350) { state.swN++; state.swA = +Math.atan2(dy, dx).toFixed(3); }
+});
+
+for (const [id, k] of [['A', 'a'], ['B', 'b']]) track($(id),
+  () => { state[k] = 1; state[k + 'N']++; $(id).classList.add('down'); navigator.vibrate?.(15); }, () => {},
+  () => { state[k] = 0; $(id).classList.remove('down'); });
+
+// ---------- датчики ----------
+$('enable').onclick = async () => {
+  if (!isSecureContext || !window.DeviceOrientationEvent) return void ($('angles').textContent = 'Датчики недоступны в этом браузере');
+  try { // iPhone спрашивает разрешение, и только по нажатию
+    const ask = [window.DeviceOrientationEvent, window.DeviceMotionEvent].filter(E => E?.requestPermission).map(E => E.requestPermission());
+    if ((await Promise.all(ask)).some(r => r !== 'granted')) throw 0;
+  } catch { return void ($('angles').textContent = 'Доступ запрещён. Закрой вкладку\nи отсканируй QR-код снова'); }
+  $('angles').textContent = 'Жду данные датчиков…';
+  addEventListener('deviceorientation', e => {
+    if (e.beta === null) return;
+    state.o = [e.alpha ?? 0, e.beta, e.gamma].map(v => +v.toFixed(2));
+    $('enable').hidden = true; $('cal').hidden = false;
+    $('angles').textContent = `вперёд/назад ${e.beta.toFixed(0)}°\nвлево/вправо ${e.gamma.toFixed(0)}°\nповорот      ${(e.alpha ?? 0).toFixed(0)}°`;
+    if (state.mode === 'tilt') push();
+  });
+  addEventListener('devicemotion', e => {
+    const a = e.acceleration;
+    if (a && a.x !== null) state.acc = [a.x, a.y, a.z].map(v => +v.toFixed(2)); // уйдёт со следующим пакетом ориентации
+  });
+};
+$('cal').onclick = () => { state.calN++; push(); };
+
+// Не даём экрану погаснуть.
+const awake = () => document.visibilityState === 'visible' && navigator.wakeLock?.request('screen').catch(() => {});
+addEventListener('pointerup', awake, { once: true });
+document.addEventListener('visibilitychange', awake);
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><link rel="stylesheet" href="/sdk/phone.css"><script src="/sdk/phone.js"></script></head>
+<body>
+<button id="card" style="position: fixed; inset: 20%; touch-action: none">Карта</button><input id="word" style="position: fixed; left: 20%; top: 8px">
+<script>
+window.seen = [];
+for (const name of ['pointerdown', 'pointerup', 'pointercancel', 'lostpointercapture']) card.addEventListener(name, e => {
+  seen.push(name); if (name === 'pointerdown') card.setPointerCapture(e.pointerId); if (name === 'pointerup' && seen.at(-2) === 'pointerdown') Phone.send('сыграна');
+});
+</script>
+</body>
+</html>

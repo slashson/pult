@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Крот</title>
+<link rel="stylesheet" href="/sdk/pult.css">
+<link rel="stylesheet" href="style.css">
+<script src="/sdk/pult.js"></script>
+</head>
+<body data-phase="lobby">
+<svg hidden><symbol id="lamp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" d="M12.5 4H9.2a5 5 0 0 0 0 10h3.3z"/><path d="M16 5.2 20.6 3M16.6 9h5.2M16 12.8l4.6 2.2M8.5 14.5V20M5 20.6h7"/></symbol>
+<symbol id="gem" viewBox="0 0 24 24"><path d="M12 1 20 8 12 23 4 8z"/><path fill="#fff" fill-opacity=".45" d="M12 1 4 8h5z"/><path fill="#000" fill-opacity=".22" d="M12 23 20 8h-5z"/></symbol></svg>
+<canvas id="world"></canvas>
+
+<div id="clock" hidden><b id="time"></b><span id="shift-name"></span></div>
+<div id="plan" hidden><svg class="gem"><use href="#gem"/></svg><div class="count"><b id="got">0</b><span id="need"></span></div><div class="track"><i id="fill"></i><div id="marks"></div></div></div>
+<div id="crew"></div>
+
+<section id="school" hidden>
+  <h1>Разминка</h1><b id="school-time" class="seconds"></b>
+  <div class="card"><svg><use href="/sdk/icons.svg#swipe"/></svg><p>Ведите палец вбок: побежите к лебёдке</p></div>
+  <div class="card"><svg><use href="/sdk/icons.svg#restart"/></svg><p>Там кружите пальцем по стрелке</p></div>
+</section>
+
+<section id="roles" hidden>
+  <b id="role-time" class="seconds"></b><h1>Один из вас крот</h1>
+  <p>Узнайте, кто вы: прикройте телефон ладонью и держите палец на экране.</p><p id="role-plan"></p>
+</section>
+
+<section id="banner" hidden><span id="banner-n"></span><h1 id="banner-name"></h1><p id="banner-text"></p></section>
+
+<section id="sheet" hidden>
+  <header><h1 id="sheet-title"></h1><p id="sheet-text"></p><b id="sheet-time" class="seconds"></b></header>
+  <div id="sheet-grid"></div>
+  <footer><span><b class="mark">1</b>лебёдка</span><span id="dark-note"><b class="mark dark">?</b>было темно</span><span>Старые цепи лопаются сами, а ещё рвутся, если крутить не туда.</span></footer>
+</section>
+
+<section id="judge" hidden></section>
+<section id="film" hidden></section>
+<section id="end" hidden></section>
+<script type="module" src="main.js"></script>
+</body>
+</html>

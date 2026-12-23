@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Последний лифт</title>
+<meta name="claude:search" content="Браузерная хоррор-игра от первого лица с воксельной графикой. Игрок едет в лифте вниз через 20 этажей, светит фонариком на тех, кто стоит за дверью, расспрашивает их и решает: впустить человека или закрыть дверь перед монстром, а от маньяка с бензопилой закрывается на скорость. Цель — собрать 8 живых. Voxel elevator horror game, spot the impostor.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Press+Start+2P&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon-192.png">
+</head>
+<body>
+<canvas id="view" aria-label="Кабина лифта"></canvas>
+<div id="fade"></div>
+
+<div id="hud" hidden>
+  <div class="top">
+    <div class="floor"><span>Этаж</span><b id="floor">20</b></div>
+    <div class="timer" id="timer"><i id="bar"></i></div>
+    <div class="right">
+      <div id="slots" role="img" aria-label="Спасено 0 из 8"></div>
+      <button id="pause" class="mini">Пауза</button>
+      <button id="mute" class="mini">Звук: вкл</button>
+    </div>
+  </div>
+  <p id="msg" role="status"></p>
+  <div class="panel">
+    <button id="close" class="act red"><b>Закрыть дверь</b><small>Пробел</small></button>
+    <button id="ask" class="act"><b>Спросить</b><small>E</small></button>
+    <button id="enter" class="act green"><b>Впустить</b><small>Enter</small></button>
+    <button id="left" class="act green" hidden><b>Левого</b><small>← или 1</small></button>
+    <button id="right" class="act green" hidden><b>Правого</b><small>→ или 2</small></button>
+  </div>
+</div>
+<div id="bubble" hidden></div>
+
+<section id="menu" class="screen">
+  <div class="card">
+    <h1>Последний лифт</h1>
+    <p class="lead">Собери 8 живых людей, пока лифт спускается с 20-го этажа. Впустишь монстра — конец.</p>
+    <ul>
+      <li><b>Смотри.</b> Мышь или палец водит фонариком. Зажми, чтобы приблизить.</li>
+      <li><b>Спрашивай.</b> Некоторых монстров выдаёт только то, что они говорят.</li>
+      <li><b>Решай быстро.</b> Время выйдет — они войдут сами.</li>
+      <li><b>Выбирай.</b> Иногда войти может только один из двоих, и второй — монстр.</li>
+      <li><b>Услышал бензопилу —</b> сразу закрывай дверь, он уже бежит.</li>
+      <li><b>Помни своих.</b> Двойник того, кто уже едет с тобой, — не человек.</li>
+    </ul>
+    <button id="start" class="go">Поехали</button>
+  </div>
+</section>
+
+<section id="end" class="screen" hidden>
+  <div class="card">
+    <h1 id="endTitle"></h1>
+    <p class="lead" id="endText"></p>
+    <dl id="stats"></dl>
+    <button id="again" class="go">Ещё раз</button>
+  </div>
+</section>
+
+<!-- Телефон вместо фонарика. Без сервера блок скрыт, игра работает и так. -->
+<aside id="join" hidden>
+  <img id="qr" alt="QR-код для подключения телефона">
+  <p id="joinText"></p>
+</aside>
+<p id="soundHint" hidden>Щёлкни мышью, чтобы включить звук</p>
+
+<script src="three.min.js"></script>
+<script src="game.js"></script>
+<script src="/socket.io/socket.io.js"></script>
+<script src="remote.js"></script>
+</body>
+</html>

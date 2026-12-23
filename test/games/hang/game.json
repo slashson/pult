@@ -1,0 +1,1 @@
+{ "title": "Зависает", "description": "Игра для проверок лаунчера", "players": { "min": 1, "max": 4 }, "computer": true, "order": 5 }

@@ -1,0 +1,63 @@
+:root{color-scheme:dark;--ink:#f1ead2;--dark:#14201c;--wall:#2f5d50;--red:#d8362a;--metal:#b9b7a6}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:#080c0b;color:var(--ink);font:500 17px/1.45 "JetBrains Mono",Menlo,Consolas,monospace;overflow:hidden;user-select:none;-webkit-user-select:none}
+#view{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;touch-action:none;cursor:crosshair}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+
+#hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:14px 16px 18px;background:linear-gradient(#060b09d9,#060b0900 130px)}
+#hud button{pointer-events:auto}
+.top{display:grid;grid-template-columns:1fr minmax(0,300px) 1fr;gap:16px;align-items:start}
+.floor span{display:block;font-size:16px;line-height:1}
+.floor b{display:block;margin-top:8px;font:400 38px/1 "Press Start 2P",monospace;color:#ff5a45}
+.timer{height:14px;margin-top:8px;background:#0b1210;border:3px solid var(--metal);visibility:hidden}
+.timer.on{visibility:visible}
+.timer i{display:block;height:100%;background:var(--ink);transform-origin:left}
+.timer.low i{background:var(--red)}
+.right{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+#slots{display:flex;gap:5px;flex-basis:100%;justify-content:flex-end}
+#slots i{width:16px;height:28px;background:linear-gradient(#0000 0 0);position:relative;opacity:.3}
+#slots i::before{content:"";position:absolute;left:4px;top:0;width:8px;height:8px;background:var(--ink)}
+#slots i::after{content:"";position:absolute;left:0;top:10px;width:16px;height:18px;background:var(--ink);clip-path:polygon(0 0,100% 0,100% 55%,75% 55%,75% 100%,25% 100%,25% 55%,0 55%)}
+#slots i.on{opacity:1}
+.mini{min-height:44px;padding:0 12px;background:#0b1210cc;font-size:16px}
+#msg{position:absolute;left:16px;right:16px;bottom:128px;margin:0;text-align:center;font-size:22px;text-shadow:2px 2px 0 #000,-2px 0 0 #000,0 -2px 0 #000;opacity:0;transition:opacity .2s}
+#msg.on{opacity:1}
+.panel{display:flex;gap:12px;justify-content:center}
+.act{flex:0 1 220px;min-height:72px;padding:8px 10px;background:#59645d;box-shadow:inset 0 4px 0 #87928a,inset 0 -6px 0 #333c37,0 0 0 4px #0b1210;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
+.act b{font-size:18px;font-weight:700}.act small{font-size:14px;opacity:.85}
+.act.red{background:#b52b21;box-shadow:inset 0 4px 0 #e5594a,inset 0 -6px 0 #701710,0 0 0 4px #0b1210}
+.act.green{background:#2f7050;box-shadow:inset 0 4px 0 #55a07a,inset 0 -6px 0 #194230,0 0 0 4px #0b1210}
+.act:active:not(:disabled){transform:translateY(3px)}
+.act:disabled{opacity:.35;cursor:default}
+
+#bubble{position:fixed;left:0;top:0;max-width:min(320px,86vw);padding:10px 14px;background:var(--ink);color:#17120c;font-size:18px;line-height:1.25;box-shadow:0 0 0 4px #17120c;pointer-events:none}
+#bubble::after{content:"";position:absolute;left:calc(50% - 6px);bottom:-14px;width:12px;height:12px;background:var(--ink);box-shadow:0 4px 0 #17120c}
+
+.screen{position:fixed;inset:0;display:flex;align-items:center;padding:20px clamp(20px,7vw,110px);overflow:auto;background:linear-gradient(90deg,#0a1411f2 0,#0a1411cc 45%,#0a141100 80%)}
+.card{width:min(500px,100%);margin:auto 0}
+h1{margin:0 0 14px;font:400 clamp(28px,4.6vw,44px)/1.25 "Press Start 2P",monospace;text-wrap:balance}
+.lead{margin:0 0 18px;font-size:19px;line-height:1.4}
+.card ul{list-style:none;margin:0 0 24px;padding:0;display:grid;gap:10px}
+.go{min-height:60px;padding:0 34px;font-size:24px;font-weight:700;background:#b52b21;box-shadow:inset 0 4px 0 #e5594a,inset 0 -6px 0 #701710,0 0 0 4px #0b1210}
+.go:active{transform:translateY(3px)}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px 20px;margin:0 0 24px;max-width:360px}
+dt,dd{margin:0}dd{font-weight:700;text-align:right}
+@media(max-width:620px){
+  .screen{background:#0a1411d0}
+  .top{grid-template-columns:auto 1fr;gap:10px}.timer{grid-column:1/-1;grid-row:2;margin:0}
+  .panel{gap:9px}.act b{font-size:15px}
+  .act small{display:none}
+  .duel .panel{flex-wrap:wrap}.duel .act{flex:1 1 40%;min-height:58px}.duel #msg{bottom:168px}
+}
+@media(max-height:480px){.act{min-height:50px}#msg{bottom:88px}.floor b{font-size:28px}}
+
+/* подключение телефона */
+#join{position:fixed;right:clamp(20px,4vw,64px);bottom:clamp(20px,5vh,56px);width:232px;padding:16px;background:#0b1210e6;box-shadow:0 0 0 4px var(--metal);text-align:center;font-size:16px;line-height:1.35}
+#join img{display:block;width:200px;height:200px;margin-bottom:12px;image-rendering:pixelated}
+#join p{margin:0}
+#soundHint{position:fixed;left:50%;top:92px;transform:translateX(-50%);margin:0;padding:8px 14px;background:var(--ink);color:#17120c;font-size:16px;pointer-events:none;white-space:nowrap}
+@media(max-width:900px),(pointer:coarse){#join{display:none}}

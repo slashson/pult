@@ -1,0 +1,1 @@
+{ "title": "Для двоих", "description": "Игра для проверок лаунчера", "players": { "min": 2, "max": 4 }, "computer": false, "order": 2 }

@@ -1,0 +1,8 @@
+/* Основа для экрана игры на телевизоре. 1rem = 10 px макета 1920×1080 и растёт вместе с экраном. */
+@import url(tokens.css);
+*, ::before, ::after { box-sizing: border-box; }
+html { font-size: min(100vw / 192, 100vh / 108); }
+body { margin: 0; height: 100vh; overflow: hidden; background: var(--bg-base); color: var(--text-primary); font: 500 3.4rem/1.38 var(--font-text); cursor: default; user-select: none; }
+h1, h2 { margin: 0; font-family: var(--font-display); font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
+p { margin: 0; }
+[hidden] { display: none !important; }

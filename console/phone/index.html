@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru" translate="no">
+<head>
+<meta charset="utf-8">
+<title>Пульт</title>
+<!-- maximum-scale: иначе iPhone увеличит весь пульт, как только в поле с мелким шрифтом поставят курсор, и обратно не вернёт -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#07080b">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-title" content="Пульт">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="/console/icon.svg">
+<link rel="stylesheet" href="/sdk/tokens.css">
+<link rel="stylesheet" href="/console/phone/phone.css">
+</head>
+<body>
+<header id="header" hidden><i id="number"></i><b id="name"></b><button id="open" type="button"></button></header>
+<div id="banner" role="status" hidden></div>
+<main id="main"></main>
+<script src="/io/socket.io.min.js"></script>
+<script type="module" src="/console/phone/main.js"></script>
+</body>
+</html>

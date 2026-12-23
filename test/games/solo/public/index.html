@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Для одного</title><script src="/sdk/pult.js"></script></head>
+<body>
+<h1 id="t">Для одного</h1>
+<script>
+let n = 0;
+Pult.pad({ type: 'buttons', buttons: [{ id: 'a', label: 'Жми' }] });
+Pult.on('press', () => { if (++n === 3) Pult.finish({ scores: Pult.players.map((p, i) => ({ player: p, score: 3 - i })) }); });
+Pult.loop((dt, time) => { document.getElementById('t').textContent = n + ' ' + time.toFixed(2); });
+Pult.ready();
+</script>
+</body>
+</html>

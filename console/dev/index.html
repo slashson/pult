@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru" translate="no">
+<head>
+<meta charset="utf-8">
+<title>Пульт: стенд</title>
+<link rel="icon" href="/console/icon.svg">
+<link rel="stylesheet" href="/sdk/tokens.css">
+<style>
+/* Телевизор и несколько телефонов в одном окне. Щёлкайте по телефонам мышью. */
+* { box-sizing: border-box; margin: 0; }
+body { height: 100vh; overflow: hidden; display: flex; flex-direction: column; gap: 12px; padding: 12px; background: #2a2b31; color: var(--text-primary); font: 500 14px/1.3 var(--font-text); }
+#tv { flex: 1; min-height: 0; display: grid; place-items: center; }
+#tv iframe { border: 0; border-radius: 8px; background: #000; aspect-ratio: 16 / 9; width: min(100%, calc((100vh - 24px - 12px - 44px - var(--phones, 0px)) * 16 / 9)); }
+nav { flex: none; height: 32px; display: flex; align-items: center; gap: 8px; }
+button { height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: #15171d; color: inherit; font: inherit; cursor: pointer; }
+button:hover { background: var(--surface-inverse); color: var(--text-inverse); }
+#phones { flex: none; display: flex; gap: 12px; overflow-x: auto; }
+#phones iframe { flex: none; border: 0; border-radius: 14px; background: #000; width: 390px; height: 664px; zoom: .56; }
+#phones.side iframe { width: 760px; height: 340px; }
+</style>
+</head>
+<body>
+<div id="tv"></div>
+<nav><button id="again">Начать заново</button><button id="more">Ещё телефон</button><button id="less">Убрать телефон</button><button id="gone">Уйти насовсем</button><button id="turn">Повернуть телефоны</button><span>Пауза: Esc. Обновить всё: Cmd+R</span></nav>
+<div id="phones"></div>
+<script>
+const q = new URLSearchParams(location.search), tv = document.getElementById('tv'), phones = document.getElementById('phones');
+const frame = src => Object.assign(document.createElement('iframe'), { src, allow: 'autoplay; microphone; accelerometer; gyroscope; screen-wake-lock; fullscreen' });
+const count = Math.min(8, Math.max(0, Number(q.get('phones') ?? 2)));
+// Экран стоит в своём окне: игре нужен адрес вида zanos.localhost, а телефонам обычный
+const show = () => { const p = new URLSearchParams({ force: '' }); if (q.get('game')) { p.set('play', q.get('game')); p.set('phones', phones.childElementCount); if (q.has('quick')) p.set('quick', ''); } tv.replaceChildren(frame(`/tv?${p}`)); };
+const size = () => tv.style.setProperty('--phones', phones.childElementCount ? `${phones.offsetHeight + 12}px` : '0px');
+// Esc ставит паузу, даже если последним щёлкнули по телефону
+const esc = e => { const w = tv.firstChild?.contentWindow; if (e.key === 'Escape' && w) { w.focus(); w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', code: 'Escape' })); } };
+addEventListener('keydown', esc);
+const add = () => {
+  if (phones.childElementCount < 8) { const f = frame(`/p?dev=${phones.childElementCount + 1}`); f.addEventListener('load', () => { f.contentWindow.addEventListener('keydown', esc); f.contentDocument.addEventListener('load', e => e.target.contentWindow?.addEventListener('keydown', esc), true); }); phones.append(f); } // второе: своя страница игры внутри телефона
+  size();
+};
+for (let i = 0; i < count; i++) add();
+show(); addEventListener('resize', size);
+document.getElementById('again').onclick = show;
+document.getElementById('more').onclick = add;
+document.getElementById('less').onclick = () => { phones.lastElementChild?.remove(); size(); };          // для игры пропала связь
+document.getElementById('gone').onclick = () => { [...phones.children].findLast(f => !f.contentWindow.phone.screen.startsWith('ended'))?.contentWindow.phone.link.emit('leave'); }; // а это «Отключиться»: придёт leave
+// Мышь одна, поэтому второй палец ставят из консоли. hold(1, 'gas') держит кнопку на первом телефоне, hold(1) само поле,
+// move(1, .5, -1) ведёт по полю этот палец, drop(1) отпускает.
+const fingers = new Map();
+const poke = (n, type) => { const { w, el, x, y } = fingers.get(n); el.dispatchEvent(new w.PointerEvent(type, { pointerId: 50, clientX: x, clientY: y, bubbles: true, cancelable: true })); };
+function hold(n, button) {
+  if (fingers.has(n)) drop(n);
+  const w = phones.children[n - 1]?.contentWindow, el = w?.document.querySelector(button === undefined ? '.area, canvas' : `.grid [data-id="${CSS.escape(button)}"]`);
+  if (!el) throw new Error(`На телефоне ${n} нет ${button === undefined ? 'поля' : `кнопки «${button}»`}`);
+  const r = el.getBoundingClientRect(); fingers.set(n, { w, el: el.closest('.grid') ?? el, x: r.x + r.width / 2, y: r.y + r.height / 2 }); poke(n, 'pointerdown');
+}
+function move(n, x, y) { const f = fingers.get(n), r = f.el.getBoundingClientRect(); f.x = r.x + r.width * (x + 1) / 2; f.y = r.y + r.height * (y + 1) / 2; poke(n, 'pointermove'); }
+function drop(n) { poke(n, 'pointerup'); fingers.delete(n); }
+document.getElementById('turn').onclick = () => { phones.classList.toggle('side'); size(); };
+</script>
+</body>
+</html>

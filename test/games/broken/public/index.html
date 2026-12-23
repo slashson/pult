@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Ломается в игре</title><script src="/sdk/pult.js"></script></head>
+<body>
+<h1 id="t">Ломается в игре</h1>
+<script>
+Pult.loop((dt, time) => { if (time > .5) throw new Error('нарочно в цикле'); });
+Pult.ready();
+</script>
+</body>
+</html>

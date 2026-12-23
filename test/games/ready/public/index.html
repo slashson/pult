@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Готовая</title></head>
+<body>
+<h1 id="t">0</h1>
+<script type="module">
+// Игра, которая о «Пульте» не знает: своё время, пауза клавишей P, прыжок пробелом
+const own = window.own = { paused: true, time: 0, jumps: 0 };
+addEventListener('keydown', e => { if (e.code === 'KeyP') own.paused = !own.paused; if (e.code === 'Space') own.jumps++; });
+setInterval(() => { if (!own.paused) document.getElementById('t').textContent = own.time += 1; }, 20);
+</script>
+</body>
+</html>

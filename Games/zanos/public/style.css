@@ -1,0 +1,55 @@
+/* 1rem = 10 px макета 1920×1080, на любом экране. Цвета и шрифты: /sdk/tokens.css */
+html, body { background: #0d0716; }
+#view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+#tags, #cards, #road, #flies, #tip, #shout, #table { position: fixed; pointer-events: none; }
+b, i, em, small { font-style: normal; }
+
+/* Очки: места на экране у всех постоянные */
+#cards { left: 9.6rem; top: 5.4rem; display: flex; gap: 1.4rem; }
+.card { display: grid; grid-template: "num name" 3.9rem "num score" 4.9rem / 7.2rem 1fr; align-items: center; width: 35.6rem; padding-right: 1.6rem; border-radius: 1.8rem; background: rgb(13 7 22 / .74); overflow: hidden; will-change: transform; }
+.card .num { grid-area: num; align-self: stretch; display: grid; place-items: center; background: var(--c); color: var(--text-inverse); font: 800 4.4rem/1 var(--font-display); }
+.card .name { grid-area: name; padding: .6rem 0 0 1.6rem; font-weight: 700; font-size: 2.8rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .score { grid-area: score; display: flex; align-items: center; justify-content: space-between; padding: 0 0 .5rem 1.6rem; font: 800 3.8rem/1 var(--font-display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.card svg { width: 3.8rem; height: 3.8rem; color: #ffd25d; opacity: 0; }
+.card.first svg { opacity: 1; }
+.card.away { opacity: .45; }
+
+/* Метка над машиной: номер всегда, очки пока идёт занос */
+#tags, #flies { inset: 0; }
+.tag { position: absolute; left: 0; top: 0; width: 60rem; margin-left: -30rem; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 22rem; margin-top: -22rem; will-change: transform; }
+.tag > em { flex: none; display: grid; place-items: center; min-width: 5rem; height: 5rem; padding: 0 1.2rem; border-radius: 2.5rem; border: .5rem solid #0d0716; background: var(--c); color: var(--text-inverse); font: 800 3rem/1 var(--font-display); white-space: nowrap; }
+.tag > em::after { content: ""; position: absolute; top: calc(100% - .7rem); border: 1.1rem solid transparent; border-top-color: #0d0716; border-bottom: 0; }
+.pot { display: flex; align-items: center; gap: 1rem; margin-bottom: .6rem; font: 800 5.6rem/1.05 var(--font-display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; text-shadow: 0 .4rem 0 #0d0716, 0 0 1.2rem #0d0716, 0 0 .4rem #0d0716; transform-origin: 50% 100%; }
+.pot i { padding: .5rem 1.2rem .6rem; border-radius: 1.2rem; background: var(--c); color: var(--text-inverse); font-size: 3.6rem; line-height: 1; text-shadow: none; }
+.word { font-weight: 700; font-size: 3.4rem; line-height: 1.15; white-space: nowrap; text-shadow: 0 .3rem 0 #0d0716, 0 0 1.2rem #0d0716, 0 0 .4rem #0d0716; }
+.fly { position: absolute; left: 0; top: 0; font: 800 4.6rem/1 var(--font-display); letter-spacing: -.03em; color: var(--c); white-space: nowrap; text-shadow: 0 .4rem 0 #0d0716, 0 0 1rem #0d0716; will-change: transform; }
+
+/* Сколько до финиша: полоска под очками, ничего не закрывает */
+#road { left: 9.6rem; top: 15.5rem; width: 146.6rem; padding: .3rem; border-radius: .8rem; background: rgb(13 7 22 / .74); }
+#road i { display: block; height: .8rem; border-radius: .4rem; overflow: hidden; }
+#road b { display: block; height: 100%; background: #ffd25d; transform-origin: 0 50%; }
+#tip { left: 50%; top: 18.6rem; translate: -50% 0; padding: 1.2rem 3rem 1.4rem; border-radius: 1.8rem; background: rgb(13 7 22 / .8); font-weight: 700; font-size: 3.6rem; line-height: 1.25; white-space: nowrap; }
+
+/* Крупные слова посередине */
+#shout { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; text-shadow: 0 .6rem 0 rgb(13 7 22 / .55), 0 0 4rem rgb(13 7 22 / .8); }
+#shout h1 { font-size: 13rem; }
+#shout small { font: 800 4.4rem/1.3 var(--font-display); color: #ffd25d; }
+#shout p { margin-top: 1.6rem; font-weight: 700; font-size: 4.2rem; }
+#shout.high { justify-content: flex-start; padding-top: 7rem; }
+#shout.low { padding-top: 27rem; }
+
+/* Таблица между заездами */
+#table { left: 50%; top: 5.4rem; translate: -50% 0; width: 150rem; padding: 3rem 5rem 3.4rem; border-radius: 3.6rem; background: rgb(13 7 22 / .86); }
+#table h2 { font-size: 5.2rem; margin-bottom: 1.2rem; }
+#table .row { display: grid; grid-template-columns: 5.6rem 6.8rem 1fr 17rem 17rem 17rem 24rem; align-items: center; column-gap: 1.6rem; height: 9.2rem; padding: 0 2.4rem; border-radius: 1.8rem; font-size: 3.4rem; font-weight: 700; }
+#table .row > span { text-align: right; font-variant-numeric: tabular-nums; }
+#table .head { height: 4.6rem; font-size: 2.8rem; font-weight: 500; color: var(--text-secondary); }
+#table .row + .row { margin-top: .8rem; }
+#table .line { background: rgb(244 241 234 / .08); }
+#table .line:nth-child(2) { background: rgb(255 210 93 / .2); }
+#table .rank { font: 800 4rem/1 var(--font-display); }
+#table .num { display: grid; place-items: center; width: 6.2rem; height: 6.2rem; border-radius: 1.4rem; background: var(--c); color: var(--text-inverse); font: 800 3.6rem/1 var(--font-display); }
+#table .row > .name { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 3.8rem; }
+#table .sum { font: 800 4.6rem/1 var(--font-display); letter-spacing: -.03em; }
+#table .away { opacity: .45; }
+#table p { margin-top: 1.8rem; font-size: 3.4rem; color: var(--text-secondary); }

@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/sdk/phone.css"><script src="/sdk/phone.js"></script></head>
+<body style="display:grid;place-content:center;gap:2rem;text-align:center"><h1 id="word"></h1><button id="go" style="padding:2rem 4rem;border-radius:3rem;background:var(--surface-inverse);color:var(--text-inverse)">Отправить</button>
+<script>Phone.on('data', d => { word.textContent = d.word; }); go.onclick = () => { Phone.send({ word: word.textContent }); Phone.vibrate(30); };</script></body>
+</html>

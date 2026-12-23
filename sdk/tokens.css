@@ -1,0 +1,56 @@
+/* Цвета, шрифты и движение «Пульта». Имена и значения те же, что в Figma: страница PALY, коллекции Color и Motion. */
+@font-face { font-family: Unbounded; font-weight: 200 900; src: url(fonts/unbounded-cyrillic-wght-normal.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: Unbounded; font-weight: 200 900; src: url(fonts/unbounded-latin-wght-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Golos Text"; font-weight: 400 900; src: url(fonts/golos-text-cyrillic-wght-normal.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Golos Text"; font-weight: 400 900; src: url(fonts/golos-text-latin-wght-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212; }
+
+:root {
+  color-scheme: dark;
+  --font-display: Unbounded, "Arial Black", sans-serif;
+  --font-text: "Golos Text", system-ui, sans-serif;
+
+  --bg-base: #07080b;
+  --bg-tile: #15171d;
+  --text-primary: #f4f1ea;
+  --text-secondary: rgb(244 241 234 / .72);
+  --text-disabled: rgb(244 241 234 / .45);
+  --text-inverse: #07080b;
+  --surface-panel: #15171d;
+  --surface-control: #20232c;
+  --surface-control-active: #2d313d;
+  --surface-inverse: #f4f1ea;
+  --surface-inverse-pressed: #cfcbc1;
+  --surface-disabled: rgb(244 241 234 / .22);
+  --surface-track: rgb(244 241 234 / .22);
+  --surface-button: rgb(7 8 11 / .55);
+  --surface-pill: rgb(7 8 11 / .72);
+  --surface-overlay: rgb(7 8 11 / .9);
+  --border-tile: rgb(244 241 234 / .22);
+  --border-panel: rgb(244 241 234 / .22);
+  --border-button: rgb(244 241 234 / .55);
+  --focus-ring: #f4f1ea;
+  --focus-gap: #07080b;
+
+  --player-1: #ff9a3d;
+  --player-2: #4fd8e8;
+  --player-3: #8273ff;
+  --player-4: #f8495d;
+  --player-5: #adec97;
+  --player-6: #edee31;
+  --player-7: #da5ab6;
+  --player-8: #7aaaff;
+
+  --duration-press: 120ms;
+  --duration-focus: 200ms;
+  --duration-tile: 350ms;
+  --duration-art: 600ms;
+  --delay-art: 200ms;
+  --duration-overlay-in: 250ms;
+  --duration-overlay-out: 170ms;
+  --ease-focus: cubic-bezier(.2, .8, .2, 1);
+  --ease-art: ease;
+}
+.calm { --duration-press: 0ms; --duration-focus: 0ms; --duration-tile: 0ms; --duration-art: 0ms; --delay-art: 0ms; --duration-overlay-in: 0ms; --duration-overlay-out: 0ms; }
+@media (prefers-reduced-motion: reduce) {
+  :root { --duration-press: 0ms; --duration-focus: 0ms; --duration-tile: 0ms; --duration-art: 0ms; --delay-art: 0ms; --duration-overlay-in: 0ms; --duration-overlay-out: 0ms; }
+}

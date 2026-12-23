@@ -1,0 +1,40 @@
+/* Экран стенда. Сцена 192×108 rem, как макет 1920×1080. */
+body { background: #000; }
+#world, #hud { position: fixed; inset: 0; margin: auto; width: 192rem; height: 108rem; }
+#hud { overflow: hidden; }
+#hud::before, #hud::after { content: ''; position: absolute; left: 0; right: 0; height: 30rem; pointer-events: none; }
+#hud::before { top: 0; background: linear-gradient(rgb(7 8 11 / .86), rgb(7 8 11 / .55) 45%, transparent); } #hud::after { bottom: 0; background: linear-gradient(transparent, rgb(7 8 11 / .82)); }
+#hud > * { position: absolute; z-index: 1; }
+
+.life { top: 5.4rem; width: 44rem; display: grid; gap: 1rem; } #life0 { left: 6.4rem; } #life1 { right: 6.4rem; text-align: right; }
+.life b { font: 800 2.8rem/1.1 var(--font-display); }
+.bar { display: block; height: 2.4rem; border-radius: 1.2rem; background: rgb(7 8 11 / .72); box-shadow: 0 0 0 .3rem rgb(7 8 11 / .72); overflow: hidden; }
+.bar i { display: block; width: calc(var(--v, 0) * 1%); height: 100%; border-radius: inherit; background: var(--c); } #life1 .bar i { margin-left: auto; }
+.pow { height: 1.2rem; } .pow i { background: var(--text-primary); } .full .pow i { animation: glow .4s alternate infinite; } @keyframes glow { to { background: var(--c); } }
+
+#task { top: 4.6rem; left: 50%; width: 88rem; translate: -50% 0; text-align: center; display: grid; justify-items: center; gap: 1.4rem; }
+#task h1 { display: flex; align-items: center; gap: 1.8rem; font-size: 4.2rem; } #task h1 b { min-width: 6.4rem; padding: .5rem 1.4rem; border-radius: 1.8rem; background: var(--surface-inverse); color: var(--text-inverse); }
+#task p { font-size: 2.6rem; line-height: 1.34; color: var(--text-primary); text-wrap: balance; }
+nav { display: flex; gap: 1rem; } nav button, #tune button { font: 700 2.4rem/1 var(--font-text); color: var(--text-primary); background: rgb(7 8 11 / .72); border: 0; border-radius: 1.8rem; padding: 1.5rem 2.2rem; cursor: pointer; }
+nav button.on, #tune button.on { background: var(--surface-inverse); color: var(--text-inverse); }
+
+.arrows { display: flex; gap: 2rem; justify-content: center; } #arrows { top: 22rem; left: 0; right: 0; }
+.arrows span { display: grid; place-items: center; width: 13rem; height: 13rem; border-radius: 3.6rem; background: rgb(7 8 11 / .72); color: var(--text-disabled); } .arrows svg { width: 7.4rem; }
+.arrows .now { background: var(--surface-inverse); color: var(--text-inverse); } .arrows .done { background: var(--c); color: var(--text-inverse); } .arrows.wrong { animation: shake .3s; }
+@keyframes shake { 25% { translate: -1.6rem 0; } 75% { translate: 1.6rem 0; } }
+#board { left: 26rem; top: 25rem; width: 140rem; height: 56rem; } #board.wrong { animation: shake .3s; }
+
+#names { top: 5.4rem; left: 6.4rem; right: 6.4rem; display: flex; justify-content: space-between; } #names[hidden] { display: none; } #names h2 { font-size: 4.4rem; } #names h2:last-child { text-align: right; }
+#names h2 small { display: block; margin-top: 1rem; font: 700 2.6rem/1.2 var(--font-text); letter-spacing: 0; color: var(--text-secondary); }
+#arena { left: 0; right: 0; bottom: 13rem; text-align: center; text-shadow: 0 .4rem 2rem #000; } #arena h2 { font-size: 6.4rem; } #arena p { margin-top: 1.2rem; font: 700 3.4rem/1.2 var(--font-text); }
+
+#pops { inset: 0; pointer-events: none; }
+.pop { position: absolute; translate: -50% -50%; white-space: nowrap; font: 800 4.4rem/1 var(--font-display); text-shadow: 0 0 1.2rem #07080b, 0 .3rem .3rem #07080b; animation: pop .9s ease-out forwards; }
+@keyframes pop { 0% { opacity: 0; scale: .5; } 12% { opacity: 1; scale: 1.12; } 20% { scale: 1; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-7rem); } }
+.pop.heavy { font-size: 6.4rem; color: #ffb23c; } .pop.super { font-size: 9rem; color: #ffd25d; } .pop.word { font-size: 7rem; color: #ffd25d; rotate: -6deg; } .pop.gold { font-size: 5rem; color: #ffd25d; } .pop.say { font: 700 3.2rem/1 var(--font-text); } .pop.big { font-size: 8rem; animation-duration: 1.4s; }
+#warn { translate: -50% -100%; font: 800 11rem/1 var(--font-display); color: #ff4d3d; text-shadow: 0 0 2rem #07080b, 0 0 .6rem #07080b; animation: glare .16s alternate infinite; } @keyframes glare { to { scale: 1.16; } }
+
+footer { left: 6.4rem; right: 6.4rem; bottom: 4.4rem; display: flex; align-items: flex-end; justify-content: space-between; }
+#phone { width: 44rem; } #phone canvas { display: block; width: 44rem; height: 17.8rem; } #phone p { height: 4.4rem; margin-bottom: 1rem; font: 800 3rem/4.4rem var(--font-display); white-space: nowrap; }
+#list { padding-bottom: .4rem; } #list button { padding: 1.5rem 0; min-width: 5rem; }
+#tune { width: 44rem; display: grid; gap: 1.2rem; } #tune div { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; font-size: 2.2rem; } #tune span { margin-right: auto; white-space: nowrap; } #tune button { font-size: 2rem; padding: 1.2rem 1.3rem; border-radius: 1.4rem; }

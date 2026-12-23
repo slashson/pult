@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Махач: пульты</title>
+<link rel="stylesheet" href="/sdk/pult.css"><link rel="stylesheet" href="style.css">
+<script src="/sdk/pult.js"></script>
+</head>
+<body>
+<canvas id="world"></canvas>
+<div id="hud">
+  <section class="life" id="life0"><b></b><span class="bar hp"><i></i></span><span class="bar pow"><i></i></span></section>
+  <section class="life" id="life1"><b></b><span class="bar hp"><i></i></span><span class="bar pow"><i></i></span></section>
+  <header id="task"><h1><b></b><span></span></h1><p></p><nav id="variants"></nav></header>
+  <div id="arrows" class="arrows"></div>
+  <canvas id="board"></canvas>
+  <div id="names"><h2></h2><h2></h2></div>
+  <div id="arena"><h2></h2><p></p></div>
+  <div id="pops"></div><b id="warn">!</b>
+  <footer>
+    <div id="phone"><canvas></canvas><p></p></div>
+    <nav id="list"></nav>
+    <div id="tune"></div>
+  </footer>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

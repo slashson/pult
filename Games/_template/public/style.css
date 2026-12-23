@@ -1,0 +1,13 @@
+/* 1rem = 10 px макета 1920×1080, на любом экране. Цвета и шрифты: /sdk/tokens.css */
+body { display: grid; grid-template-rows: auto 1fr auto; padding: 5.4rem 9.6rem 7.2rem; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--player-5); opacity: 0; }
+body.go::before { opacity: 1; }
+body.go { color: var(--text-inverse); }
+#round { font-weight: 700; }
+#signal { align-self: center; font-size: 12.4rem; text-align: center; }
+#players { display: flex; flex-wrap: wrap; justify-content: center; gap: 2.4rem; max-width: 152rem; margin: 0 auto; } /* по четыре в ряд */
+.player { flex: 0 0 36rem; min-width: 0; padding: 2.4rem; border-radius: 2rem; background: var(--bg-tile); color: var(--text-primary); font-weight: 700; border-top: 1.2rem solid var(--c); }
+.player.away { opacity: .45; }
+.player span, .player b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player b { font: 800 5.6rem/1.2 var(--font-display); }
+.player small { font-size: 2.8rem; color: var(--text-secondary); }

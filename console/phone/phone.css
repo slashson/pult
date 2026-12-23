@@ -1,0 +1,177 @@
+/* Телефон. Размеры в px, как в Figma: «Пульт Phone», кадр 390×664. */
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg-base); }
+body { position: fixed; inset: 0; display: flex; flex-direction: column; color: var(--text-primary); font: 500 18px/1.4 var(--font-text); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+button { font: inherit; color: inherit; border: 0; padding: 0; background: none; touch-action: manipulation; outline: 0; }
+.icon { display: block; flex: none; width: 32px; height: 32px; pointer-events: none; }
+.icon.m { width: 40px; height: 40px; }
+.icon.n { width: 48px; height: 48px; }
+.icon.l { width: 64px; height: 64px; }
+h1, h2 { font: 800 28px/1.16 var(--font-display); letter-spacing: -.01em; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.dim { color: var(--text-secondary); }
+
+/* PhoneHeader, PhoneBanner */
+#header { flex: none; display: flex; align-items: center; gap: 12px; background: var(--c); color: var(--text-inverse); height: calc(72px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left)); }
+#number { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 20px; background: var(--bg-base); color: var(--text-primary); font: 700 20px/1 var(--font-text); }
+#name { flex: 1; min-width: 0; font-weight: 700; font-size: 20px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#open { display: grid; place-items: center; width: 48px; height: 48px; }
+#banner { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; height: 56px; padding: 0 24px; background: var(--surface-control-active); font-size: 16px; }
+
+#main { --top: 24px; --right: max(24px, env(safe-area-inset-right)); --bottom: max(24px, env(safe-area-inset-bottom)); --left: max(24px, env(safe-area-inset-left)); position: relative; container-type: size; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--top) var(--right) var(--bottom) var(--left); }
+.view { flex: 1; min-height: 0; width: 100%; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+
+/* PhoneButton, PhoneNotice */
+.btn { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 64px; padding: 0 16px; border-radius: 32px; background: var(--surface-control); font: 800 20px/1.24 var(--font-display); text-align: center; transition: background-color var(--duration-press) var(--ease-focus); }
+.btn:active { background: var(--surface-control-active); }
+a.btn { color: inherit; text-decoration: none; }
+.btn.primary { background: var(--surface-inverse); color: var(--text-inverse); }
+.btn.primary:active { background: var(--surface-inverse-pressed); }
+.btn:disabled { color: var(--text-disabled); background: var(--surface-control); }
+.btn.primary:disabled { background: var(--surface-disabled); color: var(--text-disabled); }
+.view.notice { justify-content: safe center; overflow: auto; }
+.notice > div { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+.notice p { color: var(--text-secondary); text-wrap: pretty; }
+.notice .btn + .btn { margin-top: -8px; }
+.small { font-size: 16px; color: var(--text-secondary); text-align: center; text-wrap: pretty; }
+
+/* Вход: PhoneField */
+.view.login { justify-content: flex-start; padding-top: max(32px, env(safe-area-inset-top)); overflow: auto; } .view.login > * { flex: none; }
+.field { display: flex; flex-direction: column; gap: 8px; font-size: 16px; color: var(--text-secondary); }
+.field input, .field textarea { width: 100%; height: 64px; padding: 0 22px; border: 2px solid var(--surface-control); border-radius: 24px; outline: 0; background: var(--surface-control); color: var(--text-primary); font: 700 20px var(--font-text); -webkit-user-select: text; user-select: text; appearance: none; }
+.field :disabled { opacity: .45; }
+.field textarea { height: auto; flex: 1; min-height: 120px; max-height: 260px; padding: 16px 22px; line-height: 1.35; resize: none; }
+.field input:focus, .field textarea:focus { border-color: var(--text-primary); }
+.field input::placeholder, .field textarea::placeholder { color: var(--text-secondary); opacity: 1; }
+.field.bad input { border-color: var(--border-button); }
+.field.bad .hint span:first-child { color: var(--text-primary); }
+.hint { display: flex; justify-content: space-between; gap: 8px; }
+
+/* Меню телефона: PhoneRow, PhoneToggle */
+.view.menu { gap: 12px; overflow: auto; }
+.line { flex: none; display: flex; align-items: center; gap: 16px; width: 100%; min-height: 64px; padding: 0 24px; border-radius: 24px; background: var(--surface-control); font-weight: 700; font-size: 20px; line-height: 1.2; text-align: left; transition: background-color var(--duration-press) var(--ease-focus); }
+.line:active { background: var(--surface-control-active); }
+.line span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line i { flex: none; width: 64px; height: 36px; padding: 2px; border-radius: 40px; border: 2px solid var(--border-button); background: var(--surface-control); }
+.line i::before { content: ""; display: block; width: 28px; height: 28px; border-radius: 14px; background: var(--surface-inverse); transition: translate var(--duration-press) var(--ease-focus); }
+.line[aria-checked=true] i { background: var(--surface-inverse); border-color: var(--surface-inverse); }
+.line[aria-checked=true] i::before { background: var(--bg-base); translate: 28px 0; }
+
+/* DPad, PhoneKey */
+.view.dpad { align-items: center; justify-content: center; touch-action: none; }
+.cross { flex: none; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 4.8%; width: min(332px, 100%, 62dvh); aspect-ratio: 1; touch-action: none; }
+.cross button { display: grid; place-items: center; border-radius: 28px; background: var(--surface-control); touch-action: none; transition: background-color var(--duration-press) var(--ease-focus); }
+.cross .up { grid-area: 1 / 2; } .cross .left { grid-area: 2 / 1; } .cross .ok { grid-area: 2 / 2; } .cross .right { grid-area: 2 / 3; } .cross .down { grid-area: 3 / 2; }
+.cross .ok { background: var(--surface-inverse); color: var(--text-inverse); font: 800 28px/1.16 var(--font-display); letter-spacing: -.01em; }
+.cross button.down-now { background: var(--surface-control-active); }
+.cross .ok.down-now { background: var(--surface-inverse-pressed); }
+.keys { flex: none; display: flex; justify-content: space-between; width: 100%; max-width: 342px; }
+.key { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 88px; font-size: 16px; line-height: 22px; color: var(--text-secondary); touch-action: none; }
+.key b { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 36px; background: var(--surface-control); color: var(--text-primary); transition: background-color var(--duration-press) var(--ease-focus); }
+.key.down-now { color: var(--text-primary); } .key.down-now b { background: var(--surface-control-active); }
+
+/* Пульт игры: Pad, PadButton */
+.view.pad { gap: 16px; touch-action: none; }
+.pad.only { justify-content: center; }
+.pad-head { flex: none; display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; text-align: center; text-wrap: balance; overflow-wrap: anywhere; } .pad-head p { color: var(--text-secondary); }
+.area { position: relative; flex: 1; min-height: 0; padding: 16px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; container-type: size; overflow: hidden; text-align: center; border-radius: 36px; background: var(--surface-control); touch-action: none; transition: background-color var(--duration-press) var(--ease-focus); }
+.area::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--border-panel); pointer-events: none; }
+.area.active:not(.off) { background: var(--surface-control-active); }
+.area.active:not(.off)::after { border: 4px solid var(--text-primary); }
+.area > * { pointer-events: none; }
+.area p { color: var(--text-secondary); text-wrap: balance; }
+.area.long h2 { font-size: 18px; }
+.area.off { background: var(--surface-panel); color: var(--text-disabled); } .area.off p { color: var(--text-disabled); }
+.grid { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; touch-action: none; }
+.grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-width: 0; height: clamp(72px, 17dvh, 120px); padding: 8px; border-radius: 28px; background: var(--surface-control); font-weight: 700; font-size: clamp(14px, 5.6vw - 3.4px, 19px); line-height: 1.2; overflow: hidden; touch-action: none; transition: background-color var(--duration-press) var(--ease-focus); } /* слово в 12 букв помещается и на узком телефоне */
+.grid button span { max-width: 100%; overflow-wrap: anywhere; }
+.grid button.down-now { background: var(--surface-control-active); }
+.grid button.off { color: var(--text-disabled); background: var(--surface-control); }
+.grid.n1 { grid-template-columns: 1fr; } .grid.n3 > :last-child { grid-column: 1 / -1; }
+/* Кнопки квадратные, а если над ними длинный вопрос, сжимаются по высоте, чтобы не уехать за край */
+.pad.only .grid { flex: 0 1 auto; min-height: 0; aspect-ratio: 1; grid-auto-rows: minmax(0, 1fr); } .pad.only .grid.n1 { max-height: 56dvh; } .pad.only .grid.n2 { aspect-ratio: 2.1; }
+.pad.only .grid button { height: auto; min-height: 0; }
+.pad.only .grid.n1 button { font: 800 clamp(22px, 7.2vw, 28px)/1.16 var(--font-display); }
+
+/* Руль боком. Если сама страница не повернулась, поворачиваем пульт: поле посередине, кнопки под большими пальцами, первая справа */
+.pad.turned { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 100cqh; height: 100cqw; max-width: none; }
+.steer.turned { display: grid; grid-template: 1fr / 25% 1fr 25%; }
+.steer.turned .grid { display: contents; } .steer.turned .area { grid-area: 1 / 2; }
+.steer.turned .grid button { height: auto; min-height: 0; aspect-ratio: auto; font-size: clamp(12px, 2.7cqh, 20px); } .steer.turned .grid button:nth-child(1) { grid-area: 1 / 3; } .steer.turned .grid button:nth-child(2) { grid-area: 1 / 1; }
+.steer.turned:has(.n3, .n4) { grid-template: 1fr 1fr / 25% 1fr 25%; } .steer.turned:has(.n3, .n4) .area { grid-area: 1 / 2 / 3 / 3; }
+.steer.turned :is(.n3, .n4) button:nth-child(3) { grid-area: 2 / 3; } .steer.turned .n4 button:nth-child(4) { grid-area: 2 / 1; } .steer.turned .n3 button:nth-child(2) { grid-area: 1 / 1 / 3 / 2; }
+.steer.turned .area h2 { font-size: 20px; } .steer.turned .area p { font-size: 15px; line-height: 1.3; } .steer.turned .area .icon.l { width: 44px; height: 44px; }
+
+/* Стик, рисунок, секрет */
+.stick { position: absolute; width: 148px; height: 148px; margin: -74px; border-radius: 50%; background: rgb(244 241 234 / .08); border: 2px solid var(--border-panel); } .area.off .stick { visibility: hidden; }
+.stick i { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px; border-radius: 50%; background: var(--surface-inverse); }
+.sheet { container-type: size; flex: 1 0 120px; min-height: 0; display: grid; place-items: center; }
+.sheet.off canvas { opacity: .45; }
+.sheet canvas { display: block; width: min(100cqw, 100cqh); aspect-ratio: 1; border-radius: 28px; background: var(--surface-control); touch-action: none; }
+.ask .grid button { height: clamp(64px, 12dvh, 88px); padding: 4px 8px; gap: 4px; } .ask .grid .icon { width: 28px; height: 28px; }
+.pair { flex: none; display: flex; gap: 16px; } .pair .btn { flex: 1; width: 0; }
+
+/* Вопрос: PhoneChoice */
+.view.ask { gap: 12px; }
+.ask-head { flex: 0 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; } /* длинный вопрос прокручивается, а кнопка всегда на экране */
+.ask-head.more { mask-image: linear-gradient(#000 calc(100% - 40px), transparent); }
+.ask .field { flex: 1; }
+.ask-body { flex: 1; min-height: 0; }
+.ask .small { margin-top: -4px; }
+.options { flex: 1; min-height: 120px; display: flex; flex-direction: column; gap: 12px; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.options.more { mask-image: linear-gradient(#000 calc(100% - 72px), transparent); }
+.option { flex: none; display: flex; align-items: center; gap: 16px; width: 100%; min-height: 72px; padding: 8px 21px; border: 3px solid var(--surface-control); border-radius: 24px; background: var(--surface-control); font-weight: 700; font-size: 20px; line-height: 1.2; text-align: left; touch-action: pan-y; }
+.option span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.option b { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px; background: var(--c); color: var(--text-inverse); font: 700 28px/1 var(--font-text); }
+.option .icon { visibility: hidden; }
+/* Пять вариантов и больше: строки ниже, чтобы на экран поместились все восемь игроков */
+.options.many { gap: 8px; } .many .option { flex: 1 0 auto; min-height: 42px; max-height: 72px; padding: 1px 16px; } .many .option b { width: 32px; height: 32px; font-size: 20px; }
+.option[aria-checked=true] { background: var(--surface-control-active); border-color: var(--text-primary); } .option[aria-checked=true] .icon { visibility: visible; }
+.option:disabled { color: var(--text-disabled); } .option:disabled b { opacity: .45; }
+.option:disabled[aria-checked=true] { color: var(--text-primary); }
+
+/* Свой экран игры */
+.view.page { max-width: none; width: auto; margin: calc(-1 * var(--top)) calc(-1 * var(--right)) calc(-1 * var(--bottom)) calc(-1 * var(--left)); }
+.view.page[hidden] { display: flex !important; visibility: hidden; position: absolute; inset: 0; margin: 0; } /* спрятанная страница сохраняет размеры, иначе игра на паузе делила бы на ноль */
+.page iframe { flex: 1; width: 100%; border: 0; background: var(--bg-base); }
+.page.off iframe { opacity: .45; pointer-events: none; }
+.page.off.early iframe { pointer-events: auto; } /* во время 3-2-1 пальцы уже можно класть, но send молчит */
+
+/* На узком телефоне имя из двенадцати букв встаёт в одну строку */
+@media (max-width: 340px) { .many .option { gap: 8px; } .ask h1, .pad-head h2 { font-size: 25px; } }
+
+/* Длинные надписи в невысоком поле и вопрос над открытой клавиатурой */
+@container (max-height: 300px) { .area .icon.l { width: 44px; height: 44px; } .area h2 { font-size: 22px; } .area p { font-size: 16px; } }
+@container (max-height: 210px) { .area:has(p:not([hidden])) > span { display: none; } .area h2, .area.long h2 { font-size: 17px; } .area p { font-size: 13px; line-height: 1.3; } }
+@container (max-height: 400px) { .pad-head { gap: 4px; padding: 0; } .pad-head h2 { font-size: 20px; } .pad-head p { font-size: 15px; line-height: 1.3; } }
+@container (max-height: 330px) { .ask .field, .options { min-height: 0; } .field textarea { min-height: 52px; } .ask h1 { font-size: 22px; } .ask:focus-within :is(.small, .hint) { display: none; } }
+@container (max-height: 330px) { .view.login { padding-top: 0; gap: 12px; } }
+@container (max-height: 330px) and (max-width: 479px) { .ask:focus-within:has(textarea) .grid { display: none; } } /* пишут вместо голоса: кнопки игры подождут, пока открыта клавиатура */
+@container (max-height: 190px) { .ask:focus-within h1, .ask:focus-within:has(textarea) .grid { display: none; } .ask .btn { min-height: 48px; } }
+.squeezed #header { height: calc(48px + env(safe-area-inset-top)); } .squeezed #main { --top: 12px; --bottom: 12px; }
+
+@media (max-height: 560px) {
+  #header { height: calc(60px + env(safe-area-inset-top)); } #main { --top: 16px; --bottom: max(16px, env(safe-area-inset-bottom)); }
+  .area { gap: 8px; } .area .icon.l { width: 44px; height: 44px; } .area h2 { font-size: 22px; } .grid button { gap: 4px; padding: 4px 8px; } .grid .icon.n { width: 36px; height: 36px; }
+  .key b { width: 56px; height: 56px; } .view.dpad { gap: 16px; }
+}
+/* Телефон лёг набок: поле слева, кнопки справа. Уже 480 px это не поворот, а клавиатура, которая на Android съела пол-экрана. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 480px) {
+  #header { height: calc(48px + env(safe-area-inset-top)); } #number { width: 32px; height: 32px; } #open { height: 44px; }
+  .view.pad, .view.dpad { max-width: none; flex-direction: row; } .view.pad .grid { width: 50%; grid-auto-rows: 1fr; } .view.pad .grid button { height: auto; min-height: 0; } .view.pad:not(.only) .grid button, .pad.only .grid:is(.n3, .n4) button { font-size: clamp(13px, 2.4vw - .3px, 20px); }
+  .view.pad.only { flex-direction: column; } .pad.only .grid:is(.n1, .n2, .n3, .n4) { flex: 1; width: 100%; max-height: none; aspect-ratio: auto; } .pad-head { gap: 0; padding: 0; } .pad-head h2 { font-size: 22px; } .pad.only .grid.n4 { grid-template-columns: repeat(4, 1fr); } .pad.only .grid.n3 { grid-template-columns: repeat(3, 1fr); } .pad.only .grid.n3 > :last-child { grid-column: auto; }
+  .view.steer { display: grid; grid-template: 1fr / 25% 1fr 25%; } .view.steer .grid { display: contents; } .steer .area { grid-area: 1 / 2; }
+  .steer .grid button:nth-child(1) { grid-area: 1 / 3; } .steer .grid button:nth-child(2) { grid-area: 1 / 1; }
+  .steer:has(.n3, .n4) { grid-template: 1fr 1fr / 25% 1fr 25%; } .steer:has(.n3, .n4) .area { grid-area: 1 / 2 / 3 / 3; }
+  .steer :is(.n3, .n4) button:nth-child(3) { grid-area: 2 / 3; } .steer .n4 button:nth-child(4) { grid-area: 2 / 1; } .steer .n3 button:nth-child(2) { grid-area: 1 / 1 / 3 / 2; }
+  .view.dpad { justify-content: center; gap: 40px; } .cross { width: min(100%, calc(100dvh - 96px)); max-width: 300px; } .keys { width: 88px; flex-direction: column; gap: 8px; }
+  /* Вопрос слева, ответ справа */
+  .ask h1 { font-size: clamp(19px, 3.3vw, 22px); }
+  .view.ask { max-width: none; display: grid; grid-template: minmax(0, 1fr) auto auto / minmax(0, 2fr) minmax(0, 3fr); gap: 12px 24px; } .view.ask > * { grid-column: 1; } .view.ask > .ask-head { grid-row: 1; } .view.ask > .grid { grid-row: 2; } .view.ask > .btn { grid-row: 3; }
+  .view.ask > :is(.options, .field, .sheet) { grid-area: 1 / 2 / -1 / 3; min-height: 0; } .ask .grid { gap: 8px; } .ask .grid button { height: 48px; padding: 4px; font-size: clamp(11px, 2vw, 16px); } .ask .grid button:has(span:not([hidden])) .icon { display: none; } .view.ask > .btn { min-height: 48px; padding: 0 8px; font-size: clamp(16px, 2.9vw, 20px); }
+  body:not(.squeezed) .options { display: grid; grid-auto-rows: minmax(min-content, 72px); align-content: start; gap: 8px; } .options .option { min-height: 48px; max-height: none; padding-block: 4px; }
+  /* Больше четырёх ответов: в две колонки. Выбранный виден по рамке, а галочка съела бы место у имени. */
+  body:not(.squeezed) .options.many { grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(min-content, auto); } .many .option { gap: 8px; padding-inline: 7px; font-size: clamp(11.5px, 3.4vw - 7.5px, 18px); } .many .option b { width: 24px; height: 24px; font-size: 16px; } .many .option .icon { display: none; }
+  .view.notice > div { gap: 8px; } .view.notice .icon.l { width: 44px; height: 44px; } .view.login { padding-top: 0; gap: 12px; }
+}
