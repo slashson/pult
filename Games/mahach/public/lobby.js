@@ -10,13 +10,18 @@ const patience={menu:25,moves:45,pick:20,select:16}
 const PATIENCE=180,HURRY=8
 // Второе касание сразу за первым — это дребезг пальца: следующий экран оно проскочить не должно.
 const BOUNCE=.35
+// Меню открылось не позже чем через столько минут после матча — значит, нажали «Ещё раз»: курсор сразу стоит на «Реванше».
+const AGAIN=5
 
-export function lobby(game,{store,calm,fight,tell,tone,bell,whoosh}){
+export function lobby(game,{test,store,calm,fight,tell,tone,bell,whoosh}){
   const {fighters,solo}=game,[one,two]=fighters
-  let touched=-9
-  const late=()=>game.real>PATIENCE,longer=seconds=>{if(!late())game.left=Math.max(game.left,seconds)}
+  let touched=-9,fresh=0 // fresh — с какой секунды считаем общее ожидание: время в тест-меню не в счёт
+  const late=()=>game.real-fresh>PATIENCE,longer=seconds=>{if(!late())game.left=Math.max(game.left,seconds)}
   game.last=recall()
   if(game.last)restore()
+  // Нетерпеливое второе касание по «Ещё раз» бой начать не должно, поэтому отсчёт дребезга идёт с нуля.
+  if(game.last&&Math.abs(Date.now()-store.get('ended',0))<AGAIN*6e4){game.row='again';touched=0}
+  let ended=false
   // Прошлый матч берём из памяти, только если в нём всё ещё существует.
   function recall(){
     const saved=store.get('last',null),pair=saved?.heroes
@@ -25,26 +30,28 @@ export function lobby(game,{store,calm,fight,tell,tone,bell,whoosh}){
   }
   function restore(){fighters.forEach((f,i)=>{f.hero=game.last.heroes[i]});game.stage=game.last.stage}
   // Строки меню сверху вниз. Их же рисует screens.js.
-  const rows=()=>['ok',game.last&&'again',solo&&'level','moves'].filter(Boolean)
+  const rows=()=>['ok',game.last&&'again',solo&&'level','moves','test'].filter(Boolean)
   const level=()=>levels[game.level].name.toLowerCase()
 
   /* ---------- что видно на телефоне ---------- */
   const page=(mark,title,text,back=false)=>({kind:'menu',right:{mark,title,text},back})
-  const RETURN=' Держи: назад'
+  const RETURN='. Держи: назад'
   function view(f){
     if(game.phase==='menu'){
+      if(game.page==='test')return test.view(f)
       if(game.page==='moves')return page('tap','Приёмы','Они на большом экране. Коснись: назад')
       return {ok:page('tall','В бой','Коснись, чтобы начать'),again:page('tall','Реванш','Те же бойцы и арена. Коснись, чтобы начать'),
-        level:page('all','Уровень: '+level(),'Влево и вправо: другой'),moves:page('tall','Приёмы','Коснись, чтобы посмотреть')}[game.row]
+        level:page('all','Уровень: '+level(),'Влево и вправо: другой'),moves:page('tall','Приёмы','Коснись, чтобы посмотреть'),
+        test:page('tall','Тест','Манекен, все удары и фаталити. Коснись, чтобы открыть')}[game.row]
     }
     const back=!late()
     if(game.phase==='pick'){
       // В одиночку сначала свой боец, потом соперник.
       const rival=solo&&one.locked,hero=profile(rival?two:f)
       if(!solo&&f.locked)return page('check','Готово','Ждём соперника. Коснись, чтобы изменить')
-      return page('side',(rival?'Соперник: '+(hero.short??hero.name):hero.name),'Коснись: выбрать.'+(solo&&back?RETURN:''),solo&&back)
+      return page('side',(rival?'Соперник: '+(hero.short??hero.name):hero.name),'Коснись: выбрать'+(solo&&back?RETURN:''),solo&&back)
     }
-    return page(solo?'all':'side',stages[game.stage].name,(solo?'Уровень: '+level()+'. ':'')+'Коснись: в бой.'+(back?RETURN:''),back)
+    return page(solo?'all':'side',stages[game.stage].name,(solo?'Уровень: '+level()+'. ':'')+'Коснись: в бой'+(back?RETURN:''),back)
   }
 
   /* ---------- экраны ---------- */
@@ -86,6 +93,7 @@ export function lobby(game,{store,calm,fight,tell,tone,bell,whoosh}){
     game.level=n;store.set('level',n);game.levelAt=game.real;longer(8);click(f)
   }
   function menu(f,id){
+    if(game.page==='test')return test.press(f,id)
     if(game.page==='moves'){if(id==='ok'||id==='back'){turnPage('home');click(f)}return}
     const list=rows(),step={up:-1,down:1}[id],side={left:-1,right:1}[id]
     if(step){game.row=list[(list.indexOf(game.row)+step+list.length)%list.length];longer(12);return click(f)}
@@ -93,6 +101,7 @@ export function lobby(game,{store,calm,fight,tell,tone,bell,whoosh}){
     if(id!=='ok')return
     if(game.row==='ok')return toRoster()
     if(game.row==='again'){restore();return begin()}
+    if(game.row==='test')return test.open()
     if(game.row==='moves'){turnPage('moves');return click(f)}
     setLevel(f,(game.level+1)%levels.length)
   }
@@ -144,11 +153,15 @@ export function lobby(game,{store,calm,fight,tell,tone,bell,whoosh}){
     next=t+(left?.8:1.5+Math.random())
   }
 
+  const KNOWN=['left','right','up','down','ok','back']
   return {
     view,rows,
+    // Вернулись из тест-меню.
+    home(){fresh=game.real;turnPage('home')},
     has:phase=>phase==='menu'||phase==='pick'||phase==='select',
     press(f,id){
-      if((id==='ok'||id==='back')&&game.real-touched<BOUNCE)return
+      if(!KNOWN.includes(id))return
+      if((id==='ok'||id==='back')&&game.page!=='test'&&game.real-touched<BOUNCE)return
       if(game.phase==='menu')menu(f,id)
       else if(game.phase==='pick')pick(f,id)
       else arena(f,id)
@@ -163,6 +176,9 @@ export function lobby(game,{store,calm,fight,tell,tone,bell,whoosh}){
       if(game.phase==='pick')return toArenas()
       begin()
     },
-    step(){if(game.phase==='menu'&&!calm)spar()}
+    step(){
+      if(game.over&&!game.test&&!ended){ended=true;store.set('ended',Date.now())}
+      if(game.phase==='menu'&&!calm)spar()
+    }
   }
 }

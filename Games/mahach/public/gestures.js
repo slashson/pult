@@ -5,6 +5,7 @@ export const TUNE = {
   travel: 36,  // ход ползунка от середины до края
   dead: 9,     // середина ползунка, где боец стоит. Меньше нельзя: лежащий палец сам съезжает на 6–9 px
   swipe: 24,   // с какого пути движение уже удар. Вслепую ведут коротко: в среднем 66 px, а каждый десятый раз меньше 40
+  sink: 30,    // с какого пути левый палец ушёл вниз: половина жеста «оба вниз»
   tap: 260,    // касание не дольше
 };
 export const DIRS = ['right', 'down', 'left', 'up']; // по часовой стрелке: соседние стороны различаются на единицу
@@ -147,13 +148,29 @@ export function shape(all) {
   const points = all.slice(0, 1); for (const q of all) if (Math.hypot(q[0] - points.at(-1)[0], q[1] - points.at(-1)[1]) >= 8) points.push(q); // палец полежал: дрожь на месте не рисунок
   const size = k => Math.max(...points.map(p => p[k])) - Math.min(...points.map(p => p[k])), long = length(points);
   if (points.length < 3 || Math.max(size(0), size(1)) < SMALL) return long > 24 ? 'small' : null;
-  const p = resample(points, Math.max(5, Math.min(12, Math.round(long / 10) + 1))); let left = 0, right = 0; // шаг не короче 10 px: на коротком дрожь пальца выглядит поворотом
+  const p = resample(points, Math.max(5, Math.min(12, Math.round(long / 10) + 1))), turns = []; let left = 0, right = 0; // шаг не короче 10 px: на коротком дрожь пальца выглядит поворотом
   for (let i = 1; i < p.length - 1; i++) {
     const [ax, ay] = [p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]], [bx, by] = [p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]], turn = Math.atan2(ax * by - ay * bx, ax * bx + ay * by) * 180 / Math.PI;
-    if (Math.abs(turn) < 12) continue; if (turn > 0) right += turn; else left -= turn; // мелкая дрожь не поворот
+    turns.push(turn); if (Math.abs(turn) < 12) continue; if (turn > 0) right += turn; else left -= turn; // мелкая дрожь не поворот
   }
   const net = Math.abs(right - left), area = Math.abs(points.reduce((s, q, i) => { const o = points.at(i - 1); return s + o[0] * q[1] - o[1] * q[0]; }, 0)) / 2;
   if (left >= 70 && right >= 70 && net < 120) return 'bolt';
   if (net >= 200) return area > .03 * long * long ? 'square' : ''; // туда и обратно по одной линии: поворотов столько же, а внутри пусто
+  if (net > 145) {
+    // Три стороны квадрата поворачивают почти столько же, сколько острая галочка. Но у галочки угол один, и линия не выгибается наружу из треугольника.
+    const way = Math.sign(right - left), corner = Math.max(...turns.map((v, i) => way * (v + (turns[i + 1] ?? 0))));
+    const open = Math.hypot(p.at(-1)[0] - p[0][0], p.at(-1)[1] - p[0][1]) / long, bulge = area / long ** 2 - open / 4 * Math.sqrt(1 - Math.min(1, open) ** 2);
+    if (bulge > 0 || net - corner > 50) return '';
+  }
   return Math.max(left, right) >= 64 ? 'check' : '';
+}
+// Начал рисовать раньше, чем разрешили: late — сколько точек [x, y, время] пришло до разрешения, marks — из чего выбираем.
+// Рисунок начинается там, где палец в последний раз стоял. Не вышло: пробуем только разрешённую часть, потом всю линию.
+export function guess(path, late, marks) {
+  let from = late;
+  for (; from > 0; from--) {
+    const [x, y, t] = path[from], near = path.findLastIndex((q, i) => i < from && (Math.hypot(q[0] - x, q[1] - y) > 10));
+    if (t - path[near + 1][2] > 120 || t - path[from - 1][2] > 120) break;
+  }
+  return [path.slice(from), path.slice(late), path].map(shape).find(q => marks.includes(q)) ?? shape(path);
 }

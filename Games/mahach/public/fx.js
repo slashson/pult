@@ -1,5 +1,6 @@
 // Искры, пыль, обломки, следы ударов. Всё берётся из заранее созданных запасов.
 import {T,pi,clamp,smooth,add,group,texture} from './model.js'
+import {bursts,waves,streak} from './udar.js'
 
 const up=new T.Vector3(0,1,0),v=new T.Vector3(),M=new T.Matrix4(),Q=new T.Quaternion(),S=new T.Vector3(),C=new T.Color()
 const rnd=(a=1,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a)
@@ -67,7 +68,7 @@ function ribbon(root,color){
   geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('fade',new T.BufferAttribute(fade,1));geo.setIndex(index)
   const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:{color:{value:new T.Color(color)},power:{value:1}},
     vertexShader:'attribute float fade;varying float f;varying float e;void main(){f=fade;e=mod(float(gl_VertexID),2.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:'uniform vec3 color;uniform float power;varying float f;varying float e;void main(){float a=f*f*(.15+.85*e*e);gl_FragColor=vec4((color*1.7+vec3(1.)*pow(e,6.)*f)*a*power,1.);}'})
+    fragmentShader:streak}) // clamp в нём нужен: ребром к камере e выходит за 0, и pow от минуса даёт чёрное пятно на полкадра
   const mesh=add(root,new T.Mesh(geo,mat));mesh.frustumCulled=false
   let path=[]
   return {
@@ -99,6 +100,7 @@ function ribbon(root,color){
     cut(){path=[]}
   }
 }
+// Вспышка удара пустая в середине: видно кулак и куда он попал.
 function star(a,b){
   return texture((c,w,h)=>{
     c.translate(w/2,h/2)
@@ -110,7 +112,9 @@ function star(a,b){
       }
       c.closePath();c.fill()
     }
-    spike(11,250,92,a,.1);spike(11,206,80,b,.16);spike(9,146,66,'#ffffff',.3)
+    spike(13,252,84,a,.1);spike(13,214,76,b,.16);spike(9,168,70,'#ffffff',.3)
+    const hole=c.createRadialGradient(0,0,34,0,0,112);hole.addColorStop(0,'#000');hole.addColorStop(.5,'#000000d0');hole.addColorStop(1,'#00000000')
+    c.globalCompositeOperation='destination-out';c.fillStyle=hole;c.beginPath();c.arc(0,0,112,0,7);c.fill()
   },512,512)
 }
 export function effects(root,colors,calm){
@@ -125,12 +129,15 @@ export function effects(root,colors,calm){
     const r=add(all,new T.Mesh(ringGeo,new T.MeshBasicMaterial({transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending})))
     rings.push({m:r,life:0})
   }
+  const hits=bursts(all),shocks=waves(all) // вспышки и волны боя. Старые flash и ring остались фаталити: их вид Вова одобрил.
   const lamp=add(all,new T.PointLight(0xffc070,0,9,1.4))
   let nf=0,nr=0,heat=0
   const api={
-    glows,dust,sparks,chips,trails,second,
+    glows,dust,sparks,chips,trails,second,lamp,
+    // burst(p,size,{way,color,core,force}): вспышка вытянута по way — [вправо, вверх]. wave(p,size,color,span,floor): ударная волна.
+    burst:hits.fire,wave:shocks.fire,shaped:[...hits.pool,...shocks.pool].map(x=>x.m),
     flash(p,size,tint=0xffffff){
-      const f=flashes[nf++%5];f.life=f.span=.13;f.size=size;f.m.position.copy(p);f.m.material.rotation=rnd(6);f.m.material.map=tint===0xffffff?warm:plain;f.m.material.color.set(tint).multiplyScalar(1.5)
+      const f=flashes[nf++%5];f.life=f.span=.13;f.size=size;f.m.position.copy(p);f.m.material.rotation=rnd(6);f.m.material.map=tint===0xffffff?warm:plain;f.m.material.color.set(tint).multiplyScalar(1.15)
     },
     ring(p,size,color,span=.34,floor=false){
       const r=rings[nr++%5];r.life=r.span=span;r.size=size;r.m.position.copy(p);r.m.material.color.set(color).multiplyScalar(1.7)
@@ -145,6 +152,15 @@ export function effects(root,colors,calm){
         if(i%2)glows.spawn(p.x,p.y,p.z+.1,dir*Math.cos(a)*s*.5,Math.sin(a)*s*.5+1,rnd(-1,2.4),color,rnd(.05,.12),rnd(.3,.7),{fall:5,drag:1.2})
       }
     },
+    // То же для боя: искры сразу отходят от места удара, и лицо под ними не выгорает в белое пятно.
+    shower(p,dir,count,color,force=1){
+      const tone=new T.Color(color).multiplyScalar(.62),pale=new T.Color(0xffffff).lerp(tone,.35).multiplyScalar(.6)
+      for(let i=0;i<count;i++){
+        const a=rnd(-1.25,1.25),s=rnd(4,11)*force,x=dir*Math.cos(a),y=Math.sin(a),off=rnd(.24,.5)
+        sparks.spawn(p.x+x*off,p.y+y*off,p.z+.1,x*s,y*s+1.6,rnd(-2,3.4),i%3?tone:pale,rnd(.02,.036),rnd(.24,.5),0,rnd(.2,.46))
+        if(i%3===0)glows.spawn(p.x+x*off,p.y+y*off,p.z+.1,x*s*.5,y*s*.5+1,rnd(-1,2.4),tone,rnd(.04,.09),rnd(.3,.7),{fall:5,drag:1.2,alpha:.7})
+      }
+    },
     sweat(p,dir,count){
       for(let i=0;i<count;i++)glows.spawn(p.x,p.y,p.z+.2,dir*rnd(.6,4),rnd(1,4.4),rnd(-1,2),0xbfe8ff,rnd(.04,.075),rnd(.35,.6),{fall:11,drag:.4,alpha:.8})
     },
@@ -157,18 +173,19 @@ export function effects(root,colors,calm){
         chips.spawn(x+rnd(-.3,.3),y+rnd(-.2,.3),z,Math.cos(a)*s,rnd(2,6.6)*force,Math.sin(a)*s*.7+.6,colors[i%colors.length],w*k,h*k,d*k,rnd(1,1.9),d<.03?5:10)
       }
     },
-    step(dt,tall){
+    // burst — время вспышек. Оно идёт и на стоп-кадре: иначе вспышка висела бы на лице соперника почти полсекунды.
+    step(dt,tall,burst=dt){
       glows.mat.uniforms.tall.value=dust.mat.uniforms.tall.value=tall
-      glows.step(dt);dust.step(dt);sparks.step(dt);chips.step(dt)
+      glows.step(dt);dust.step(dt);sparks.step(dt);chips.step(dt);hits.step(burst);shocks.step(dt)
       for(const f of flashes){
-        f.life-=dt;f.m.visible=f.life>0
-        if(f.m.visible){const u=1-f.life/f.span;f.m.scale.setScalar(f.size*(.55+.75*Math.sqrt(u)));f.m.material.opacity=1-u**3}
+        f.life-=burst;f.m.visible=f.life>0
+        if(f.m.visible){const u=1-f.life/f.span;f.m.scale.setScalar(f.size*(.45+.95*Math.sqrt(u)));f.m.material.opacity=1-u**2}
       }
       for(const r of rings){
         r.life-=dt;r.m.visible=r.life>0
         if(r.m.visible){const u=1-r.life/r.span;r.m.scale.setScalar(r.size*(.15+.95*Math.sqrt(u)));r.m.material.opacity=(1-u)**2*.9}
       }
-      heat*=Math.exp(-dt*11);lamp.intensity=heat*(calm?6:15)
+      heat*=Math.exp(-burst*11);lamp.intensity=heat*(calm?6:15)
     }
   }
   return api

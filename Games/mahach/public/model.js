@@ -67,7 +67,7 @@ export function glow(g,color,x,y,z,size,opacity=.55){
 export function shadow(g,x,y,z,w,d,opacity=.65){
   const m=cached(paints,'shade'+opacity,()=>new T.MeshBasicMaterial({map:radial(false),color:0x100b1f,transparent:true,opacity,depthWrite:false}))
   const o=mesh(g,cached(shapes,'plane',()=>new T.PlaneGeometry()),m,x,y,z)
-  o.rotation.x=-pi/2;o.scale.set(w,d,1);return o
+  o.name='тень';o.rotation.x=-pi/2;o.scale.set(w,d,1);return o
 }
 // Мягкие пятна света на стенах и полу без дополнительных источников для каждого диода.
 let spot

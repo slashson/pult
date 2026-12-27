@@ -1,16 +1,18 @@
 // Пульт на телефоне: две половины, ни одной кнопки. Что показать, присылает телевизор, что делают пальцы, понимает gestures.js.
 // Где именно лежит палец, неважно: половина вся рабочая, до самого края. До боя и в фаталити рабочий весь телефон.
-import { HOLD, Slider, Strokes, TUNE, shape } from './gestures.js';
+import { HOLD, Slider, Strokes, TUNE, guess } from './gestures.js';
 import { MARKS, big, step } from './marks.js';
 
 const $ = id => document.getElementById(id), stage = $('stage'), left = $('left'), right = $('right'), knob = $('slider'), said = $('said'), ink = $('ink'), c = ink.getContext('2d');
+for (const el of [left, right]) el.children[3].innerHTML = step('down') + '<span>Мини</span>';
 const slider = new Slider(TUNE), fingers = new Map(); // палец → { side, strokes, path, x, y }
 let d = null, W = 0, H = 0, turned = false, color = '#ff9a3d';
 let walker = null, pen = null; // какой палец ведёт бойца и какой рисует
 const begin = (f, x, y) => Object.assign(f, { x, y, from: [x, y], path: [[x, y, now()]], box: [x, y, x, y], size: 0, sent: 0, late: 0 });
 
-const sequence = () => `<span class="seq">${d.seq.map((dir, i) => `<span class="${i < d.at ? 'done' : i === d.at ? 'now' : ''}">${step(dir)}</span>`).join('')}</span>`;
-const picture = mark => mark === 'seq' ? sequence() : MARKS[mark](d.right?.dim);
+// Из каких добиваний выбирать: фигура и название под ней
+const choices = () => `<span class="picks">${d.picks.map(p => `<span>${MARKS[p.mark]()}<b>${p.name}</b></span>`).join('')}</span>`;
+const picture = mark => mark === 'picks' ? choices() : MARKS[mark](d.right?.dim);
 // К сопернику прямой, от него хук. Второй игрок стоит справа, поэтому у него слова наоборот
 const word = dir => ({ up: 'Апперкот', down: 'Нога' })[dir] ?? ((dir === 'right') === (d.face !== -1) ? 'Прямой' : 'Хук');
 
@@ -36,8 +38,8 @@ const over = el => [...fingers.values()].filter(f => (f.side === 'left' ? left :
 function card(el, { mark, title = '', text = '', state = '' } = {}) {
   if (!text && title && d.kind === 'fight') text = '\u00a0'; // пояснение есть у соседней половины: слова должны стоять на одной линии
   const lying = over(el);
-  el.className = `card ${state}${el.classList.contains('said') ? ' said' : ''}${lying.length ? ' on' : ''}${el === right && d.shield && lying.length ? ' guard' : ''}`;
-  once(el, JSON.stringify([mark, d.seq, d.at, d.right?.dim, title, text]), () => { el.children[0].innerHTML = mark ? picture(mark) : ''; el.children[0].hidden = !mark; el.children[1].textContent = title; el.children[1].hidden = !title; el.children[2].textContent = text; el.children[2].hidden = !text; });
+  el.className = `card ${state}${el.classList.contains('said') ? ' said' : ''}${el.classList.contains('mini') ? ' mini' : ''}${lying.length ? ' on' : ''}${el === right && d.shield && lying.length ? ' guard' : ''}`;
+  once(el, JSON.stringify([mark, d.picks, d.right?.dim, title, text]), () => { el.children[0].innerHTML = mark ? picture(mark) : ''; el.children[0].hidden = !mark; el.children[1].textContent = title; el.children[1].hidden = !title; el.children[2].textContent = text; el.children[2].hidden = !text; });
 }
 Phone.on('data', next => {
   if (!next) return;
@@ -46,6 +48,9 @@ Phone.on('data', next => {
   d = next; color = d.color ?? color; stage.classList.toggle('whole', d.kind !== 'fight');
   if (fresh) layout(); stage.style.setProperty('--c', color);
   card(left, d.left); card(right, d.right);
+  // Секция силы полна: на обеих половинах горит знак «вниз». Его видно и под пальцем.
+  const small = d.kind === 'fight' && d.mini && !d.super;
+  for (const el of [left, right]) { const tag = el.children[3].lastChild, word = d.mid ? 'Средний' : 'Мини', grew = tag.textContent !== word; tag.textContent = word; if (small && (grew || !el.classList.contains('mini'))) el.children[3].animate([{ scale: .6 }, { scale: 1.25, offset: .5 }, { scale: 1 }], { duration: 420, easing: 'ease-out' }); el.classList.toggle('mini', small); }
 });
 addEventListener('resize', () => { if (d) drop(); layout(); });
 
@@ -53,7 +58,7 @@ addEventListener('resize', () => { if (d) drop(); layout(); });
 let quiet = null;
 const flash = el => el.animate([{ backgroundColor: color }, {}], { duration: 260, easing: 'ease-out' });
 function answer(mark, word = '') {
-  const ms = d.seq ? 340 : 520; // в комбинации следующая стрелка нужна сразу
+  const ms = 520;
   said.style.left = `${right.offsetLeft + right.offsetWidth / 2}px`; said.style.top = `${right.offsetTop + right.offsetHeight / 2}px`; said.children[0].innerHTML = mark; said.children[1].textContent = word;
   right.classList.add('said'); clearTimeout(quiet); quiet = setTimeout(() => right.classList.remove('said'), ms); // подпись ждёт, пока ответ погаснет
   said.getAnimations().forEach(a => a.cancel()); said.animate([{ opacity: 1, scale: .8 }, { opacity: 1, scale: 1, offset: .25 }, { opacity: 1, offset: .6 }, { opacity: 0 }], { duration: ms, easing: 'ease-out' });
@@ -63,17 +68,27 @@ function answer(mark, word = '') {
 const now = () => performance.now(); // у событий на старых iPhone своё время, ему нельзя верить
 const BACK = 700; // столько держат палец в меню, чтобы вернуться назад
 let leftUp = -1e9, rightUp = -1e9; // когда каждый палец смахнул вверх
-function both() { if (!d.super || Math.abs(leftUp - rightUp) > 320) return; leftUp = rightUp = -1e9; say({ u: 1 }); answer(big.up(), 'Супер!'); Phone.vibrate([30, 40, 90]); }
+// Оба вниз — мини, средний или главный: выходит то, на что хватает силы. Поэтому замах перед «оба вверх» при полной шкале не страшен.
+let leftDown = -1e9, rightDown = -1e9, spent = -1e9;
+const SYNC = 320, DOWNS = 240; // DOWNS — вниз пальцы идут вместе. Ходьба с ударом ногой так точно не совпадает
+function low() {
+  if (!d.mini || Math.abs(leftDown - rightDown) > DOWNS || now() - spent < 700) return;
+  spent = now(); leftDown = rightDown = leftUp = rightUp = -1e9; say({ u: -1 }); answer(big.down(), d.super ? 'Супер!' : d.mid ? 'Средний!' : 'Мини!'); Phone.vibrate(d.super ? [30, 40, 90] : [20, 30, 40]);
+}
+function both() {
+  if (!d.super || Math.abs(leftUp - rightUp) > SYNC || now() - spent < 700) return;
+  spent = now(); leftUp = rightUp = -1e9; say({ u: 1 }); answer(big.up(), 'Супер!'); Phone.vibrate([30, 40, 90]);
+}
 function heard(m, f) {
   const fight = d.kind === 'fight';
   if (m.t === 'swipe') {
-    // Палец вернулся: это не удар. Но в комбинации могла быть нужна именно эта стрелка, решит телевизор. А вверх после замаха вниз бывает и половина супера
-    if (m.back) { if (d.seq) say({ s: m.dir, back: 1 }); if (m.dir === 'up') { rightUp = now(); both(); } return; }
+    // Палец вернулся: это не удар. А вверх бывает и половина супера
+    if (m.back) { if (m.dir === 'up') { rightUp = now(); both(); } return; }
     const dull = d.right?.dim?.includes(m.dir);
-    say({ s: m.dir }); Phone.vibrate(dull ? [12, 40, 12] : 16); if (!dull) flash(right); answer(big.arrow(m.dir), !fight || d.seq ? '' : dull ? 'Слабо' : word(m.dir));
-    f.lit = now(); f.held = 0; if (m.dir === 'up') { rightUp = now(); both(); }
+    say({ s: m.dir }); Phone.vibrate(dull ? [12, 40, 12] : 16); if (!dull) flash(right); answer(big.arrow(m.dir), !fight ? '' : dull ? 'Слабо' : word(m.dir));
+    f.lit = now(); f.held = 0; if (m.dir === 'up') { rightUp = now(); both(); } else if (m.dir === 'down') { rightDown = now(); low(); }
   }
-  if (m.t === 'tap') { if (d.seq && !fight) return; say({ t: 1 }); flash(right); Phone.vibrate(fight ? 12 : 16); if (fight) answer(big.tap(), 'Быстрый'); }
+  if (m.t === 'tap') { say({ t: 1 }); flash(right); Phone.vibrate(fight ? 12 : 16); if (fight) answer(big.tap(), 'Быстрый'); }
   if (m.t === 'hold') { f.held = m.on && d.back ? now() : 0; if (!fight) return; if (m.on) Phone.vibrate(16); tell(true); }
 }
 // Ведёт тот палец левой половины, который двигается. Ладонь лежит ближе к краю: если телефон засчитал и её, ползунок она у пальца не отберёт
@@ -106,9 +121,13 @@ function edge(f) {
     const palm = q.x > f.x ? q : f; palm.palm = true; if (palm === q) { told = ''; say({ v: Math.round(slider.v * 100) / 100, r: 0 }); }
   }
 }
-stage.addEventListener('pointerdown', e => { if (!d || e.button > 0 || d.kind === 'wait') return; press(e); tell(); });
+// «Сцепились!»: считается каждый палец, который лёг, в любой половине. Отпускания не ждём, поэтому стучать можно двумя по очереди
+const mashed = new Set();
+function mash(e) { mashed.add(e.pointerId); say({ t: 1 }); flash(at(e)[0] < W / 2 ? left : right); Phone.vibrate(12); }
+stage.addEventListener('pointerdown', e => { if (!d || e.button > 0 || d.kind === 'wait') return; if (d.mash) { mash(e); return; } press(e); tell(); });
 stage.addEventListener('pointermove', e => {
   if (!d) return;
+  if (mashed.has(e.pointerId)) { if (d.mash) return; mashed.delete(e.pointerId); } // бой пошёл дальше, а палец лежит: дальше он обычный
   if (d.kind === 'wait') { const q = before.get(e.pointerId) ?? []; q.push([...at(e), now()]); while (now() - q[0][2] > 500) q.shift(); before.set(e.pointerId, q); return; }
   // Палец лежал, пока экран сменился: подхватываем его там, где он сейчас, заново прикладывать не нужно
   const id = e.pointerId, f = fingers.get(id) ?? (e.buttons & 1 ? press(e) : null); if (!f) return;
@@ -126,13 +145,16 @@ stage.addEventListener('pointermove', e => {
       f.awake = true; walk(x, y, t);
       const o = f.path.findLast(q => t - q[2] > 200) ?? f.path[0]; // тем же пальцем вверх: половина жеста «оба вверх»
       if (o[1] - y > TUNE.swipe && o[1] - y > 1.4 * Math.abs(x - o[0]) && t - leftUp > 400) { leftUp = t; both(); }
+      // Вниз. Палец ходит по дуге, поэтому наклон до 36 градусов годится. А вот метания туда-обратно — это ходьба, они мешают вдвое. Возврат после «вверх» не считается
+      const since = f.path.slice(f.path.indexOf(o)), slant = Math.abs(x - o[0]), sway = since.reduce((sum, q, i) => sum + (i ? Math.abs(q[0] - since[i - 1][0]) : 0), 0) - slant;
+      if (y - o[1] > TUNE.sink && y - o[1] > 1.35 * slant + 2 * sway && t - leftDown > 400 && t - leftUp > 400) { leftDown = t; low(); }
     } else if (moved && (x > (fingers.get(walker)?.x ?? 0) || f.from[0] > 40 && idle(fingers.get(walker)) && Math.hypot(x - f.from[0], y - f.from[1]) > 20)) { lead(id, ...f.from); walk(x, y, t); } // а от края и не ладонь: лишний палец справа просто лежит, ведёт этот
   }
   if (d.kind !== 'draw') while (f.path.length > 2 && now() - f.path[0][2] > 420) f.path.shift();
   tell();
 });
 function lift(e) {
-  const id = e.pointerId, f = fingers.get(id); before.delete(id); if (!f) return; fingers.delete(id);
+  const id = e.pointerId, f = fingers.get(id); before.delete(id); mashed.delete(id); if (!f) return; fingers.delete(id);
   const real = e.type === 'pointerup', [x, y] = real ? at(e) : [f.x, f.y];
   if (f.strokes) { if (real) f.strokes.up(x, y, now()); else f.strokes.cancel(); }
   else if (id === walker) {
@@ -163,7 +185,7 @@ function tell(hurry) {
   if (json === told) return; told = json; toldAt = now(); say(m);
 }
 // Рисунок уходит кусками, в долях высоты экрана: так он не растянется. Начатое раньше времени судим и с началом, и без: это мог быть и путь к месту, где рисовать
-function draw(f, end) { const part = f.path.slice(f.sent); if (!part.length && !end) return; say({ g: part.map(([x, y]) => [Math.round(x / H * 1000), Math.round(y / H * 1000)]), start: !f.sent, ...(end && { end: 1, is: [f.path.slice(f.late), f.path].map(shape).find(q => q === d.right.mark) ?? shape(f.path) }) }); f.sent = f.path.length; }
+function draw(f, end) { const part = f.path.slice(f.sent); if (!part.length && !end) return; say({ g: part.map(([x, y]) => [Math.round(x / H * 1000), Math.round(y / H * 1000)]), start: !f.sent, ...(end && { end: 1, is: guess(f.path, f.late, d.picks?.map(p => p.mark) ?? []) }) }); f.sent = f.path.length; }
 
 /* ---------- кадр ---------- */
 const ghosts = []; // следы поднятых пальцев гаснут

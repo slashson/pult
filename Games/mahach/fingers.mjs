@@ -1,7 +1,6 @@
 // node Games/mahach/fingers.mjs: понимает ли телефон пальцы. Искусственный палец водит с дрожью, перекосом и разной скоростью.
 import assert from 'node:assert/strict'
-import {FIGURES,Slider,Strokes,TUNE,shape} from './public/gestures.js'
-import {combos,stages} from './public/rules.js'
+import {FIGURES,Slider,Strokes,TUNE,guess,shape} from './public/gestures.js'
 
 let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,spread=v=>(rnd()*2-1)*v
 const test=(name,run)=>{run();console.log('OK: '+name)}
@@ -59,10 +58,9 @@ test('палец вернулся на место: это не удар в об�
   for(const h of [8,16,22])for(const speed of [.7,1.2,2]){const got=names(draw([[0,0],[90,0],[94,h/2],[88,h],[0,h-4]],{speed}));assert.equal(got,'right left~',`возврат по дуге ${h}, скорость ${speed}: «${got}»`)}
 })
 test('крючок в конце свайпа вторым ударом не становится',()=>{for(const h of [10,18,24])assert.equal(names(draw([[0,0],[110,0],[108,h]],{speed:1.4})),'right')})
-// Стрелки комбинаций и фаталити: слитно, не поднимая палец, и с возвратом на середину после каждой.
-test('все серии стрелок набираются не отрывая палец',()=>{
-  for(const seq of [...combos,...stages.map(s=>s.seq)]){
-    assert(seq.every((d,i)=>!i||V[d][0]+V[seq[i-1]][0]||V[d][1]+V[seq[i-1]][1]),'противоположные стрелки рядом: '+seq)
+// Три удара серии: слитно, не поднимая палец, и с возвратом на середину после каждой.
+test('три удара подряд набираются не отрывая палец',()=>{
+  for(const seq of [['left','up','right'],['down','right','up'],['right','down','right'],['up','left','down'],['right','up','left'],['left','down','left']]){
     for(const speed of [.5,1,1.8])for(const len of [55,80]){
       let p=[0,0];const joined=[p,...seq.map(d=>p=[p[0]+V[d][0]*len,p[1]+V[d][1]*len])]
       assert.equal(names(draw(joined,{speed})),seq.join(' '),'слитно, '+speed)
@@ -102,6 +100,17 @@ test('фигуру узнаём, даже когда рисуют не гляд�
     let ok=0;for(let i=0;i<300;i++)ok+=shape(sketch(id,wild,size,rest))===id;assert(ok/300>=least-(size<200?.05:0),`${FIGURES[id].name}, небрежность ${wild}, размер ${size}, палец лежал ${rest}: ${(ok/3).toFixed(1)}%`)
   }
   for(const r of [34,60])for(const way of [1,-1])assert.equal(shape(Array.from({length:40},(_,i)=>{const a=way*i/39*6;return[r*Math.cos(a),r*Math.sin(a)]})),'square','круг сходит за квадрат')
+})
+test('недорисованный квадрат не выдаём за галочку',()=>{
+  seed=11;FIGURES.half={points:FIGURES.square.points.slice(0,4)}
+  for(const [wild,most] of [[.5,.03],[1,.1],[1.5,.2]]){let wrong=0;for(let i=0;i<600;i++)wrong+=['check','bolt'].includes(shape(sketch('half',wild,i%2?230:120)));assert(wrong/600<=most,`небрежность ${wild}: ${(wrong/6).toFixed(1)}%`)}
+  delete FIGURES.half
+})
+test('начал рисовать раньше разрешения: фигура та же, а возня до неё не мешает',()=>{
+  seed=13;const marks=Object.keys(FIGURES),timed=(list,t0,gap)=>list.map(([x,y],i)=>[x+300,y+100,t0+i*gap])
+  for(const id of marks)for(const part of [.1,.3,.5,.7]){let ok=0;for(let i=0;i<200;i++){const path=timed(sketch(id,.7),0,14);ok+=guess(path,Math.floor(path.length*part),marks)===id}assert(ok/200>=.95,`${FIGURES[id].name}, раньше на ${part}: ${ok/2}%`)}
+  // Водил пальцем, остановился, дождался и нарисовал.
+  for(const id of marks){let ok=0;for(let i=0;i<200;i++){const idle=[];for(let k=0;k<20;k++)idle.push([300+120*Math.sin(k*.5+i),200+60*Math.cos(k*.9),k*14]);const path=timed(sketch(id,.7),700,14),[x,y]=path[0];for(let k=0;k<20;k++)idle.push([x+spread(2),y+spread(2),300+k*20]);ok+=guess([...idle,...path],idle.length,marks)===id}assert(ok/200>=.95,`${FIGURES[id].name} после возни: ${ok/2}%`)}
 })
 test('линия, туда-обратно и задетый экран фигурой не становятся, мелкое просим крупнее',()=>{
   const path=(...nodes)=>nodes.flatMap((p,i)=>i?Array.from({length:14},(_,k)=>nodes[i-1].map((v,j)=>v+(p[j]-v)*(k+1)/14+spread(1))):[p])

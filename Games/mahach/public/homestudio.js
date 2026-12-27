@@ -1,13 +1,16 @@
 // Домашняя студия: комната с задёрнутым тюлем, рабочий стол с мониторами и поролон на стене и потолке.
-// Собрана по одному снимку. Свет идёт из окна, поэтому мебель перед ним почти силуэтом.
+// Собрана по одному снимку. Свет идёт из окна, поэтому мебель перед ним почти силуэтом,
+// потолок у окна светлый, и на нём хорошо виден чёрный поролон, который отваливается от ударов.
 import {T,pi,clamp,smooth,group,add,box,ball,tube,link,hoop,paint,sign,shadow,texture,glow,light,shade,batch,mesh} from './model.js'
 import {wet} from './post.js'
+import {ray,motes,clock} from './air.js'
 import {unstick,thump} from './sound.js'
 
 const BACK=-5.2,LOW=3.8,RISE=.24 // задняя стена, высота потолка у неё и его подъём к зрителю
 const tone=(color,k=1)=>new T.MeshBasicMaterial({color:new T.Color(color).multiplyScalar(k)})
 const black=paint(0x17181d,.42,.2),leather=paint(0x1d1e25,.36,.12),metal=paint(0x8b919c,.28,.8),dark=paint(0x24262d,.55,.25),wall=paint(0x8d8f92,.92,0),cone=paint(0xd9dde2,.5,.05)
-const foam=paint(0x2b2d36,.97,0),gold=paint(0xffb91c,.26,.55),yellow=paint(0xffc81f,.38,.04),beak=paint(0xff6a1a,.42,.04)
+const DAY=new T.Color(1.16,1.08,.95) // дневной свет сквозь тюль
+const foam=paint(0x1d1e25,.97,0),gold=paint(0xffb91c,.26,.55),yellow=paint(0xffc81f,.38,.04),beak=paint(0xff6a1a,.42,.04)
 function seed(n){return ()=>(n=n*16807%2147483647)/2147483647}
 
 /* ---------- утка в короне: две стоят на колонках, большая падает в добивании ---------- */
@@ -32,22 +35,22 @@ function duck(root){
 function curtain(){
   return texture((c,w,h)=>{
     const rnd=seed(41)
-    const base=c.createLinearGradient(0,0,0,h);base.addColorStop(0,'#4b4d50');base.addColorStop(.3,'#66696d');base.addColorStop(.8,'#73777b');base.addColorStop(1,'#4a4d50')
+    const base=c.createLinearGradient(0,0,0,h);base.addColorStop(0,'#5d5b54');base.addColorStop(.3,'#67655f');base.addColorStop(.8,'#64635e');base.addColorStop(1,'#3b3b3a')
     c.fillStyle=base;c.fillRect(0,0,w,h)
     // Широкое сияние вокруг окна.
-    const halo=c.createRadialGradient(w*.55,h*.56,h*.05,w*.55,h*.56,h*.72);halo.addColorStop(0,'#eef4f8');halo.addColorStop(.42,'#d3dade8c');halo.addColorStop(1,'#c3c9ce00');c.fillStyle=halo;c.fillRect(0,0,w,h)
+    const halo=c.createRadialGradient(w*.55,h*.56,h*.05,w*.55,h*.56,h*.72);halo.addColorStop(0,'#efe6d2');halo.addColorStop(.42,'#e6dcc496');halo.addColorStop(1,'#cfc9bc00');c.fillStyle=halo;c.fillRect(0,0,w,h)
     for(const [x,W] of [[.31,.33],[.69,.18]]){
       const X=x*w,B=W*w,top=h*.2,mid=h*.5,end=h*.72
       c.fillStyle='#f3f3ee';c.fillRect(X-14,top-14,B+28,end-top+28)
       c.fillStyle='#b4b5b0';c.fillRect(X,top,B,mid-top)
       for(let y=top;y<mid;y+=19){c.fillStyle='#8f918f';c.fillRect(X,y,B,3);if(y>h*.27)for(let k=X+8;k<X+B-10;k+=19){c.fillStyle='#fbfdff';c.fillRect(k,y+9,10,4)}}
-      const day=c.createLinearGradient(0,mid,0,end);day.addColorStop(0,'#ffffff');day.addColorStop(1,'#eaf3fa');c.fillStyle=day;c.fillRect(X,mid,B,end-mid)
+      const day=c.createLinearGradient(0,mid,0,end);day.addColorStop(0,'#e6dfcf');day.addColorStop(1,'#cfcdc4');c.fillStyle=day;c.fillRect(X,mid,B,end-mid)
       // Ветки за стеклом едва угадываются.
       c.strokeStyle='#aebac04d';for(let i=0;i<16;i++){c.lineWidth=1+rnd()*3;const a=X+rnd()*B;c.beginPath();c.moveTo(a,end);c.lineTo(a+(rnd()-.5)*90,mid+rnd()*60);c.stroke()}
     }
     // Складки: каждая с тёмным и светлым краем, шаг немного гуляет.
     for(let x=0;x<w;){
-      const p=26+rnd()*34,g=c.createLinearGradient(x,0,x+p,0);g.addColorStop(0,'#33373c75');g.addColorStop(.28,'#ffffff00');g.addColorStop(.62,'#ffffff3d');g.addColorStop(1,'#33373c30')
+      const p=30+rnd()*62,g=c.createLinearGradient(x,0,x+p,0);g.addColorStop(0,'#2b2a2899');g.addColorStop(.3,'#ffffff00');g.addColorStop(.62,'#fffdf455');g.addColorStop(1,'#2b2a2844')
       c.fillStyle=g;c.fillRect(x,0,p,h);x+=p
     }
     c.fillStyle='#55585c88';c.fillRect(0,0,w,h*.035)
@@ -72,7 +75,13 @@ function room(scene,g){
   box(g,wall,0,3,BACK-.15,13,6.2,.3)
   // Потолок поднимается к зрителю: так в кадр попадает поролон, а над бойцами остаётся место для прыжков.
   const top=group(g,0,LOW,BACK);top.rotation.x=pi/2-RISE
-  box(top,paint(0x9c9d9e,.95,0),0,3.6,-.12,20,7.9,.24);box(g,0x77787b,0,LOW+7.5*Math.sin(RISE)+.1,8.1,20,.24,12)
+  box(top,paint(0x9c9d9e,.95,0),0,3.6,-.12,20,7.9,.24);box(g,0x4b4c50,0,LOW+7.5*Math.sin(RISE)+.1,8.1,20,.24,12)
+  // Дневной свет от окна ложится на потолок и гаснет к зрителю.
+  const wash=texture((c,w,h)=>{
+    const up=c.createLinearGradient(0,h,0,0);for(const [k,v] of [[0,'#c9c7bd'],[.1,'#b5b4ad'],[.34,'#8b8c8a'],[.7,'#5c5e61'],[1,'#3e4044']])up.addColorStop(k,v);c.fillStyle=up;c.fillRect(0,0,w,h)
+    for(const s of [0,1]){const q=c.createLinearGradient(s?w:0,0,s?w*.62:w*.38,0);q.addColorStop(0,'#26282dcc');q.addColorStop(1,'#26282d00');c.fillStyle=q;c.fillRect(0,0,w,h)}
+  },256,256)
+  mesh(top,new T.PlaneGeometry(20,7.9),new T.MeshBasicMaterial({map:wash,color:new T.Color(.74,.74,.74)}),0,3.6,.004)
   for(const s of [-1,1]){
     const p=side(g,s);box(p,wall,s*3.1,3.1,-.12,6.6,6.4,.24)
     box(p,0xb9babb,s*3.1,.1,.03,6.6,.2,.05);box(g,wall,s*8.3,3.1,9.5,.24,6.4,19)
@@ -81,7 +90,7 @@ function room(scene,g){
   // Карниз с дорожками и сам тюль.
   for(const z of [.16,.27,.38])box(g,cone,.1,LOW-.03,BACK+z,9,.045,.045)
   light(g,0xdfeaf4,-4.1,2.4,BACK+.02,3.2,5,.12);shade(g,-4.4,2.4,BACK+.03,1.6,7,.5)
-  light(g,0xdbe8f5,.5,.02,-2.9,8.6,4.6,.34,true);light(g,0xe8f1fa,.5,.024,-3.6,5,2,.3,true)
+  light(g,0xf2ead8,.5,.02,-2.9,8.6,4.6,.34,true);light(g,0xfff6e4,.5,.024,-3.6,5,2,.34,true)
   shadow(g,0,.012,BACK+.25,10.5,1.1,.5)
 }
 // Чёрный глянцевый шкаф справа. В дверцах отражается окно.
@@ -124,7 +133,7 @@ function desk(g){
   return d
 }
 function chair(g){
-  const c=group(g,-2,0,-2.62);c.rotation.y=1.12
+  const c=group(g,-1.4,0,-3.3);c.rotation.y=pi+.3
   // Спинка с подголовником, сиденье, хромированные подлокотники и крестовина.
   const back=group(c,0,1.2,-.42);back.rotation.x=-.16
   box(back,leather,0,.72,0,1.02,1.62,.2,.09);box(back,leather,0,1.42,.05,.84,.42,.22,.09);for(const y of [.35,.75,1.13])box(back,black,0,y,.105,.9,.018,.012)
@@ -137,7 +146,7 @@ function chair(g){
   shadow(c,0,.016,.08,1.9,1.9,.6)
 }
 // Экран: дорожки проекта. Бегунок и уровни живые, их двигает tick.
-function project(){
+export function project(){
   return texture((c,w,h)=>{
     const rnd=seed(12);c.fillStyle='#14161c';c.fillRect(0,0,w,h);c.fillStyle='#20232c';c.fillRect(0,0,w,34);c.fillRect(0,34,120,h)
     const hue=['#e5484d','#f5a524','#3fb6a8','#5b8def','#b06ae0','#e5709b','#7fc35a']
@@ -218,10 +227,16 @@ function panels(root,dyn,calm){
 export function homestudio(scene,g,dyn){
   const calm=Pult.settings.calm
   room(scene,g);wardrobe(g);desk(g);chair(g)
-  const veil=new T.PlaneGeometry(8.1,3.7,90,1),still=veil.attributes.position.array.slice(),hang=mesh(dyn,veil,new T.MeshBasicMaterial({map:curtain(),color:new T.Color(1.5,1.54,1.6)}),.1,LOW-1.88,BACK+.36)
-  glow(dyn,0xe6f1fb,-.3,1.75,BACK+.5,5.4,.34);glow(dyn,0xe6f1fb,2.2,1.75,BACK+.5,3.6,.26)
+  const veil=new T.PlaneGeometry(8.1,3.7,90,1),still=veil.attributes.position.array.slice(),hang=mesh(dyn,veil,new T.MeshBasicMaterial({map:curtain(),color:DAY.clone()}),.1,LOW-1.88,BACK+.36)
+  glow(dyn,0xfff2dc,-.3,1.75,BACK+.5,5.4,.12);glow(dyn,0xfff2dc,2.2,1.75,BACK+.5,3.6,.1)
+  // Лучи из-под рольставен: видны благодаря пыли в воздухе, за облаком гаснут. Стоят между столом и спинкой кресла: стол не режут, а кресло на них темнеет силуэтом.
+  const rays=[[-1.7,1.0,-3.9,.32],[-.7,1.1,-1.8,.38],[.35,1.0,-.1,.34],[1.35,1.1,2.0,.38],[2.2,.95,4.3,.36]].map(([x,w,to,k])=>{const m=ray(dyn,0xffeccb,[x,2.95,-2.98,w],[to,.03,-2.97,w*2.1],k);m.power=k;return m})
+  motes(dyn,{count:150,area:[-4.6,.05,-4.6,9.6,3.3,1.45],size:.032,fall:.035,sway:.22,base:0x15120d,reach:.22,seed:8,lamps:[[-.6,1.7,-4,.95,0xfff0d6],[2.1,1.6,-4,.8,0xfff0d6],[.6,.8,-2.9,.5,0xffeccb]]})
   // Живой экран.
   const screen=group(dyn,.37,2.52,-3.94);mesh(screen,new T.PlaneGeometry(1.76,1.02),new T.MeshBasicMaterial({map:project()}),0,0,0)
+  // Внизу экрана пляшут полоски громкости, бегущая дорожка подсвечивается.
+  const meters=[0,1,2].map(k=>add(screen,new T.InstancedMesh(new T.PlaneGeometry(1,1),tone([0x3fe0a8,0xffc83a,0xff4a5a][k],1.5),24))),bar=new T.Matrix4();for(const m of meters)m.frustumCulled=false
+  box(screen,tone(0x0d0f14),0,-.41,.002,1.74,.2,.002)
   const cursor=box(screen,tone(0xffffff,1.1),0,-.04,.004,.008,.92,.002)
   // Колонки с белыми диффузорами, на каждой своя утка.
   const speakers=[-1,1].map(s=>{
@@ -232,14 +247,16 @@ export function homestudio(scene,g,dyn){
     const d=duck(group(p,0,1.24,.06));d.scale.setScalar(.31);d.rotation.y=s*-.2;batch(d);return {woofer,d}
   })
   // Микрофон на стойке у левого края стола, провод уходит под стол.
-  const mic=group(dyn,-3.35,0,-3.1)
+  const mic=group(dyn,-3.35,0,-3.5)
   tube(mic,black,0,.05,0,.34,.05,.36);tube(mic,black,0,1.35,0,.026,2.6);tube(mic,dark,0,1.4,0,.045,.16)
   const head=group(mic,.02,2.72,0);head.rotation.z=.1;box(head,metal,0,-.1,0,.12,.1,.1,.02);tube(head,black,0,.12,0,.12,.32);tube(head,leather,0,.34,0,.125,.18);ball(head,leather,0,.43,0,.125,.13)
   const lead=new T.CatmullRomCurve3([[.06,2.6,.03],[.22,2.1,.05],[.42,1.35,0],[.7,.86,-.1],[1,1.33,-.3]].map(p=>new T.Vector3(...p)));mesh(mic,new T.TubeGeometry(lead,26,.017,6),black,0,0,0);shadow(mic,0,.015,0,1.1,1.1,.5)
   const sponge=panels(dyn,dyn,calm)
   let shake=0
   function tick(t,dt){
-    shake*=Math.exp(-dt*3.4);sponge.step(dt)
+    clock.value=t;shake*=Math.exp(-dt*3.4);sponge.step(dt)
+    // За окном плывут облака: комната то светлеет, то темнеет.
+    const sun=.93+.1*Math.sin(t*.31+1)+.05*Math.sin(t*.83);hang.material.color.copy(DAY).multiplyScalar(sun);rays.forEach((m,i)=>{m.material.uniforms.power.value=m.power*clamp(.15+1.5*(sun-.5)+.12*Math.sin(t*.5+i*1.9))})
     // Тюль чуть дышит, от ударов по нему идёт волна.
     const p=veil.attributes.position,a=p.array
     for(let i=0;i<a.length;i+=3){const low=still[i+1]<0?1:.1;a[i]=still[i]+low*(.03*Math.sin(t*.9+still[i]*1.7)+.05*shake*Math.sin(t*13+still[i]*3))}
@@ -247,6 +264,11 @@ export function homestudio(scene,g,dyn){
     cursor.position.x=-.58+(t*.09%1)*1.42
     // Бас: диффузоры ходят в темпе музыки боя, 126 ударов в минуту.
     const beat=t?Math.exp(-(t*2.1%1)*5):0
+    for(let i=0;i<24;i++){
+      const wave=.5+.5*Math.sin(t*(3.1+i*.37)+i*1.7),h=clamp((.16+.5*wave+.55*beat*Math.exp(-i*.13))*(1-i*.017))
+      for(let k=0;k<3;k++){const low=[0,.62,.86][k],high=[.62,.86,1][k],part=clamp((h-low)/(high-low))*(high-low);meters[k].setMatrixAt(i,bar.makeScale(.05,Math.max(.0001,part*.17),1).setPosition(-.8+i*.0695,-.495+(low+part/2)*.17,.006))}
+    }
+    for(const m of meters)m.instanceMatrix.needsUpdate=true
     speakers.forEach(({woofer,d},i)=>{
       woofer.position.z=.4+.035*beat
       d.position.y=Math.abs(Math.sin(t*19+i))*.12*shake;d.rotation.z=Math.sin(t*15+i*2)*.3*shake;d.scale.y=.31*(1+.04*beat)

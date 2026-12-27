@@ -16,10 +16,11 @@ export const MARKS = { // высота у всех 88, поэтому подпи
   square: () => outline('square'), check: () => outline('check'), bolt: () => outline('bolt'),
   wait: () => svg(112, 88, '<rect x="6" y="8" width="100" height="60" rx="10"/><path d="M38 82h36"/>'),
 };
-export const step = dir => svg(40, 40, `<path d="M6 20h28M22 8l12 12-12 12" transform="rotate(${TURN[dir]} 20 20)"/>`); // стрелка комбинации
+export const step = dir => svg(40, 40, `<path d="M6 20h28M22 8l12 12-12 12" transform="rotate(${TURN[dir]} 20 20)"/>`); // маленькая стрелка: «оба вниз»
 export const big = { // ответ телефона на весь палец
   arrow: dir => svg(128, 128, `<path d="M20 64h88M72 28l36 36-36 36" transform="rotate(${TURN[dir]} 64 64)"/>`, 12),
   tap: () => svg(128, 128, '<circle cx="64" cy="64" r="30"/>', 12),
   back: () => svg(128, 128, '<path d="M44 28 16 56l28 28M16 56h64a28 28 0 0 1 0 56H56"/>', 12),
   up: () => svg(128, 128, '<path d="M34 108V20M14 40l20-20 20 20M94 108V20M74 40l20-20 20 20"/>', 12),
+  down: () => svg(128, 128, '<path d="M34 20v88M14 88l20 20 20-20M94 20v88M74 88l20 20 20-20"/>', 12),
 };

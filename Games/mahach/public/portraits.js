@@ -1,8 +1,12 @@
 // Головы, костюмы и реквизит новых бойцов. Все надписи создаются локально.
-import {T,pi,group,box,ball,tube,link,hoop,paint,lit,mesh,texture,clamp,smooth} from './model.js'
+import {T,pi,group,box,ball,tube,link,hoop,paint,mesh,texture,smooth} from './model.js'
+import {mane,eye,brow,nose,mouth,blush,yell} from './sculpt.js'
+import * as Pavel from './pavel.js'
+import {skull} from './body.js'
 
+const lerp=T.MathUtils.lerp
 const ink=0x211c30,white=0xfffbf2,red=0xc51a32,yellow=0xffc42c,berry=0xa11149,
-      cocoa=0x47202a,blond=0x7d5b3a,honey=0xa07a4e,brass=paint(0xffbf45,.28,.48)
+      cocoa=0x47202a,brass=paint(0xffbf45,.28,.48)
 export const skinTone={pasha:0xf2ab85,yulia:0xf8ac82}
 const decals=new Map()
 function lettering(root,kind,mirror,x,y,z,w,h){
@@ -13,6 +17,16 @@ function lettering(root,kind,mirror,x,y,z,w,h){
         c.textAlign='center';c.textBaseline='middle'
         c.fillText('DHL',256,86,336)
         for(let j=0;j<3;j++)for(const a of [0,407])c.fillRect(a+5-j*2,74+15*j,98,9)
+      }else if(kind==='back'){
+        c.fillStyle='#cc0026';c.font='italic 1000 128px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('DHL',256,62,330)
+        for(let j=0;j<3;j++)for(const a of [0,407])c.fillRect(a+5-j*2,50+14*j,98,8)
+        c.fillStyle='#141424';c.font='900 44px Arial';c.fillText('ПАВЕЛ',256,146,300)
+      }else if(kind==='dog'){
+        c.fillStyle='#ffd21a';c.fillRect(0,0,W,H);c.strokeStyle='#15161a';c.lineWidth=12;c.strokeRect(12,12,W-24,H-24)
+        c.fillStyle='#15161a';c.font='900 62px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('ОСТОРОЖНО,',W/2,60,W-60);c.fillText('ЗЛАЯ СОБАКА',W/2,122,W-60)
+      }else if(kind==='badge'){
+        c.fillStyle='#fffdf6';c.fillRect(0,0,W,H);c.fillStyle='#ffcc00';c.fillRect(0,0,W,46);c.fillStyle='#cc0026';c.font='italic 1000 44px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('DHL',W/2,25)
+        c.fillStyle='#8fb4cf';c.fillRect(150,58,212,110);c.fillStyle='#3a261e';c.fillRect(214,62,84,34);c.fillStyle='#f2ab85';c.fillRect(214,80,84,56);c.fillStyle='#fffbf2';c.fillRect(186,136,140,32)
       }else if(kind==='post'){
         c.fillStyle='#141424';c.font='bold 62px Arial';c.fillText('Deutsche Post',21,106,470)
       }else{
@@ -31,84 +45,51 @@ function lettering(root,kind,mirror,x,y,z,w,h){
         c.fillStyle='#d20b24';c.fillText('TWIX',250,95,374)
       }
     },512,176)
-    decals.set(kind,new T.MeshBasicMaterial({map,transparent:kind!=='twix'}))
+    decals.set(kind,new T.MeshBasicMaterial({map,transparent:!['twix','dog','badge'].includes(kind)}))
   }
   const label=mesh(root,new T.PlaneGeometry(w,h),decals.get(kind),x,y,z)
   if(mirror)label.scale.x=-1
   return label
 }
-function smile(head,pasha){
-  // Две дуги по поверхности лица, с приподнятыми уголками.
-  function ribbon(col,top,bottom,half,depth){
-    const verts=[]
-    function point(u,line){
-      const x=u*half,y=line(u)
-      return [x,y,depth+.484*Math.sqrt(1-(x/.474)**2-(y/.565)**2)]
-    }
-    for(let j=0;j<18;j++){
-      const a=j/9-1,b=(j+1)/9-1
-      verts.push(...point(a,top),...point(a,bottom),...point(b,top),...point(b,top),...point(a,bottom),...point(b,bottom))
-    }
-    const geo=new T.BufferGeometry()
-    geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.computeVertexNormals()
-    mesh(head,geo,col,0,0,0)
-  }
-  if(pasha){
-    ribbon(0x802932,u=>-.184+.036*u*u,u=>-.297+.135*u*u,.245,.017)
-    ribbon(white,u=>-.196+.024*u*u,u=>-.264+.087*u*u,.207,.024)
-  }else{
-    ribbon(0xaf1841,u=>-.196+.069*u*u,u=>-.258+.125*u*u,.169,.022)
-  }
-}
-function portrait(head,pasha){
-  const skin=pasha?skinTone.pasha:skinTone.yulia
-  const hair=pasha?0x462e27:blond
-  ball(head,skin,0,0,0,.477,.565,.484)
+function yulia(head){
+  const skin=skinTone.yulia,roots=0x5b4028,mid=0x84633f,light=0xb08a58
+  const face=skull(head,skin,[
+    [-.565,0,0,.1],[-.55,.1,.11,.1],[-.5,.19,.2,.088],[-.41,.285,.298,.06],
+    [-.27,.375,.396,.026],[-.09,.43,.456],[.05,.444,.47],[.2,.438,.458],
+    [.32,.413,.424],[.43,.358,.358],[.515,.274,.261],[.566,.176,.178],[.583,0,0]
+  ])
+  head.userData.eyes=[]
   for(const s of [-1,1]){
-    ball(head,skin,s*.466,-.049,0,.099,.141,.098)
-    ball(head,0xd4715c,s*.506,-.052,.063,.049,.083,.045)
-    const eye=group(head,s*.187,.026,.441)
-    eye.rotation.y=s*.37;(head.userData.eyes??=[]).push(eye)
-    const radius=pasha ? 0.089:.122
-    ball(eye,hair,0,.012,0,.133,radius,.039)
-    ball(eye,white,0,0,.008,.13,radius,.042)
-    ball(eye,pasha?0x545646:0x743c1b,.01,0,.041,radius*.702,radius*.908,.02)
-    ball(eye,ink,.01,.002,.058,radius*.48,radius*.69,.013)
-    ball(eye,lit(0xffffff),-.006,.036,.069,.018)
-    const brow=ball(eye,hair,0,.166,.003,.144,pasha ? 0.037:.026,.03)
-    brow.rotation.z=s*(pasha ? 0.128:.227)
-    if(!pasha){
-      link(eye,ink,[s*.088,.059,.015],[s*.158,.092,.034],.012)
-      hoop(head,brass,s*.485,-.207,.034,.082,.021).rotation.y=s*.59
-      for(let j=0;j<3;j++)ball(eye,0xcd6b4a,s*(.022+j*.035),-.135+j%2*.017,-.008,.011)
-    }
+    hoop(head,brass,s*.47,-.207,.034,.078,.018).rotation.y=s*.59
+    head.userData.eyes.push(eye(head,face,s,{x:.18,y:.006,w:.114,h:.094,open:.62,low:.62,tilt:.2,skin,lid:0xe0a07a,iris:0x7a4a28,size:.064,lash:.014,wing:.036}))
+    brow(head,face,s,{col:0x5b4028,from:[.075,.14],peak:[.235,.19],to:[.33,.13],thick:.025})
+    blush(head,face,s,0xef7a66,{power:.45})
+    for(let j=0;j<4;j++)ball(head,0xc8704e,...face(s*(.15+j*.04),-.1+j%2*.022,.001),.007,.007,.003)
   }
-  ball(head,skin,0,-.074,.47,pasha ? 0.086:.064,.065,pasha ? 0.101:.065)
-  smile(head,pasha)
-  if(pasha){
-    // Короткая стрижка с выбритыми висками.
-    ball(head,0x684338,0,.189,-.062,.492,.396,.437)
-    ball(head,hair,0,.382,-.026,.456,.226,.414)
-    for(const s of [-1,1])ball(head,0x674234,s*.428,.196,.035,.053,.141,.169)
-    for(let j=-5;j<=5;j++){
-      const a=j*.197
-      ball(head,hair,Math.sin(a)*.347,.435-.024*j*j/12,.309*Math.cos(a)-.003,.094,.116,.087).rotation.z=-.29
-    }
-    return
+  nose(head,face,skin,{top:.06,end:-.155,tip:.086,wide:.074,bridge:.026,round:.042,lift:.012})
+  mouth(head,face,{y:-.226,w:.17,curve:.055,gap:.06,teeth:.046,upper:.032,lower:.044,bow:.012,lips:0xcf3f58,puff:.024})
+  yell(head,face,{y:-.26,w:.116,h:.108,lips:0xcf3f58})
+  // Волосы стянуты к хвосту: полюс сетки сзади сверху, край идёт по лбу, за ушами и по шее.
+  // Тёмно-русые волосы зачёсаны в высокий хвост, у лица две выпущенные пряди.
+  const m=mane(),all=[roots,mid,light],deep=[roots,roots,mid]
+  const at=(a,t)=>{
+    const x=Math.sin(t)*Math.sin(a),h=Math.cos(t),f=Math.sin(t)*Math.cos(a),dy=h*.74+f*.67,dz=f*.74-h*.67
+    return [.5*x,.05+.585*dy,-.025+.52*dz]
+  },edge=new Map(),limit=a=>{
+    const key=a.toFixed(4)
+    if(!edge.has(key)){let t=.2;for(;t<2.6;t+=.02){const [x,y,z]=at(a,t),c=z/Math.hypot(x,z);if(y<(c>0?lerp(.02,.4,smooth(c*1.5)):lerp(.02,-.36,smooth(-c*2))))break}edge.set(key,t)}
+    return edge.get(key)
   }
-  ball(head,hair,0,.136,-.144,.566,.592,.537)
-  for(const s of [-1,1]){
-    const lock=ball(head,honey,s*.415,.216,.142,.139,.362,.187);lock.rotation.z=.203*s
-    ball(head,hair,s*.248,.414,.235,.32,.184,.198).rotation.z=-s*.48
-    const clip=box(head,brass,s*.426,.31,.294,.059,.195,.041,.018)
-    clip.rotation.set(.195,s*.56,s*.54)
+  m.cap((u,v)=>{const a=(u-.5)*2*pi;return at(a,(1-v)*limit(a))},[mid,roots,mid],90,22)
+  for(const s of [-1,1])m.lock({points:[[s*.08,.57,.24],[s*.24,.52,.4],[s*.4,.3,.38],[s*.46,.02,.33],[s*.47,-.26,.33],[s*.44,-.5,.39]],r:.055,flat:.5,colors:[mid,light,light],curl:.05,turns:1.6,phase:s,rings:26,tip:.1})
+  m.build(head)
+  const tail=group(head,0,.516,-.479),t=mane()
+  ball(tail,berry,0,.02,.02,.15,.13,.13);ball(tail,brass,0,.02,-.03,.14,.12,.1)
+  for(let j=0;j<19;j++){
+    const a=j*2.4,k=.04+.0095*j,x=Math.cos(a)*k,y=Math.sin(a)*k
+    t.lock({points:[[x*.4,.02+y*.4,.02],[x,.16+y,-.16],[x*1.6,.02+y,-.4],[x*2,-.34+y*.5,-.54],[x*1.8,-.72,-.6+y],[x*1.3,-1.02-.05*(j%3),-.52+y]],r:.085,flat:.5,colors:j%3?all:deep,curl:.05,turns:1.7,phase:j*.5,rings:26,tip:.08,centre:[0,-.3,-.3]})
   }
-  const tail=group(head,0,.516,-.479)
-  ball(tail,berry,0,0,0,.226,.205,.191)
-  ball(tail,brass,0,.01,-.062,.225,.21,.159)
-  ball(tail,blond,0,-.138,-.349,.32,.486,.312).rotation.x=.64
-  ball(tail,honey,0,-.552,-.513,.222,.359,.256).rotation.x=-.156
-  ball(tail,blond,0,-.758,-.598,.172,.143,.26)
+  t.build(tail)
   return tail
 }
 function wrapper(parent,mirror){
@@ -140,35 +121,25 @@ function handbag(parent,mirror){
   return bag
 }
 export function customLook(base,waist,head,hero,side,color){
-  const pasha=hero==='pasha'
-  const tail=portrait(head,pasha)
-  const fabric=pasha?white:berry
-  // Юля фигуристая: шире в бёдрах и в груди, куртка сидит объёмно.
-  if(pasha)box(waist,fabric,0,.467,0,.974,1.013,.665,.221)
-  else{box(waist,fabric,0,.4,0,.93,.86,.66,.22);ball(waist,ink,0,-.06,-.02,.62,.31,.5)}
-  tube(waist,ink,0,.022,0,.489,.151,.486).scale.z=.73
-  tube(waist,lit(color),0,.017,0,.495,.061,.49).scale.z=.742
-  tube(waist,skinTone[hero],0,.976,0,.219,.24)
-  tube(waist,pasha?ink:yellow,0,.929,0,.247,.097,.315).scale.z=.92
-  if(pasha){
-    box(waist,ink,0,-.116,0,.897,.276,.617,.13)
-    for(const s of [-1,1]){
-      link(waist,ink,[s*.222,.899,.206],[0,.739,.335],.033)
-      link(waist,white,[s*.023,.016,.374],[s*.055,-.206,.381],.015)
-      box(waist,red,s*.472,.431,0,.041,.525,.117,.017)
-    }
-    lettering(waist,'post',side,0,.627,.337,.593,.185)
-    lettering(waist,'dhl',side,0,.433,.338,.769,.251)
-    box(waist,yellow,0,.241,.334,.57,.032,.011)
-    return {fence:planks(base)}
-  }
-  box(waist,0xffb629,0,.602,0,1.03,.66,.72,.2)
-  ball(waist,0xffb629,0,.56,.17,.5,.27,.36)
-  link(waist,0x601930,[0,.88,.36],[0,.58,.535],.024);link(waist,0x601930,[0,.58,.535],[0,.29,.37],.024)
-  link(waist,cocoa,[.322,.872,.31],[0,.6,.54],.058);link(waist,cocoa,[0,.6,.54],[-.424,.142,.37],.058)
-  link(waist,cocoa,[-.424,.142,.37],[-.568,.226,.016],.053)
+  if(hero==='pasha')return Pavel.outfit(waist,head,side,color,{fence:planks(base,side),...courier(waist,head,side)})
+  const tail=yulia(head);Pavel.friend(waist,color)
   const bag=handbag(waist,side)
   return {tail,bag,spill:spill(base,bag,side)}
+}
+// Мелочи курьера: бейдж на поясе и бумажная пилотка для хот-догов.
+function courier(waist,head,side){
+  // Бейдж качается на ремешке.
+  const badge=group(waist,.27,-.0,.335);link(badge,red,[0,0,0],[0,-.1,.0],.014);box(badge,0xfffdf6,0,-.22,0,.19,.24,.02,.008);lettering(badge,'badge',side,0,-.22,.0115,.18,.225)
+  const cap=group(head,0,.6,-.02);cap.rotation.set(-.1,0,.1);cap.visible=false
+  tube(cap,0xfffdf6,0,.02,0,.36,.27,.43,32);tube(cap,0xefe9dc,0,.157,0,.32,.012,.34,32);tube(cap,red,0,-.07,0,.417,.07,.432,32);tube(cap,yellow,0,-.018,0,.408,.022,.413,32)
+  return {badge,cap}
+}
+// Жёлтая посылка: ею Паша бьёт снизу в подбородок.
+export function packet(root,side){
+  const g=group(root);g.visible=false
+  box(g,0xffcc00,0,0,0,.56,.4,.46,.03);box(g,0xf2b800,0,.0,0,.565,.41,.09,.02)
+  for(const s of [-1,1])lettering(g,'dhl',side,0,-.02,s*.233,.5,.17).rotation.y=s<0?pi:0
+  return g
 }
 function spill(base,bag,side){
   const pool=Array.from({length:14},()=>({obj:wrapper(base,side),start:-9,origin:new T.Vector3()}))
@@ -209,19 +180,29 @@ function spill(base,bag,side){
 }
 // Забор, через который лезут Паша и Юля. x — где он стоит относительно Паши в начале приёма, top — верх перекладины.
 export const fence={x:-.4,top:2.04}
-function planks(base){
-  const g=group(base)
-  g.rotation.y=-.99
-  for(let j=-5;j<=5;j++){
-    const x=j*.262,h=1.82+(j%2?.05:-.03)
-    box(g,[0xd58743,0xa55327,0xc27336][(j+6)%3],x,h/2,0,.232,h,.1,.024)
-    for(const y of [.42,1.5])ball(g,0x594035,x,y,.07,.026)
+// Дворовый забор: ближний край короткий, чтобы не закрывать бойцов, дальний уходит вглубь арены.
+const TILT=.6
+function planks(base,side){
+  const g=group(base),wood=[0xd58743,0xa9582a,0xc27336,0xb86a30],near=.66,far=-3.05,mid=(near+far)/2,long=near-far
+  g.rotation.y=-TILT
+  for(let j=0;j<13;j++){
+    // Штакетина с острым верхом: по нему и видно, что это забор.
+    const x=far+.24+j*.27,h=1.83+(j*7%5)*.02,p=group(g,x,0,.02),col=wood[(j*3)%4];p.rotation.z=((j*5%7)-3)*.005
+    box(p,col,0,h/2+.02,0,.212,h,.08,.018);box(p,col,0,h+.01,0,.152,.152,.08,.014).rotation.z=pi/4
+    for(const y of [.5,1.5])ball(g,0x4a3830,x,y,.065,.022,.022,.012)
+    if(j%3===1)ball(g,0x7a4322,x+.03,.75+j%2*.4,.055,.035,.055,.008) // сучки
   }
-  for(const y of [.42,1.5])box(g,0x71351e,0,y,-.09,2.96,.15,.1,.02)
-  box(g,0x663223,0,1.95,0,3.06,.18,.27,.04)
-  for(const s of [-1,1]){
-    box(g,0x773d22,s*1.5,1.05,0,.2,2.1,.27,.03)
-    box(g,brass,s*1.5,2.14,0,.25,.11,.31,.03)
+  for(const y of [.5,1.5])box(g,0x71351e,mid,y,-.08,long,.17,.11,.02)
+  for(const x of [far,near]){
+    box(g,0x773d22,x,1.04,-.03,.2,2.08,.22,.03)
+    box(g,brass,x,2.11,-.03,.25,.1,.28,.03)
   }
+  // Предупреждение для курьеров висит на одном гвозде.
+  const plate=group(g,-1.62,1.05,.085);plate.rotation.z=-.07
+  box(plate,0x15161a,0,0,0,1.64,.59,.02,.008);lettering(plate,'dog',side,0,0,.013,1.6,.55);ball(plate,0xb9c2cc,0,.24,.02,.03)
+  // Трава и вывороченная земля у низа.
+  const tuft=[0x4f8a35,0x6aa844,0x3f7330]
+  for(let j=0;j<26;j++){const x=far+.05+j*.137,b=link(g,tuft[j%3],[x,0,.1+j%3*.03],[x+((j*5%7)-3)*.03,.13+(j*3%5)*.035,.15+j%2*.05],.016);b.scale.x=b.scale.z=1}
+  for(let j=0;j<9;j++)ball(g,j%2?0x5a3d28:0x4a3122,far+.2+j*.4,.02,.1,.2,.06,.13)
   return g
 }

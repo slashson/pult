@@ -1,6 +1,6 @@
 // Парковка Lidl в Вайблингене: дождливый вечер, солнце уже село. Всё, что видно, освещают лампы:
 // фонари, витрина, вывеска и фары. Здание и предметы расставлены по снимкам места, метр равен единице сцены.
-import {T,pi,clamp,smooth,group,add,box,ball,tube,link,paint,sign,shadow,texture,glow,light,batch,mesh} from './model.js'
+import {T,pi,group,add,box,ball,tube,link,paint,sign,shadow,texture,glow,light,batch,mesh} from './model.js'
 import {wet,drizzle} from './post.js'
 import {rain} from './rain.js'
 import {car} from './cars.js'
@@ -343,7 +343,7 @@ export function lidl(scene,g,dyn){
   // Тележки под навесом вложены одна в другую, ещё одну бросили на парковке.
   const carts=group(dyn);for(const z of [-7.95,-7.4])for(let i=0;i<7;i++)trolley(group(carts,6.95+i*.36,0,z),false)
   batch(carts)
-  const lost=group(g,6.2,0,-1.9);lost.rotation.y=-2.5;trolley(lost);shadow(lost,0,.02,0,2,1.4,.6)
+  const lost=group(g,5.7,0,-3.7);lost.rotation.y=-2.5;trolley(lost);shadow(lost,0,.02,0,2,1.4,.6)
   const wetAir=rain(dyn,{field:[-13,-9.2,26,17,8.6],eaves:[[-10.4,17,3.5,EDGE+.08]],roofs:[[6.4,-8.4,3.6,1.5,2.23],[-8.4,-5.5,3,1.4,1.46]],
     lamps:[[-2.5,6.4,2.6,1.1,0xffd9a8],[7.5,4.3,-8.5,2.2,0xffc88c],[-6.8,4.2,-7.8,2.6,0xff9440],[.5,2.4,-9.4,1.5,0xdcebff],[6,2.2,-5.6,.9,0xffd77a],[-6.7,2.2,-10.8,.9,0xffd84a]]})
   // Листья, которые ещё падают с платана.
@@ -364,29 +364,4 @@ export function lidl(scene,g,dyn){
   // Удары злят сигнализацию: после двух-трёх сильных подряд машина мигает поворотниками.
   tick.jolt=k=>{rattle=Math.max(rattle,k);anger+=k;if(anger>1.3&&!alarm){anger=0;alarm=2.95;siren()}}
   return tick
-}
-/* ---------- добивание «В корзину!» ---------- */
-// Тележка въезжает из-за спины соперника, подхватывает его, разворачивается и увозит. Сверху шлёпается ценник.
-export function cartFinish(root){
-  const all=group(root),cart=group(all);trolley(cart).scale.setScalar(2.45);batch(cart)
-  const tag=group(all),price=texture((c,w,h)=>{
-    c.fillStyle='#ffe600';c.fillRect(0,0,w,h);c.fillStyle='#e3101c';c.fillRect(0,h*.3,w,h*.7)
-    line(c,'HAMMER-PREIS',w/2,h*.16,50,'#c40d18',w-40);line(c,'−42 %',w/2,h*.66,170,'#ffffff',w-50)
-  },512,320)
-  const pose=new T.Euler(),bend=new T.Quaternion(),whirl=new T.Quaternion()
-  box(tag,0xffe600,0,0,-.03,1.5,.95,.05,.02);mesh(tag,new T.PlaneGeometry(1.44,.9),printed(price,1),0,0,.002)
-  return (active,x,s,t,move,calm)=>{
-    all.visible=active
-    if(!active)return
-    const come=smooth((t+.1)/.56),grab=smooth((t-.26)/.32),leave=clamp((t-1.42)/1.2),turn=calm?0:smooth((t-.62)/.55),hop=calm?0:Math.abs(Math.sin((t-.7)*9))*Math.exp(-Math.max(0,t-.7)*3.4)*Number(t>.7)
-    const px=x-s*(7.6*(1-come)+8.4*leave*leave),face=(s>0?0:pi)+turn*pi*s,tilt=calm?0:.13*Math.sin((t-.62)*9)*Math.exp(-Math.max(0,t-.62)*3)*Number(t>.62)
-    cart.position.set(px,.22*hop,0);cart.rotation.set(0,face,tilt)
-    // Соперник валится в корзину на спину, дальше едет вместе с ней. У второго бойца своя ось x смотрит влево.
-    move.scale=1-.27*grab;move.x=s*(px-x)*grab;move.y=1.02*grab+1.1*Math.sin(pi*grab)*Number(!calm)+.22*hop;
-    // Сначала наклон, потом разворот вместе с тележкой вокруг вертикали.
-    bend.setFromEuler(pose.set(0,0,1.02*grab,'XYZ'));whirl.setFromEuler(pose.set(0,turn*pi*s,0,'XYZ')).multiply(bend)
-    pose.setFromQuaternion(whirl,'ZYX');move.rx=pose.x;move.ry=pose.y;move.rz=pose.z
-    const stick=smooth((t-.98)/.16)
-    tag.visible=t>.9;tag.position.set(px,1.76+(1-stick)*3+.22*hop,1.06+(1-stick)*.6);tag.rotation.z=-.1*s+tilt;tag.scale.setScalar(1+.7*(1-stick))
-  }
 }

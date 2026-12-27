@@ -43,7 +43,7 @@ const red=tone(0xff1a12,2.6),amber=tone(0xff9a1a,4),pale=paint(0xc9d6e4,.12,.5)
 export function car(g,kind,color,plate,{x,z,turn=0}){
   const {wide,long,belt,tall,wheel:[front,back,r],hull,cabin,rear,post,lamp,tail}=kinds[kind],all=group(g,x,0,z);all.rotation.y=turn
   const body=paint(color,.2,.42),half=wide/2
-  const narrow=(px,py)=>(1-.24*smooth((py-belt)/(tall-belt)))*(1-.17*smooth((Math.abs(px)/(long/2)-.66)/.34))
+  const narrow=(px,py)=>(1-.24*smooth((py-belt)/(tall-belt)))*(1-.15*smooth((Math.abs(px)/(long/2)-(px>0?.8:.76))/.22))
   const carve=(points,width,bevel,mat,round=.09)=>{
     const geo=new T.ExtrudeGeometry(outline(points,round),{depth:width-bevel*2,bevelThickness:bevel,bevelSize:bevel*.7,bevelOffset:-bevel*.7,bevelSegments:3,curveSegments:5}),p=geo.attributes.position
     for(let i=0;i<p.count;i++)p.setZ(i,(p.getZ(i)-width/2+bevel)*narrow(p.getX(i),p.getY(i)))

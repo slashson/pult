@@ -1,7 +1,10 @@
 // Кухня Вовико. Фасады смотрят вдоль +Z, ноль по глубине у края нижних дверец.
 // До линии боя примерно один шаг. Даже при рывке к стене мебель остаётся за бойцами.
+// Кухня стоит как на снимках. Неон, цветок, торшер, окно и робот-пылесос добавлены от себя, все они в функции cosy.
 import {T,pi,smooth,group,box,ball,tube,link,hoop,paint,sign,shadow,texture,glow,light,shade,batch,mesh} from './model.js'
 import {wet} from './post.js'
+import {beam,motes,vapor,clock} from './air.js'
+import {shine as halo} from './kit.js'
 
 const chrome=paint(0xb7bdca,.2,.79),dark=paint(0x151420,.3,.22),glass=paint(0x0d1020,.14,.38)
 const porcelain=0xf5ebdf,plaster=0xb6b8bf,trim=0x938e92,amber=0xffbd21
@@ -37,17 +40,18 @@ function wood(){
 }
 function room(scene,g){
   scene.background=new T.Color(0x806e75)
-  const oak=wood(),walnut=oak.clone();walnut.repeat.set(.62,.27);oak.repeat.set(3,4)
-  const floor=mesh(g,new T.PlaneGeometry(32,22),wet(new T.MeshStandardMaterial({map:oak,color:0xaaa47b,roughness:.82,metalness:.08}),.115,.012),0,0,1)
+  const oak=wood(),walnut=oak.clone();walnut.repeat.set(.62,.27);oak.repeat.set(3,5)
+  const floor=mesh(g,new T.PlaneGeometry(32,27.5),wet(new T.MeshStandardMaterial({map:oak,color:0xaaa47b,roughness:.82,metalness:.08}),.115,.012),0,0,3.75)
   floor.rotation.x=-pi/2;floor.receiveShadow=true
 
   // За короткой стеной справа от кухни открывается проход с тем же паркетом.
   box(g,plaster,-4.47,3.8,-1.34,13.2,7.6,.24)
-  box(g,plaster,2.01,3.8,-3.04,.24,7.6,3.52)
+  // Торец стены одной плоскостью: у коробки задняя грань иногда просвечивала полоской на потолке.
+  mesh(g,new T.PlaneGeometry(3.52,5.4),plaster,2.13,2.7,-3.04).rotation.y=pi/2
   box(g,0xa9a3a0,0,3.8,-5,24,7.6,.4)
   box(g,0xd3c5c6,0,5.44,6,24,.12,23)
   for(const s of [-1,1]){
-    box(g,0x99949d,s*7.12,3.8,6,.18,7.6,23)
+    box(g,s>0?0x5d5966:0x8b8690,s*7.12,3.8,6,.18,7.6,23)
     box(g,trim,s*7.01,.087,6,.055,.174,23)
     shadow(g,s*7,.011,.1,2.4,17,.47)
   }
@@ -102,12 +106,22 @@ function cabinets(g,worktop){
   box(g,0x938f86,-.665,2.3,-1.181,4.4,1.23,.061)
   for(const x of [.21,1.13]){
     tube(g,bulb,x,2.691,-.436,.071,.036);glow(g,0xc9ffec,x,2.675,-.389,.66,.85)
-    light(g,0x91ffdd,x,2.34,-1.145,1.51,2.4,.72)
+    light(g,0x91ffdd,x,2.34,-1.145,1.51,2.4,.72);beam(g,0xa8ffe4,[x,2.67,-.44],[x,1.78,-.5],.06,.46,.55,.3)
   }
   // Духовка. Три регулятора с каждой стороны часов.
   box(g,glass,.648,.873,-.018,1.63,1.46,.091,.026)
   box(g,lower,.65,1.536,.033,1.645,.135,.04)
   box(g,dark,.647,1.276,.044,1.61,.351,.044,.014)
+  // В духовке горит свет и подрумянивается запеканка: тёплое пятно посреди синей подсветки.
+  const bake=texture((c,w,h)=>{
+    const q=c.createRadialGradient(w/2,h*.1,10,w/2,h*.4,w*.62);q.addColorStop(0,'#ffd98a');q.addColorStop(.4,'#e0822a');q.addColorStop(1,'#4a1608');c.fillStyle=q;c.fillRect(0,0,w,h)
+    c.strokeStyle='#2a0f08bb';c.lineWidth=4;for(const y of [.3,.8]){c.beginPath();c.moveTo(0,h*y);c.lineTo(w,h*y);c.stroke()}
+    c.fillStyle='#3a1a10';c.beginPath();c.roundRect(w*.16,h*.5,w*.68,h*.28,16);c.fill();c.fillStyle='#f2b13c';c.beginPath();c.ellipse(w/2,h*.52,w*.32,h*.09,0,0,7);c.fill()
+    let n=77;const rnd=()=>(n=n*16807%2147483647)/2147483647;for(let i=0;i<60;i++){const a=rnd()*7,d=Math.sqrt(rnd());c.fillStyle=['#ffd873','#d9701e','#b8331a','#fff0b8'][i%4];c.beginPath();c.ellipse(w/2+Math.cos(a)*d*w*.3,h*.52+Math.sin(a)*d*h*.075,3+rnd()*8,2+rnd()*4,0,0,7);c.fill()}
+    c.fillStyle='#ffffff14';c.beginPath();c.moveTo(w*.1,0);c.lineTo(w*.3,0);c.lineTo(w*.12,h);c.lineTo(0,h);c.lineTo(0,h*.5);c.fill()
+  },420,200)
+  mesh(g,new T.PlaneGeometry(1.27,.59),new T.MeshBasicMaterial({map:bake,color:new T.Color(1.35,1.2,1.05)}),.65,.607,.064)
+  light(g,0xff8a30,.65,.6,.09,2.3,1.3,.34);light(g,0xff8a30,.65,.014,.34,2.4,1.2,.42,true)
   sign(g,'00:00',.648,1.29,.072,.29,.118,'#ff3341',null)
   glow(g,0xff0011,.648,1.3,.085,.38,.47)
   for(const s of [-1,1]){
@@ -190,8 +204,8 @@ function counter(g){
     shadow(top,x,.006,z,r,.57,.45)
 }
 function chair(g){
-  // Плетёное кресло видно справа. Сдвинуто к стене, чтобы обод не загораживал удары.
-  const a=group(g,4.52,0,.472);a.rotation.y=-.83
+  // Плетёное кресло стоит в проходе справа, в стороне от боя и от машины.
+  const a=group(g,4.35,0,-1.55);a.rotation.y=-.55
   const rim=group(a,0,1.046,0);rim.rotation.x=-.643
   hoop(rim,dark,0,0,0,.986,.042).scale.y=1.09
   for(let j=0;j<52;j++){
@@ -204,6 +218,67 @@ function chair(g){
   shadow(a,0,.014,0,2.66,2,.75)
 }
 
+// Уют вокруг: неон и цветок у пустой стены, торшер и окно в проходе, по полу ездит пылесос.
+function cosy(g,dyn){
+  // Потолок и верх стен темнее: взгляд остаётся на бойцах.
+  const dusk=texture((c,w,h)=>{const q=c.createLinearGradient(0,0,0,h);q.addColorStop(0,'#0f0b1ecc');q.addColorStop(.55,'#0f0b1e30');q.addColorStop(1,'#0f0b1e00');c.fillStyle=q;c.fillRect(0,0,w,h)},8,256),fade=new T.MeshBasicMaterial({map:dusk,transparent:true,depthWrite:false})
+  const veil=(x,y,z,w,h,turn=0)=>{const m=mesh(g,new T.PlaneGeometry(w,h),fade,x,y,z);m.rotation.y=turn;m.renderOrder=-1}
+  veil(-4.435,3.6,-1.2,13.13,3.7);veil(4.6,3.9,-4.78,5,3.1);veil(7.02,3.4,6,23,4.2,-pi/2);veil(-7.02,3.4,6,23,4.2,pi/2)
+  const lid=texture((c,w,h)=>{const q=c.createLinearGradient(0,0,0,h);q.addColorStop(0,'#5d5468');q.addColorStop(.45,'#3d3650');q.addColorStop(1,'#2a2440');c.fillStyle=q;c.fillRect(0,0,w,h);const b=c.createRadialGradient(w*.66,0,0,w*.66,0,w*.3);b.addColorStop(0,'#c08a5a99');b.addColorStop(1,'#c08a5a00');c.fillStyle=b;c.fillRect(0,0,w,h)},256,128)
+  const roof=mesh(g,new T.PlaneGeometry(24,12),new T.MeshBasicMaterial({map:lid,color:new T.Color(.6,.6,.6)}),0,5.37,1.2);roof.rotation.x=pi/2;roof.scale.y=-1;roof.material.side=T.DoubleSide
+  // Неоновая вывеска вайбкодера: трубки на стене, рядом с ними стена светится.
+  const neon=group(g,-5.62,3.05,-1.12),hot=shine(0xff7a3a,2.6),pink=shine(0xff4f9a,2.4),clip=paint(0x2a2530,.6,0)
+  for(const [c,pts] of [[hot,[[-.42,.4],[-.86,0],[-.42,-.4]]],[pink,[[.17,.56],[-.17,-.56]]],[hot,[[.42,.4],[.86,0],[.42,-.4]]]])for(let i=1;i<pts.length;i++){link(neon,c,[...pts[i-1],0],[...pts[i],0],.035);for(const p of [pts[i-1],pts[i]]){ball(neon,c,...p,0,.036);tube(neon,clip,p[0],p[1],-.05,.02,.1).rotation.x=pi/2}}
+  const wall=[light(dyn,0xff6a3a,-5.62,3.05,HOME-1.19,4.6,3.6,.5),light(dyn,0xff4f9a,-5.62,3.05,HOME-1.18,2.2,2.6,.3)]
+  // Монстера в горшке. Листья с прорезями, от сильного удара вздрагивают.
+  const plant=group(dyn,-6.0,0,HOME-.5),pot=paint(0xd9cfc4,.6,0),leafy=[0x2f7a4a,0x256840,0x3f8f55].map(c=>new T.MeshStandardMaterial({color:c,roughness:.45,side:T.DoubleSide})),stalk=paint(0x3f7a45,.6,0)
+  tube(plant,pot,0,.34,0,.4,.68,.29,28);hoop(plant,pot,0,.67,0,.39,.035).rotation.x=pi/2;tube(plant,paint(0x2a1d16,1,0),0,.64,0,.37,.04)
+  const leaf=(()=>{
+    const s=new T.Shape(),edge=[[0,0],[.18,-.1],[.36,.02],[.44,.2],[.2,.3],[.47,.36],[.45,.52],[.18,.5],[.4,.66],[.34,.78],[.12,.7],[.22,.92],[0,1.06]]
+    s.moveTo(0,0);for(const [x,y] of edge.slice(1))s.lineTo(x,y);for(const [x,y] of edge.slice(1,-1).reverse())s.lineTo(-x,y);s.closePath()
+    const geo=new T.ShapeGeometry(s),p=geo.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,-.55*Math.abs(p.getX(i))-.35*p.getY(i)**2);geo.computeVertexNormals();return geo
+  })()
+  for(let i=0;i<15;i++){
+    const a=i*2.39996,out=.28+.62*((i*.37)%1),up=.95+1.5*((i*.61)%1)*(1.15-out*.5),x=Math.sin(a)*out,z=Math.cos(a)*out*.55
+    link(plant,stalk,[x*.12,.62,z*.12],[x*.7,up*.82,z*.7],.017);link(plant,stalk,[x*.7,up*.82,z*.7],[x,up,z],.014)
+    const m=mesh(plant,leaf,leafy[i%3],x,up,z);m.scale.setScalar(.62+.3*((i*.53)%1));m.rotation.order='YXZ';m.rotation.set(-.75-.5*((i*.29)%1),a*.45,Math.sin(a)*-.7)
+  }
+  batch(plant);shadow(g,-6,.012,-.5,1.9,1.4,.6)
+  // Торшер у кресла: от него и идёт тёплый свет в проходе.
+  const lamp=group(g,6.02,0,-4.05);for(let i=0;i<3;i++){const a=i*2.0944+.4;link(lamp,paint(0x7a5236,.6,0),[Math.sin(a)*.42,.02,Math.cos(a)*.42],[0,2.25,0],.028)}
+  tube(lamp,new T.MeshBasicMaterial({color:new T.Color(0xffd6a0).multiplyScalar(1.7)}),0,2.6,0,.36,.72,.52,32);halo(g,0xffa95a,6.02,2.6,-3.9,3.6,.55);shadow(lamp,0,.012,0,1.6,1.4,.5)
+  light(g,0xffb066,5.6,3.1,-4.77,4.6,4.4,.42);light(g,0xffa04e,5.7,.014,-3.7,3.6,2.4,.5,true)
+  // Окно в правой стене: ночной город огоньками, сбоку собрана штора.
+  const view=texture((c,w,h)=>{
+    let n=9;const rnd=()=>(n=n*16807%2147483647)/2147483647,q=c.createLinearGradient(0,0,0,h);q.addColorStop(0,'#0b1030');q.addColorStop(.7,'#2a2458');q.addColorStop(1,'#141028');c.fillStyle=q;c.fillRect(0,0,w,h)
+    for(let i=0;i<70;i++){const x=rnd()*w,y=h*(.48+rnd()*.5),k=3+rnd()*9;c.fillStyle=['#ffc46acc','#ff8a5acc','#8ac4ffcc','#ffe6b8cc'][i%4];c.beginPath();c.arc(x,y,k,0,7);c.fill()}
+    for(const [x,d] of [[.1,.05],[.44,.07]]){c.fillStyle='#ffffff12';c.beginPath();c.moveTo(w*x,0);c.lineTo(w*(x+d),0);c.lineTo(w*(x+d-.12),h);c.lineTo(w*(x-.12),h);c.fill()}
+    c.fillStyle='#d9d2dc';c.fillRect(0,0,w,14);c.fillRect(0,h-16,w,16);for(const x of [0,w/3-5,w*2/3-5,w-12])c.fillRect(x,0,12,h)
+    for(let i=0;i<9;i++){const x=w*.84+i*w*.018,q=c.createLinearGradient(x,0,x+w*.018,0);q.addColorStop(0,'#5a3f52');q.addColorStop(.5,'#a87f8e');q.addColorStop(1,'#5a3f52');c.fillStyle=q;c.fillRect(x,0,w*.018+1,h)}
+  },560,400)
+  const pane=mesh(g,new T.PlaneGeometry(4.5,3.1),new T.MeshBasicMaterial({map:view,color:new T.Color(1.15,1.15,1.2)}),7.0,2.75,-1.9);pane.rotation.y=-pi/2
+  // Записки и карточки на дверце холодильника.
+  let q=5;const roll=()=>(q=q*16807%2147483647)/2147483647
+  for(const [x,y,w,h,c] of [[-3.72,3.05,.26,.32,0xffe27a],[-3.36,3.2,.24,.3,0xf4efe6],[-3.1,2.98,.24,.3,0xf4efe6],[-3.5,2.62,.36,.26,0xbfe6ff]]){const p=group(g,x,y,.012);p.rotation.z=(roll()-.5)*.22;box(p,c,0,0,0,w,h,.008);if(h>w&&c===0xf4efe6)box(p,[0x4a6a8a,0xc0705a][x>-3.2?1:0],0,.03,.005,w-.05,h-.12,.004);ball(p,[0xe2383f,0x2f7de0,0xffb21e][Math.floor(roll()*3)],0,h/2-.03,.015,.028,.028,.018)}
+  // Робот-пылесос ездит вдоль прохода за линией боя.
+  const robot=group(dyn,3,0,HOME-.32),shell=paint(0xe9e7ee,.35,.05);tube(robot,shell,0,.075,0,.25,.1,.265,36);tube(robot,dark,0,.13,0,.2,.012);tube(robot,shell,.06,.15,0,.07,.04);tube(robot,shine(0x4affc0,2.6),0,.138,0,.05,.012);batch(robot)
+  const beamy=glow(robot,0x4affc0,0,.2,0,.55,.55);shadow(robot,0,.008,0,.8,.8,.6)
+  // Блики бегут по синей ленте под столешницей и у пола.
+  const waves=[0,1,2,3].map(i=>light(dyn,0x4a8cff,0,i%2?1.59:.128,HOME+.1,1.5,.3,.0))
+  motes(dyn,{count:70,area:[-6.5,.1,-4.1,13,3.6,.98],size:.026,fall:.03,sway:.2,base:0x0c0a12,reach:.5,seed:12,lamps:[[.7,2.4,-3.6,.7,0xbfffe8],[-5.6,3,-4,.7,0xff9a6a],[5.8,2.4,-6.5,.6,0xffc080]]})
+  let shake=0
+  return {
+    jolt(k){shake=Math.max(shake,k)},
+    tick(t,dt){
+      shake*=Math.exp(-dt*2.2);plant.rotation.z=.012*Math.sin(t*.8)+.05*shake*Math.sin(t*15);plant.scale.y=1+.03*shake*Math.sin(t*21)
+      wall[0].material.opacity=.46+.05*Math.sin(t*1.3);wall[1].material.opacity=.28+.05*Math.sin(t*1.9+1)
+      // Туда и обратно, у стен разворачивается.
+      const u=(t*.09)%1,go=u<.45?smooth(u/.45):u<.5?1:u<.95?1-smooth((u-.5)/.45):0,turn=u<.45?0:u<.5?(u-.45)/.05:u<.95?1:1-(u-.95)/.05
+      robot.position.x=2.75+3.5*go;robot.rotation.y=turn*pi;robot.position.y=.04*shake*Math.abs(Math.sin(t*24))
+      waves.forEach((m,i)=>{const v=(t*.16+i*.25)%1;m.position.x=-4+5.5*v;m.material.opacity=.75*Math.sin(v*pi)})
+    }
+  }
+}
 // Одна кастрюля на плите и её увеличенная копия для добивания.
 function saucepan(g,r){
   const pan=group(g)
@@ -218,29 +293,27 @@ function saucepan(g,r){
   }
   return pan
 }
+// Мебель отодвинута за полосу, по которой в супере DiMos проезжает Субару: от бойцов до z −2,95 пусто.
+const HOME=-2.96
 export function kitchen(scene,root,dyn){
-  const g=group(root,0,0,-1.71),worktop=room(scene,g)
+  const g=group(root,0,0,HOME),worktop=room(scene,g)
   cabinets(g,worktop);counter(g);chair(g)
-  const pot=saucepan(dyn,.272),stove=1.784
+  const pot=saucepan(dyn,.272),stove=1.784,home=cosy(g,dyn)
   for(let i=0;i<48;i++){
     const a=2.4*i,r=.23+.747*(i%13)/13
     const strand=tube(pot,i%3?amber:0xffe252,r*Math.cos(a),1.661+(i%7)*.047,r*Math.sin(a),.037,2.02,.037,6)
     strand.rotation.set(r*Math.sin(a)*.89,0,-r*Math.cos(a)*.89)
   }
   batch(pot)
-  const steam=Array.from({length:9},()=>glow(dyn,0xf1fffa,0,0,0,.2,.29))
+  const steam=vapor(dyn,{count:12,color:0xe4fff4,power:.62,speed:.3,at:(u,i)=>[.24+.13*Math.sin(5*u+i*2)+u*.22,2.12+u*1.35,HOME-.39+.3*u,.34+.95*u]})
   let bounce=0
   function tick(t,dt){
-    bounce*=Math.exp(-dt*5.7)
-    pot.position.set(.248,stove+Math.abs(Math.sin(t*21))*.126*bounce,-2.177)
+    clock.value=t;home.tick(t,dt);bounce*=Math.exp(-dt*5.7)
+    pot.position.set(.248,stove+Math.abs(Math.sin(t*21))*.126*bounce,HOME-.467)
     pot.rotation.z=Math.sin(t*28)*.145*bounce
-    steam.forEach((v,j)=>{
-      const u=(t*.615+j*.354)%1
-      v.position.set(.24+.075*Math.sin(5*u+j*2)+u*.112,2.1+u*.739,-2.1)
-      v.scale.set(.32,.54,1).multiplyScalar(Math.sin(pi*u))
-    })
+    steam(t)
   }
-  tick.jolt=k=>{bounce=Math.max(bounce,k)}
+  tick.jolt=k=>{bounce=Math.max(bounce,k);home.jolt(k)}
   return tick
 }
 
