@@ -305,13 +305,14 @@ export function dome({ top, mid, low, sun, glow = '#ffffff', night = false, spac
   const mesh = new T.Mesh(new T.SphereGeometry(1, 32, 20), m); mesh.renderOrder = -10; mesh.frustumCulled = false; mesh.name = 'sky'; mesh.tick = t => { m.uniforms.time.value = calm ? 0 : t; }; return mesh;
 }
 // Мягкие круги света лицом к камере: [{ x, y, z, size, tint }]
+// Вплотную к камере гаснут: иначе, пролетая сквозь огонёк или кольцо, окно на миг заливает его цветом
 export function halos(list, power = 1) {
   const g = new T.InstancedBufferGeometry(), at = new Float32Array(list.length * 4), c = new Float32Array(list.length * 3);
   g.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   list.forEach((o, i) => { const k = C(o.tint); at.set([o.x, o.y, o.z, o.size], i * 4); c.set([k.r * power, k.g * power, k.b * power], i * 3); });
   g.setAttribute('at', new T.InstancedBufferAttribute(at, 4)); g.setAttribute('tint', new T.InstancedBufferAttribute(c, 3)); g.instanceCount = list.length;
   const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    vertexShader: 'attribute vec4 at;attribute vec3 tint;varying vec3 c;varying vec2 v;void main(){v=position.xy;float k=length(modelMatrix[0].xyz);vec4 p=viewMatrix*modelMatrix*vec4(at.xyz,1.);c=tint*exp(p.z/k*.004);p.xy+=position.xy*at.w*k;p.z+=.4;gl_Position=projectionMatrix*p;}',
+    vertexShader: 'attribute vec4 at;attribute vec3 tint;varying vec3 c;varying vec2 v;void main(){v=position.xy;float k=length(modelMatrix[0].xyz);vec4 p=viewMatrix*modelMatrix*vec4(at.xyz,1.);c=tint*exp(p.z/k*.004)*smoothstep(2.,16.,-p.z);p.xy+=position.xy*at.w*k;p.z+=.4;gl_Position=projectionMatrix*p;}',
     fragmentShader: 'varying vec3 c;varying vec2 v;void main(){float k=max(0.,1.-length(v));gl_FragColor=vec4(c*k*k*(.45+k),1.);}' });
   const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.name = 'halo'; return mesh;
 }

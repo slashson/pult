@@ -3,10 +3,11 @@ import { FIELD, POINTS, DRIVERS, HEROES, CARS, LAPS } from './numbers.js';
 import { TRACKS, CUPS, buildTrack, random } from './track.js';
 import { Race } from './rules.js';
 import { Stage } from './stage.js';
+import { cookIcon } from './kart.js';
 import { Hud } from './hud.js';
 import { Sound } from './sound.js';
 
-const SHOW = { cup: 15, track: 30, pick: 15, car: 18, intro: 4.2, after: 2.6, table: 6.5, final: 8 }; // сколько секунд идёт каждый показ
+const SHOW = { cup: 15, track: 30, pick: 15, car: 18, load: .34, hold: 1.1, intro: 2.6, after: 2.4, table: 4.8, final: 6.5 }; // сколько секунд идёт каждый показ
 const LEVELS = [.15, .35, .55, .75, .95];                              // сила соперников, подстраивается под того, кто играет один
 const seats = [...Pult.players], n = seats.length, solo = n === 1, keys = !!seats[0]?.computer, { calm } = Pult.settings; // места раздаём один раз
 const seed = Math.floor(Math.random() * 1e9), rnd = random(seed);
@@ -20,9 +21,9 @@ const taste = Object(Pult.storage.get('taste', {})), mine = (list, p, key, other
 const LANES = TRACKS.length, WIDE = Math.ceil((LANES + 1) / 2);         // выбор одной трассы: все из track.js в два ряда, последняя карточка «Кубки», после заезда «Закончить»
 // Одна трасса: cup → track → pick → car → intro → race → after → table → track → intro → …, пока не выберут «Закончить»
 // phase: wait → cup → pick → car → intro → race → after → table → … → final → over
-const state = { phase: 'wait', left: 0, since: 0, index: 0, cup: Math.max(0, was), track: Math.max(0, TRACKS.findIndex(t => t.id === Pult.storage.get('track', null))), tries: 0, list: [], at: seats.map((p, i) => mine(HEROES, p, 'hero', i % HEROES.length)), gone: seats.map(() => false), chosen: seats.map(() => null), carAt: seats.map((p, i) => mine(GARAGE, p, 'car', i)), rides: seats.map(() => null), drivers: [], cars: [], total: Array(FIELD).fill(0), last: Array(FIELD).fill(0), lapAt: Array(FIELD).fill(0) };
+const state = { phase: 'wait', left: 0, since: 0, index: 0, cup: Math.max(0, was), track: Math.max(0, TRACKS.findIndex(t => t.id === Pult.storage.get('track', null))), tries: 0, list: [], at: seats.map((p, i) => mine(HEROES, p, 'hero', i % HEROES.length)), gone: seats.map(() => false), chosen: seats.map(() => null), carAt: seats.map((p, i) => mine(GARAGE, p, 'car', i)), rides: seats.map(() => null), drivers: [], cars: [], total: Array(FIELD).fill(0), last: Array(FIELD).fill(0), lapAt: Array(FIELD).fill(0), alive: false, empty: 0 }; // alive: в этом заезде кто-то трогал телефон. empty: сколько заездов подряд никто
 const lapKey = t => `lap3-${t.id}${t.edition ?? ''}`, old = Object.fromEntries(TRACKS.map(t => [t.id, Pult.storage.get(lapKey(t), null)])); // рекорды кругов до этой партии. lap3: трассы стали длиннее и быстрее, старые рекорды не в счёт. edition в track.js: одну трассу перестроили, её рекорды начинаются заново
-let race, track, best = null; // best: лучший круг партии { time, i, record }
+let race, track, best = null, chores = 0, held = 0, busy = false; // best: лучший круг партии { time, i, record }. chores: на каком шаге сборка новой трассы, held: с какой секунды ждём шейдеры, busy: следующий кусок сборки уже заказан
 
 /* ---------- кто едет ---------- */
 // Люди как выбрали (кто молчал, тому тот, на ком стоит рамка). Компьютерам оставшиеся бойцы, но два места всегда остальной компании: иначе Пельменя и других никто бы не увидел
@@ -60,7 +61,7 @@ function view(i) {
   if (state.phase === 'track') return { kind: 'pick', mark: 'side', title: TRACKS[state.track]?.name ?? exit(), text: state.tries && state.list[0] === TRACKS[state.track] ? 'Коснись, чтобы повторить. Смахни: другая' : 'Смахивай в любую сторону. Коснись, чтобы выбрать' };
   if (state.phase === 'pick') return state.chosen[i] ? { kind: 'pick', mark: 'flag', title: DRIVERS.find(d => d.id === state.chosen[i]).name, text: 'Выбор сделан. Смахни, чтобы передумать' } : { kind: 'pick', mark: 'side', title: HEROES[state.at[i]].name, text: 'Смахивай в любую сторону. Коснись, чтобы выбрать' };
   if (state.phase === 'car') return state.rides[i] ? { kind: 'pick', mark: 'flag', title: GARAGE.find(c => c.id === state.rides[i]).name, text: 'Выбор сделан. Смахни, чтобы передумать' } : { kind: 'pick', mark: 'side', title: GARAGE[state.carAt[i]].name, text: 'Смахивай в любую сторону. Коснись, чтобы выбрать' };
-  const k = race.karts[i]; if (['wait', 'intro', 'race'].includes(state.phase) && k.finished === null) return { kind: 'race', need: k.shake ? k.shake.need[k.shake.done] ?? null : null, why: k.shake?.why ?? null, fly: k.fly ? 2 : !k.lane && race.track.skies.some(q => { const g = race.track.apart(q.s, k.s); return g > 0 && g < 112; }) ? 1 : 0 }; // 1: до взлёта пара секунд, телефон уже слушает высоту
+  const k = race.karts[i]; if (['wait', 'load', 'intro', 'race'].includes(state.phase) && k.finished === null) return { kind: 'race', need: k.shake ? k.shake.need[k.shake.done] ?? null : null, why: k.shake?.why ?? null, fly: k.fly ? 2 : !k.lane && race.track.skies.some(q => { const g = race.track.apart(q.s, k.s); return g > 0 && g < 112; }) ? 1 : 0 }; // 1: до взлёта пара секунд, телефон уже слушает высоту
   return { kind: 'wait', ...notes[i] };
 }
 const exit = () => state.tries ? 'Закончить' : 'Кубки';
@@ -78,14 +79,14 @@ function show() {
 const MENU = ['cup', 'track', 'pick', 'car'], DIRS = ['up', 'down', 'left', 'right'];
 Pult.on('message', ({ player, data: m }) => {
   const i = seats.indexOf(player), h = hands[i]; if (!h || state.gone[i] || !m || typeof m !== 'object') return;
-  const dir = DIRS.includes(m.s) ? m.s : null; h.heard = clock; if (Number.isFinite(m.v)) h.x = Math.max(-1, Math.min(1, m.v)); h.y = Number.isFinite(m.w) ? Math.max(-1, Math.min(1, m.w)) : 0; if (thaw) return;
+  const dir = DIRS.includes(m.s) ? m.s : null; h.heard = clock; if (dir || m.d === 1 || m.t === 1) state.alive = true; if (Number.isFinite(m.v)) h.x = Math.max(-1, Math.min(1, m.v)); h.y = Number.isFinite(m.w) ? Math.max(-1, Math.min(1, m.w)) : 0; if (thaw) return;
   if (state.phase === 'race' && m.d === 1) { race.launch(i); race.tap(i); } if (state.phase === 'race' && m.t === 1) race.use(i);
   if (state.phase === 'race' && dir) { const { shake } = race.karts[i]; const step = shake?.need[shake.done]; if (!m.b || race.karts[i].leap || step === dir || step === 'rub') race.swipe(i, dir); }
   else if (MENU.includes(state.phase)) choose(i, dir, m.t === 1);
 });
 Pult.on('press', ({ player, button }) => {
   if (button === 'ok') return pick(player, null, true); // пробел в меню
-  const i = seats.indexOf(player); if (i < 0 || state.phase !== 'race' || state.gone[i]) return;
+  const i = seats.indexOf(player); if (i < 0 || state.phase !== 'race' || state.gone[i]) return; state.alive = true;
   if (button === 'trick') return race.swipe(i, 'any'); if (button === 'item') { race.launch(i); race.tap(i); } race.use(i, button === 'back');
 });
 const pick = (player, dir, tap) => { const i = seats.indexOf(player); if (player.computer && i >= 0 && MENU.includes(state.phase)) choose(i, dir, tap); }; // с клавиатуры
@@ -117,7 +118,7 @@ const steer = () => {
     if (state.gone[i]) return { x: 0, y: 0 }; if (p.computer) return { x: p.x, y: -p.y };
     const h = hands[i]; if (clock - h.heard > .8) loose(h); return { x: h.x, y: h.y }; // телефон замолчал: руль прямо
   });
-  return inputs;
+  if (inputs.some(v => Math.abs(v.x) > .08 || Math.abs(v.y) > .08)) state.alive = true; return inputs;
 };
 const BUZZ = { hit: [120, 50, 120], step: 25, shaken: 90, trick: 30, shoved: 80, jam: [60, 40, 60], draft: 40, item: 35, block: 60, box: 30, launch: 120, spring: 60, boost: 50, wall: 45, bump: 35, land: 40, ring: 45, glide: [40, 40, 40], touchdown: 60, fork: 35, rain: [60, 40, 60, 40, 60], spark: 20 }, buzzed = seats.map(() => ({}));
 function buzz(e) {
@@ -127,17 +128,37 @@ function buzz(e) {
 }
 
 /* ---------- ход партии ---------- */
+const grid = () => state.index ? order().reverse() : [...Array(FIELD).keys()].reverse(); // кто за кем стоит на старте, с первого ряда
 function build() { // мир и карты следующего заезда. На старте впереди те, у кого меньше очков, в первом заезде компьютеры
-  track = buildTrack(state.list[state.index]); const back = state.index ? order().reverse() : [...Array(FIELD).keys()].reverse();
+  track = buildTrack(state.list[state.index]); const back = grid();
   const racers = Array.from({ length: FIELD }, (_, i) => i < n ? { human: true, grid: back.indexOf(i) }
     : { human: false, grid: back.indexOf(i), skill: Math.max(0, Math.min(1, LEVELS[solo ? level : 2] + ((i - n) / (FIELD - n - 1 || 1) - .5) * .4)) });
   race = new Race({ track, racers, seed: seed + state.index + state.tries }); state.gone.forEach((g, i) => { if (g) race.leave(i); });
   buzzed.fill(0); seats.forEach((_, i) => { buzzed[i] = {}; }); state.lapAt.fill(0); stage.race(track, people()); stage.mode = 'film';
 }
 const go = (phase, left = 0) => Object.assign(state, { phase, left, since: clock });
+// На следующую трассу. Шторка закрывается, before убирает за ней старый экран, потом chore по кускам собирает мир, и шторка открывается уже на готовый.
+// Каждый кусок это письмо самой себе, а не работа в кадре. Письма читаются по очереди, поэтому между кусками игра отвечает «Пульту», что жива.
+// А после долгого кадра браузер первым ставит следующий кадр, и вопросы «Пульта» лежали бы до конца сборки
+const line = new MessageChannel(); line.port1.onmessage = () => { busy = false; if (chores && chore()) later(); };
+function later() { if (!busy) { busy = true; line.port2.postMessage(0); } }
+function meet(before) { state.before = before; hud.curtain(true); sound.swipe(); go('load', SHOW.load); }
+function shut() {
+  const t = state.list[state.index]; state.before(); state.since = clock; const all = people();
+  hud.name({ name: t.name, index: state.index + state.tries, count: state.list.length, cup: PACKS[state.cup].name, racers: grid().map(i => all[i]) }); hud.intro(true); chores = 1;
+}
+function chore() { // скажет true, если следующий кусок можно делать сразу, не дожидаясь кадра
+  if (state.phase !== 'load') { chores = 0; return false; } // все вышли, ехать некому
+  if (chores === 1) build();
+  else if (chores === 2) { stage.warm(); held = clock; }
+  else if (chores === 3) { if (!stage.ready && clock - held < 2.4) return false; } // шейдеры собирает видеокарта, полосы и название в это время едут. Ждём её недолго: остальное она соберёт по частям
+  else if (chores === 4) { if (!stage.piece()) return true; }
+  else if (chores === 5) stage.prime();
+  else { if (clock - state.since < SHOW.hold) return false; chores = 0; stage.from = stage.time; stage.draw(); intro(); return false; } // лица успевают показаться и на быстром компьютере
+  chores++; return true;
+}
 function intro() {
-  go('intro', SHOW.intro);
-  hud.race({ track, name: track.name, index: state.index + state.tries, count: state.list.length, cup: PACKS[state.cup].name, people: people() }); hud.intro(true); sound.race(track.id);
+  go('intro', SHOW.intro); hud.race({ track, index: state.index + state.tries, people: people() }); hud.curtain(false); sound.swipe(true); sound.race(track.id);
 }
 function next() { // время показа вышло
   if (state.phase === 'cup') {
@@ -145,19 +166,23 @@ function next() { // время показа вышло
     plan(); sound.prepare?.(state.list.map(t => t.id)); go('pick', SHOW.pick);
   } else if (state.phase === 'track') chosen();
   else if (state.phase === 'pick') { hud.pick(null); go('car', SHOW.car); }
-  else if (state.phase === 'car') { cast(); recall(); hud.garage(null); build(); intro(); }
+  else if (state.phase === 'car') meet(() => { cast(); recall(); hud.garage(null); });
+  else if (state.phase === 'load') shut();
   else if (state.phase === 'intro') { hud.intro(false); stage.mode = 'race'; go('race'); }
   else if (state.phase === 'after') table();
-  else if (state.phase === 'table') { hud.results(null); if (single()) { state.tries++; go('track', SHOW.track); } else if (++state.index < state.list.length) { build(); intro(); } else podium(); }
+  else if (state.phase === 'table') { // два заезда подряд никто не притронулся к телефону: кубок кончается раньше, а не едет сам до конца
+    state.empty = state.alive ? 0 : state.empty + 1; state.alive = false;
+    if (single()) { hud.results(null); state.tries++; go('track', SHOW.track); } else if (++state.index < state.list.length && state.empty < 2) meet(() => hud.results(null)); else { hud.results(null); podium(); }
+  }
   else if (state.phase === 'final') finish();
 }
 // Выбрали трассу. В первый раз дальше гонщик и машина, потом сразу на старт: те же люди, те же машины, очки с нуля
 function chosen() {
   const again = state.tries > 0, idle = again && state.left <= 0; // после заезда никто не ответил: заканчиваем, а не едем по кругу сами
   if (idle || state.track === LANES && again) { hud.tracks(null); return finish(); }
-  hud.tracks(null); if (state.track === LANES) { state.cup = 0; return go('cup', SHOW.cup); }
-  Pult.storage.set('track', TRACKS[state.track].id); plan(); sound.prepare?.(state.list.map(t => t.id), !again); if (!again) return go('pick', SHOW.pick);
-  state.total.fill(0); state.last.fill(0); build(); intro();
+  if (state.track === LANES) { hud.tracks(null); state.cup = 0; return go('cup', SHOW.cup); }
+  Pult.storage.set('track', TRACKS[state.track].id); plan(); sound.prepare?.(state.list.map(t => t.id), !again); if (!again) { hud.tracks(null); return go('pick', SHOW.pick); }
+  meet(() => { hud.tracks(null); state.total.fill(0); state.last.fill(0); });
 }
 function table(final = false) {
   const now = people(), gain = final ? null : race.karts.map(k => POINTS[k.place - 1]);
@@ -202,9 +227,9 @@ Pult.on('leave', ({ player }) => { // карт дальше ведёт комп�
 });
 
 /* ---------- запуск ---------- */
-const stage = new Stage(document.getElementById('view'), { seats: n, calm, level: Math.min(3, Pult.storage.get('quality', 3) + 1) });
+const stage = new Stage(document.getElementById('view'), { seats: n, calm, level: Math.min(3, Pult.storage.get('quality', 3) + 1) }); stage.cue = (name, o) => sound.cue(name, o); // звук из мира
 const hud = new Hud({ seats: n, calm, keys }), sound = new Sound({ seats: n, calm });
-let drawn = false, quality = stage.level;
+let drawn = false, quality = stage.level, frame = 0;
 Pult.loop((dt, time) => {
   if (state.phase === 'over') return;
   if (dt) {
@@ -212,7 +237,7 @@ Pult.loop((dt, time) => {
     if (state.phase === 'race' || state.phase === 'after') { race.step(dt, steer()); for (const e of race.drain()) react(e); }
     if (state.left > 0 && (state.left -= dt) <= 0) next();
   }
-  const now = people(); stage.update(race, now, dt); sound.update(race, dt);
+  const now = people(); stage.update(race, now, dt, sound.beat()); sound.update(race, dt);
   if (state.phase === 'cup') hud.cups({ cups: PACKS.map(c => ({ id: c.id, name: c.name, text: c.text, tracks: c.tracks?.map(id => names[id]) ?? null })), at: state.cup, left: state.left });
   if (state.phase === 'track') hud.tracks({ tracks: TRACKS, exit: exit(), again: state.tries ? state.list[0].id : null, at: state.track, left: state.left });
   if (state.phase === 'pick') hud.pick({ drivers: HEROES, left: state.left, seats: seats.map((p, i) => ({ name: p.name, number: p.number, color: p.color, at: state.at[i], ready: !!state.chosen[i] || state.gone[i] })) });
@@ -220,9 +245,12 @@ Pult.loop((dt, time) => {
   if (state.phase !== 'wait' && !MENU.includes(state.phase)) hud.update(race, now, dt, time);
   if (stage.level !== quality) Pult.storage.set('quality', quality = stage.level);
   show();
-  if (!drawn) { drawn = true; queueMicrotask(() => { drawn = false; stage.draw(); }); } // в проверке на кадр экрана много шагов, рисуем один раз
+  if (drawn) return; drawn = true; // в проверке на кадр экрана много шагов, рисуем один раз
+  queueMicrotask(() => {
+    drawn = false; if (chores) return later(); stage.draw(); if (MENU.includes(state.phase) && !(++frame % 8)) cookIcon();
+  });
 });
 Pult.on('start', () => { wake++; go('cup', SHOW.cup); sound.menu(); show(); });
-plan(); cast(); build();
+plan(); cast(); build(); stage.warm(); // шейдеры собираются, пока грузятся звук и буквы
 await Promise.all([sound.load(), document.fonts.load('800 64px Unbounded', 'ВЖУХ 1234'), document.fonts.ready]);
-stage.warm(); show(); Pult.ready(); // пульт гонки виден уже в правилах, его можно попробовать
+stage.prime(); show(); Pult.ready(); // пульт гонки виден уже в правилах, его можно попробовать

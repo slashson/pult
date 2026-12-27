@@ -67,6 +67,7 @@ kbd { display: inline-grid; place-items: center; min-width: 5rem; height: 5rem; 
 /* Стучат: шагов больше, поэтому они мельче. Трут: шаг сам ходит вбок */
 .many .cells { gap: .8rem; } .many .cell { width: 5.6rem; height: 5.6rem; padding: .4rem; border-radius: 1.7rem; } .cells .taps.now { animation-duration: .2s; }
 .cells .rubs.now { animation: rub .28s ease-in-out infinite alternate; } @keyframes rub { from { transform: translateX(-.9rem) scale(1.18); } to { transform: translateX(.9rem) scale(1.18); } }
+.lone .cell { width: 8.4rem; height: 8.4rem; border-radius: 2.4rem; } .lone .cells { margin-top: .8rem; } .lone .taps.now { animation: knock .2s ease-in-out infinite alternate; } @keyframes knock { from { transform: scale(1.3); } to { transform: scale(.95); } }
 .calm .cells .now { animation: none; }
 .tip { padding: 0 1.6rem; border-radius: 1.6rem; background: var(--ink); color: #fff; font-weight: 700; font-size: 2.8rem; line-height: 4.4rem; white-space: nowrap; }
 
@@ -146,8 +147,30 @@ kbd { display: inline-grid; place-items: center; min-width: 5rem; height: 5rem; 
 .line.human .badge { background: var(--c); border-color: var(--ink); } .line.human .name { color: var(--text-inverse); }
 .line.human .num { border-right: .5rem solid var(--ink); border-radius: 0; }
 
+/* Шторка между трассами: три косые полосы, за ними собирается новый мир. Двигает их сам браузер, поэтому они едут, даже пока игра занята */
+.veil { visibility: hidden; }
+.veil i { position: absolute; top: -2%; bottom: -2%; left: -20%; right: -20%; transform: translateX(-100%) skewX(-14deg); will-change: transform; overflow: hidden; }
+.veil i:nth-child(1) { background: linear-gradient(#ffe668, #ffb01e); } .veil i:nth-child(2) { background: linear-gradient(#ff8db0, #f23f78 60%, #c9225c); } .veil i:nth-child(3) { background: radial-gradient(60% 80% at 50% 40%, #6f4cc2, #2c1a62 80%); }
+.veil.shut, .veil.open { visibility: visible; }
+.veil.shut i { transform: skewX(-14deg); transition: transform .34s cubic-bezier(.25, .75, .3, 1); } .veil.shut i:nth-child(2) { transition-delay: .06s; } .veil.shut i:nth-child(3) { transition-delay: .12s; }
+.veil.open i { transform: translateX(100%) skewX(-14deg); transition: transform .48s cubic-bezier(.55, .05, .7, .4) .12s; } .veil.open i:nth-child(2) { transition-delay: .06s; } .veil.open i:nth-child(3) { transition-delay: 0s; }
+.veil.open { visibility: hidden; transition: visibility 0s .7s; }
+.veil u { position: absolute; top: 0; bottom: 0; left: 0; width: calc(100% + 192rem); animation: streak .8s linear infinite; background:
+  linear-gradient(90deg, transparent, rgb(255 255 255 / .3), transparent) 0 14% / 96rem .5rem repeat-x, linear-gradient(90deg, transparent, rgb(255 208 46 / .4), transparent) 30rem 27% / 192rem .8rem repeat-x,
+  linear-gradient(90deg, transparent, rgb(255 255 255 / .2), transparent) 50rem 39% / 64rem .3rem repeat-x, linear-gradient(90deg, transparent, rgb(255 111 176 / .45), transparent) 10rem 58% / 192rem 1rem repeat-x,
+  linear-gradient(90deg, transparent, rgb(255 255 255 / .26), transparent) 70rem 69% / 96rem .4rem repeat-x, linear-gradient(90deg, transparent, rgb(111 220 255 / .4), transparent) 90rem 81% / 192rem .7rem repeat-x, linear-gradient(90deg, transparent, rgb(255 255 255 / .22), transparent) 20rem 92% / 64rem .5rem repeat-x; }
+/* Кто едет: лица выпрыгивают снизу по одному, уезжают вместе с фиолетовой полосой */
+.lineup { position: absolute; left: 0; right: 0; top: 52rem; display: flex; justify-content: center; gap: 1.6rem; }
+.racer { position: relative; width: 20rem; height: 20rem; animation: hop .5s cubic-bezier(.2, .9, .3, 1.25) calc(var(--n) * 40ms) both; } @keyframes hop { from { visibility: hidden; transform: translateY(66rem) rotate(9deg); } }
+.mug { width: 100%; height: 100%; border: .5rem solid var(--cream); border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--c) 45%, #fff), var(--c) 62%); box-shadow: 0 0 0 .4rem var(--ink), 0 1.2rem 0 rgb(20 8 46 / .45); } .mug .face { width: 100%; height: 100%; }
+.racer .badge { position: absolute; left: 50%; bottom: -2.6rem; translate: -50% 0; max-width: 21rem; animation: stick .22s cubic-bezier(.2, .9, .3, 1.6) calc(var(--n) * 40ms + .3s) both; } @keyframes stick { from { visibility: hidden; scale: .2; } } .racer:not(.human) .name { display: none; } .racer.human { z-index: 1; scale: 1.16; margin: 0 1.7rem; } .racer.human .mug { border-color: var(--sun); }
+.veil.open .lineup { visibility: hidden; transform: translateX(140vw); transition: transform .48s cubic-bezier(.55, .05, .7, .4), visibility 0s .36s; } .veil.open .badge { visibility: hidden; transition: visibility 0s .1s; } .calm .racer, .calm .racer .badge { animation: none; } .calm .veil.open .lineup { transform: none; opacity: 0; } .calm .veil.open .lineup, .calm .veil.open .badge { transition: opacity .3s, visibility 0s .3s; }
+@keyframes streak { to { transform: translateX(-192rem); } }
+.calm .veil i { transform: skewX(-14deg); opacity: 0; } .calm .veil.shut i { opacity: 1; transition: opacity .3s; } .calm .veil.open i { transition: opacity .4s; } .calm .veil u { animation: none; }
+
 /* Название трассы */
-.intro { display: flex; flex-direction: column; align-items: center; padding-top: 11rem; }
+.intro { display: flex; flex-direction: column; align-items: center; padding-top: 11rem; animation: drop .45s cubic-bezier(.2, .9, .3, 1.15) both; } @keyframes drop { from { opacity: 0; transform: translateY(-9rem); } }
+.calm .intro { animation: none; }
 .intro h1 { font-size: 14rem; --tone: var(--sun); rotate: -2deg; }
 .ribbon { z-index: 1; margin-bottom: 1.6rem; padding: 1rem 3rem 1.2rem; border: var(--edge); border-radius: 2.4rem; background: #ff5f8f; color: #fff; font: 800 4.4rem/1.1 var(--font-display); rotate: -2deg; text-shadow: 0 .3rem 0 var(--ink); }
 

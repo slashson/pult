@@ -9,6 +9,7 @@ import { Fx } from './fx.js';
 import { KART } from './numbers.js';
 import { Finish } from './light.js';
 import { SUNK } from './polish.js';
+import { Trails, GRAB } from './trail.js';
 
 const WIDTHS = [960, 1280, 1600, 1920]; // сколько точек по ширине самое большее, по ступеням качества
 // Камера. size: каким карт виден в окне: расстояние до него = size / tan(половины поля зрения), поэтому при любом поле зрения размер один и тот же.
@@ -16,7 +17,7 @@ const WIDTHS = [960, 1280, 1600, 1920]; // сколько точек по шир
 const VIEW = { size: [4.1, 4.3], fov: [60, 66], fast: 4, rush: 11, far: .05, low: [.41, .43], at: [.3, .26], fly: { size: 1.2, low: .2, at: .2 } };
 const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, soft = (rate, dt) => 1 - Math.exp(-rate * dt), V3 = () => new THREE.Vector3(), look = V3(), p = {}, q = {}, w = {};
 const A = V3(), F = V3(), X = V3(), U = V3(), F0 = V3(), X0 = V3(), U0 = V3(), K = V3(), D = V3(), M = new THREE.Matrix4();
-const fresh = () => ({ yaw: null, turn: 0, d: 0, up: 0, v: 0, fast: 0, wide: 0, fly: 0, hill: 0, roll: 0, bank: 0, shake: 0, dip: 0, vdip: 0, kick: 0, vkick: 0, round: 0, push: 0, lag: 0, lane: 0, was: 0, last: V3(), move: V3(), off: V3() });
+const fresh = () => ({ yaw: null, turn: 0, d: 0, up: 0, v: 0, fast: 0, wide: 0, fly: 0, hill: 0, roll: 0, bank: 0, shake: 0, dip: 0, vdip: 0, kick: 0, vkick: 0, round: 0, push: 0, lag: 0, lane: 0, was: 0, wave: 9, last: V3(), move: V3(), off: V3() });
 // Полосы скорости по краям окна: бегут от середины наружу, середина всегда чистая
 const rushLines = () => new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { power: { value: 0 }, time: { value: 0 }, wide: { value: 1 } },
   vertexShader: 'varying vec2 v; void main(){v=position.xy; gl_Position=vec4(position.xy,0.,1.);}',
@@ -50,32 +51,34 @@ export class Stage {
     // Обводка: маска на весь холст, в каждом окне два прямоугольника вокруг карта
     this.renderer.setClearColor(0x000000, 0); this.mask = new THREE.WebGLRenderTarget(8, 8, { depthBuffer: false, stencilBuffer: false }); this.mask.scissorTest = true; const sheet = { value: this.mask.texture }, plate = new THREE.PlaneGeometry(2, 2);
     this.rims = [true, false].map(inside => { const m = new THREE.Mesh(plate, outline(sheet, inside)); m.frustumCulled = false; return m; }); this.rim = new THREE.Scene(); this.rim.add(...this.rims);
+    this.air = new THREE.Scene(); // то, сквозь что видно искажённый кадр: шлейфы картов и марево мира
   }
   // Новый заезд: другой мир, те же гонщики
   race(track, people) {
-    this.world?.dispose(); this.things?.dispose(); this.fx?.dispose(); this.karts.forEach(k => k.dispose()); this.podium = null; this.scene.clear();
-    this.track = track; this.world = buildWorld(track, { calm: this.calm }); this.scene.add(this.world.group); this.renderer.shadowMap.needsUpdate = true; // тени стоят: считаются один раз
+    this.#forget(); this.world?.dispose(); this.old = [this.things, this.fx, this.trails, ...this.karts]; this.air.clear(); this.podium = null; this.scene.clear(); this.queue = null;
+    this.track = track; this.world = buildWorld(track, { calm: this.calm, cue: (name, o) => this.cue?.(name, o) }); this.scene.add(this.world.group); this.renderer.shadowMap.needsUpdate = true; // тени стоят: считаются один раз
     SUNK.way.value.copy(this.world.way); SUNK.dark.value.set('#14122a').lerp(new THREE.Color(this.world.shade ?? '#14122a'), .35); this.scene.background = this.world.sky; this.scene.fog = this.world.fog;
     this.dress = people.map(() => ''); this.karts = people.map((o, index) => new KartView({ ...o, calm: this.calm, index })); this.karts.forEach(k => this.scene.add(k.group));
-    this.things = new Things(this.scene, track, { calm: this.calm }); this.fx = new Fx(this.scene, { calm: this.calm }); this.karts.forEach((k, i) => this.fx.tread(i, k.tread));
-    for (const c of this.cams) Object.assign(c, fresh()); this.from = this.time; this.high = null;
+    this.things = new Things(this.scene, track, { calm: this.calm }); this.fx = new Fx(this.scene, { calm: this.calm }); this.karts.forEach((k, i) => this.fx.tread(i, k.tread)); this.trails = new Trails({ calm: this.calm }); this.air.add(this.world.glass, this.trails.mesh);
+    for (const c of this.cams) Object.assign(c, fresh(), { round: this.calm ? 0 : 1 }); this.from = this.time; this.high = null; // round: пока горят огни, камера обходит карт от лица гонщика за спину
   }
   on(e, race) {
     this.fx.on(e, race, this.track); this.karts[e.i]?.on(e); const c = this.cams[e.i]; if (!c || this.calm) return;
-    const power = e.power ?? .5, shake = { hit: .55, wall: .4 * power, bump: .22 * power, shoved: .3, rain: .15 }[e.type]; if (shake) c.shake = Math.max(c.shake, shake);
-    if (e.type === 'land' || e.type === 'touchdown') c.vdip -= 2.5 + 4 * power; if (e.type === 'boost' || e.type === 'launch') { c.vdip -= 1.2; c.shake = Math.max(c.shake, .12); }
+    const power = e.power ?? .5, shake = { hit: .55, wall: .4 * power, bump: .22 * power, shoved: .3, rain: .15 }[e.type]; if (shake) c.shake = Math.max(c.shake, shake); if (e.type === 'hit') c.wave = 0; // удар: от карта расходится та же волна воздуха, что от рывка
+    if (e.type === 'land' || e.type === 'touchdown') c.vdip -= 2.5 + 4 * power; if (e.type === 'boost' || e.type === 'launch') { if (c.wave > .7) c.wave = 0; c.vdip -= 1.2; c.shake = Math.max(c.shake, .12); }
     if (e.type === 'shove') c.vkick -= e.dir === 'left' || e.dir === -1 ? -5 : 5; if (e.type === 'shaken') c.vdip += 1.6;
   }
   // mode: 'film' облёт трассы, 'race' окна гонщиков, 'podium' награждение
-  update(race, people, dt) {
+  // beat: толчок музыки 0…1, без неё мир качается сам
+  update(race, people, dt, beat) {
     this.time += dt;
     race.karts.forEach((k, i) => {
-      const o = people[i], look = `${o.color} ${o.number}`; if (this.dress[i] !== look) { this.dress[i] = look; this.karts[i].paint(o.color, o.number); this.fx.color(i, o.color); }
+      const o = people[i], look = `${o.color} ${o.number}`; if (this.dress[i] !== look) { this.dress[i] = look; this.karts[i].paint(o.color, o.number); this.fx.color(i, o.color); this.trails.color(i, o.color); this.world.live.colors[i] = o.color; }
       if (this.mode !== 'podium') this.karts[i].pose(k, this.track, dt, this.time);
     });
-    this.world.update(this.time, race);
+    this.world.update(this.time, race, beat);
     if (this.mode === 'podium') this.#stand(dt); else { this.things.update(race, dt, this.time); if (this.mode === 'race') this.cams.forEach((c, i) => this.#follow(c, race.karts[i], dt)); }
-    this.fx.update(this.mode === 'podium' ? null : race, this.track, dt, this.time);
+    this.fx.update(this.mode === 'podium' ? null : race, this.track, dt, this.time); this.trails.update(this.mode === 'race' ? race : null, this.karts, dt, this.time); for (const c of this.cams) c.wave += dt;
     if (this.mode === 'film') this.#fly(dt);
   }
   // Камера стоит в осях карта: назад по дороге, вверх от полотна. Поэтому в трубе она кренится вместе с ним, а карт всегда в одном месте окна и одного размера.
@@ -95,7 +98,7 @@ export class Stage {
     c.v += (k.v - c.v) * soft(2.6, dt); c.d += (k.d - c.d) * soft(9, dt); c.fast += (clamp((k.v - 12) / (KART.top - 12)) - c.fast) * soft(3, dt); c.fly += ((fly ? 1 : 0) - c.fly) * soft(2.6, dt);
     const rush = k.boost > 0 || k.broom > 0 ? 1 : 0; c.wide += (rush - c.wide) * soft(rush ? 9 : 2.4, dt); c.roll += ((k.drift || 0) * .022 + (fly ? clamp((k.steer || 0) * .16, -.16, .16) : 0) - c.roll) * soft(4, dt); c.shake *= Math.exp(-7 * dt);
     for (let rest = dt; rest > 0; rest -= .016) { const g = Math.min(rest, .016); c.vdip += (-c.dip * 190 - c.vdip * 17) * g; c.dip += c.vdip * g; c.vkick += (-c.kick * 150 - c.vkick * 16) * g; c.kick += c.vkick * g; }
-    if (done) c.round = Math.min(1, c.round + dt * .6); // финишировал: камера отплывает вбок и заглядывает гонщику в лицо
+    c.round = done ? Math.min(1, c.round + dt * .6) : Math.max(0, c.round - dt * .5); // финишировал: камера отплывает вбок и заглядывает гонщику в лицо. На старте наоборот
     // Оси: по дороге, потом крен вокруг неё, потом поворот вокруг нормали
     const near = c.round * c.round * (3 - 2 * c.round), sa = Math.sin(c.yaw), ca = Math.cos(c.yaw), sh = Math.sin(c.hill), ch = Math.cos(c.hill), sb = Math.sin(c.bank), cb = Math.cos(c.bank), a = c.turn + near * 2.5, sn = Math.sin(a), cs = Math.cos(a);
     F0.set(sa * ch, sh, -ca * ch); X0.set(ca, 0, sa); U0.set(-sa * sh, ch, ca * sh); X.copy(X0).multiplyScalar(cb).addScaledVector(U0, sb); U.copy(U0).multiplyScalar(cb).addScaledVector(X0, -sb); F.copy(F0).multiplyScalar(cs).addScaledVector(X, sn); X.multiplyScalar(cs).addScaledVector(F0, -sn);
@@ -103,7 +106,7 @@ export class Stage {
     const far = VIEW.size[tall] / tan * (1 + c.fly * (air.size - 1) + c.wide * VIEW.far * live + c.lag - near * .12), low = VIEW.low[tall] + (air.low - VIEW.low[tall]) * c.fly - live * c.wide * .03 - near * .12, at = (VIEW.at[tall] + (air.at - VIEW.at[tall]) * c.fly) * (1 - near * .5);
     let side = live * (tall || fly ? .65 : 1) * (.85 * Math.tanh((c.d - k.d) / .85) + c.kick) * (1 - near); K.copy(A).addScaledVector(U, .85); // середина карта
     const pos = camera.position.copy(K).addScaledVector(F, -Math.cos(low) * far).addScaledVector(U, Math.sin(low) * far + c.dip * .35).addScaledVector(X, side);
-    this.#inside(c, k, done ? k.s : k.s - far * Math.cos(low), lane, pos, dt);
+    this.#inside(c, k, done ? k.s : k.s - far * Math.cos(low) * (1 - near), lane, pos, dt);
     // Наклон головы: карт всегда на своей высоте в окне. Боковой сдвиг не трогаем, он и показывает толчок
     D.copy(K).sub(pos); const down = Math.atan2(-D.dot(U), D.dot(F)), v = Math.atan(at * tan) - down, sv = Math.sin(v), cv = Math.cos(v); D.copy(F).multiplyScalar(cv).addScaledVector(U, sv); U.multiplyScalar(cv).addScaledVector(F, -sv);
     camera.quaternion.setFromRotationMatrix(M.makeBasis(X, U, D.negate()));
@@ -169,24 +172,49 @@ export class Stage {
     this.rims.forEach((m, n) => { const u = m.material.uniforms; u.box.value.set(look.x, look.y, half / camera.aspect, half); u.size.value.set(this.mask.width, this.mask.height); u.wide.value = wide; u.tone.value.setStyle(k.color, THREE.LinearSRGBColorSpace); if (!n) m.material.stencilRef = i + 1; });
     r.autoClear = false; r.render(this.rim, camera); r.autoClear = true;
   }
+  #hide(i) { const { position: eye } = this.cams[i].camera, far = Math.max(4.2, this.karts[i].group.position.distanceTo(eye) - 1.4); this.karts.forEach((k, j) => { k.group.visible = i === j || k.group.position.distanceTo(eye) > far; }); }
   draw() {
-    const [w, h] = this.#size(), r = this.renderer;
+    if (this.old) this.#forget(); const [w, h] = this.#size(), r = this.renderer;
     const place = ([x, y, ww, hh]) => { const vw = w * ww, vh = h * hh, bottom = h - h * y - vh; r.setViewport(w * x, bottom, vw, vh); r.setScissor(w * x, bottom, vw, vh); return vw / vh; };
     const shots = cams => cams.map(c => { const { camera } = c, wide = camera.aspect; look.copy(this.world.sun).multiplyScalar(500).add(camera.position); D.copy(this.world.sun).transformDirection(camera.matrixWorldInverse); look.project(camera); const front = clamp((-D.z - .15) / .35); // солнце сбоку за краем окна ещё светит, дальше гаснет
-      return { sun: { x: clamp(look.x * .5 + .5, -1, 2), y: clamp(look.y * .5 + .5, -1, 2) }, light: front * clamp(1.6 - Math.max(Math.abs(look.x), Math.abs(look.y)) * .7), rush: this.calm || !(c.wide > 0) ? 0 : clamp(c.wide) * .5, wide }; });
+      return { sun: { x: clamp(look.x * .5 + .5, -1, 2), y: clamp(look.y * .5 + .5, -1, 2) }, light: front * clamp(1.6 - Math.max(Math.abs(look.x), Math.abs(look.y)) * .7), rush: this.calm || !(c.wide > 0) ? 0 : clamp(c.wide * .85 + c.fly * .12), wave: clamp(c.wave / .5), punch: this.calm || !(c.wave < .5) ? 0 : (1 - c.wave / .5) * (this.views.length > 2 ? .8 : 1), wide }; });
     const polish = (views, cams) => { if (this.level < 2 || !this.world.look) return; place([0, 0, 1, 1]); this.finish.draw(this.world.look, views, shots(cams)); }; // слабый экран обходится без свечения
     const shot = (camera, view) => { this.#shape(camera, place(view)); r.render(this.scene, camera);
     }, lines = (c) => { if (!(c.lines > .03)) return; const u = this.lines.material.uniforms; u.power.value = c.lines; u.time.value = this.time; u.wide.value = c.camera.aspect; r.autoClear = false; r.render(this.over, c.camera); r.autoClear = true; };
+    // Шлейфы и марево: копия кадра одна на все окна, поверх неё в каждом окне то, что её преломляет. Слабому экрану остаётся только свечение
+    const glass = () => { const some = this.world.glass.children.length; if (!some && !this.trails.on) return; const full = this.level >= 2; this.world.glass.visible = full; if (!full && !this.trails.on) return;
+      GRAB.bend.value = full ? 1 : 0; if (full) { place([0, 0, 1, 1]); GRAB.grab.value = this.finish.grab(); } GRAB.screen.value.set(r.domElement.width, r.domElement.height); r.autoClear = false;
+      this.cams.forEach((c, i) => { const v = this.views[i]; place(v); GRAB.rect.value.set(v[0], 1 - v[1] - v[3], v[0] + v[2], 1 - v[1]); own(i, true); r.render(this.air, c.camera); }); r.autoClear = true; };
     const near = [2000, 1300, 700, 700][this.cams.length - 1] ?? 700; // тень картом: вблизи, дальше хватает мягкого пятна
-    const own = i => { this.eye = (i < 0 ? this.film : this.cams[i].camera).position; this.karts.forEach((k, j) => k.own(i === j, this.level > 0 && k.group.position.distanceToSquared(this.eye) < near)); this.things.own?.(i); this.fx.own(i, this.karts); };
+    const own = (i, hide) => { if (hide) this.#hide(i); this.trails.own(i, this.karts); this.eye = (i < 0 ? this.film : this.cams[i].camera).position; this.karts.forEach((k, j) => k.own(i === j, this.level > 0 && k.group.position.distanceToSquared(this.eye) < near)); this.things.own?.(i); this.fx.own(i, this.karts); };
     if (this.mode === 'race') { this.scene.updateMatrixWorld(); this.#masks(w, h); this.cams.forEach((c, i) => { // чужой карт вплотную к камере закрыл бы полэкрана: в этом окне его нет
-      const mine = this.karts[i].group.position, far = Math.max(4.2, mine.distanceTo(c.camera.position) - 1.4); this.karts.forEach((k, j) => { k.group.visible = i === j || k.group.position.distanceTo(c.camera.position) > far; }); own(i); shot(c.camera, this.views[i]); }); polish(this.views.length, this.cams);
+      this.#hide(i); own(i); shot(c.camera, this.views[i]); }); glass(); polish(this.views.length, this.cams);
       this.cams.forEach((c, i) => { place(this.views[i]); own(i); lines(c); this.#rim(c, i, h * this.views[i][3]); });
     } else { if (this.mode === 'film') this.karts.forEach(k => { k.group.visible = true; }); own(-1); shot(this.film, [0, 0, 1, 1]); polish(1, [{ camera: this.film, wide: 0 }]); }
     // экран не успевает полторы секунды подряд: картинка мельче, скорость игры прежняя
     const now = performance.now(), ms = now - this.last; this.last = now;
     if (ms < 200) { this.slow += ((ms > 24 ? 1 : 0) - this.slow) * .02; if (++this.frames > 90 && this.slow > .6 && this.level) { this.level--; this.slow = this.frames = 0; } }
   }
-  warm() { this.#size(); for (const c of [this.film, ...this.cams.map(c => c.camera)]) this.renderer.compile(this.scene, c); this.renderer.compile(this.over, this.film); this.renderer.compile(this.rim, this.film);
-    const hidden = this.karts.flatMap(k => [k.wing, k.broom, ...k.snacks]).filter(o => !o.visible); for (const o of hidden) o.visible = true; this.scene.updateMatrixWorld(); this.#masks(...this.#size()); for (const o of hidden) o.visible = false; }
+  // Новый мир выходит на экран в три шага, порознь: warm просит собрать шейдеры, ready говорит, что они готовы, prime прячет в кадр то, что покажется позже. Иначе первый кадр стоит секунду
+  warm() { this.#size(); for (const c of [this.film, ...this.cams.map(c => c.camera)]) this.renderer.compile(this.scene, c); this.renderer.compile(this.over, this.film); this.renderer.compile(this.rim, this.film); this.renderer.compile(this.air, this.film); this.#forget(); }
+  // Прежние карты и эффекты уходят, когда новые уже попросили шейдеры: они те же самые, и собирать их заново не придётся
+  #forget() { for (const o of this.old ?? []) o?.dispose(); this.old = null; }
+  // Мир выходит в кадр по частям, по одной за вызов: видеокарта готовит краски прямо во время рисования, и разом это до секунды. Скажет true, когда показаны все.
+  // Части равны по труду, а не по числу вещей: дорого стоит первая встреча с новой краской, дешевле новая картинка, вещь знакомой краски почти даром
+  piece(parts = 8) {
+    const r = this.renderer; if (!this.queue) {
+      const met = new Set(), fresh = k => !met.has(k) && !!met.add(k); let sum = 0; this.queue = []; this.seen = [];
+      this.scene.traverse(o => {
+        if (!o.isMesh || o.layers.mask !== 1) return; const shape = Object.keys(o.geometry.attributes).join(); let cost = o.geometry.attributes.position.count / 4e5;
+        for (const m of [o.material].flat()) { if (fresh(`${r.properties.get(m).currentProgram?.id ?? m.uuid} ${m.blending} ${m.side} ${shape}`)) cost++; for (const v of [m.map, ...Object.values(m.uniforms ?? {}).map(u => u?.value)]) if (v?.isTexture && fresh(v.uuid)) cost += .3; }
+        sum += cost; this.queue.push([o, o.frustumCulled, cost]); o.layers.mask = 0; o.frustumCulled = false;
+      }); this.share = sum / parts; r.shadowMap.needsUpdate = false;
+    }
+    const now = []; for (let cost = 0; this.queue.length && cost < this.share;) { const q = this.queue.shift(); cost += q[2]; q[0].layers.mask = 1; now.push(q); }
+    r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); r.render(this.scene, this.film); r.setScissorTest(true);
+    for (const [o, cull] of now) { o.frustumCulled = cull; o.layers.mask = 0; this.seen.push(o); }
+    if (this.queue.length) return false; for (const o of this.seen) o.layers.mask = 1; this.queue = this.seen = null; r.shadowMap.needsUpdate = true; return true;
+  }
+  get ready() { return this.renderer.info.programs.every(p => p.isReady()); }
+  prime() { const hidden = this.karts.flatMap(k => [k.wing, k.broom, ...k.snacks]).filter(o => !o.visible); for (const o of hidden) o.visible = true; this.scene.updateMatrixWorld(); this.#masks(...this.#size()); for (const o of hidden) o.visible = false; }
 }

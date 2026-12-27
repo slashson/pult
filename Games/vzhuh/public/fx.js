@@ -21,11 +21,14 @@ const particles = now => new THREE.ShaderMaterial({ transparent: true, depthWrit
   attribute vec4 p0,p1,p2,p3,p4; attribute vec3 p5; uniform float now; varying vec2 v; varying vec4 tone; varying vec2 kind; varying float lump;
   void main(){
     lump=p3.z>0.?1.+fract(p0.w*37.+p0.x)*6.:0.; float t=now-p0.w,k=t/p1.w; v=uv*2.-1.; kind=vec2(p4.x,k); if(t<0.||k>=1.){gl_Position=vec4(2.,2.,2.,1.);tone=vec4(0.);return;}
-    float slow=(1.-exp(-t*p3.y))/max(p3.y,.001),shape=p4.x; vec3 p=p0.xyz+p1.xyz*slow-p5*(.5*p3.x*t*t),dir=p1.xyz*exp(-t*p3.y)-p5*(p3.x*t);
+    float g=max(p3.y,.01),slow=(1.-exp(-t*g))/g,shape=p4.x; vec3 p=p0.xyz+p1.xyz*slow-p5*(.5*p3.x*t*t),dir=p1.xyz*exp(-t*p3.y)-p5*(p3.x*t);
     if(shape==3.){float d=1.+t*1.6*p3.w/9.; p=p0.xyz+p1.xyz*slow+vec3(sin(t*2.3+p0.w*7.)*.25,-.5*p3.x*t*t/d,cos(t*1.9+p0.w*9.)*.25);}
     p+=p5*max(0.,p4.w-dot(p,p5)); float size=max(0.,p2.w+p3.z*sqrt(k)); if(shape!=4.&&shape!=0.) size*=1.-pow(k,shape==1.?2.2:4.);
     float glow=p4.y,fade=shape==0.?1.-k:shape==4.?(1.-k)*(1.-k):shape==1.?1.-k*k*.7:1.; float a=p3.w*t+p0.w*13.;
-    if(shape==4.){tone=vec4(p2.rgb,fade);kind.y=p4.z;vec3 x=normalize(cross(p5,abs(p5.y)>.7?vec3(0.,0.,1.):vec3(0.,1.,0.))),y=cross(x,p5);vec4 q=viewMatrix*vec4(p+(x*position.x+y*position.y)*size*2.,1.);q.xyz*=.93;gl_Position=projectionMatrix*q;kind.x=4.+glow*.5;return;}
+    if(shape==4.){
+      // Обруч поперёк дороги гаснет, не долетев до камеры: иначе он на миг засветит всё окно
+      if(abs(dot(p5,vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z)))>.6) fade*=smoothstep(2.5,5.,-(viewMatrix*vec4(p,1.)).z);
+      tone=vec4(p2.rgb,fade);kind.y=p4.z;vec3 x=normalize(cross(p5,abs(p5.y)>.7?vec3(0.,0.,1.):vec3(0.,1.,0.))),y=cross(x,p5);vec4 q=viewMatrix*vec4(p+(x*position.x+y*position.y)*size*2.,1.);q.xyz*=.93;gl_Position=projectionMatrix*q;kind.x=4.+glow*.5;return;}
     if(shape==3.){size*=smoothstep(1.,3.5,distance(cameraPosition,p)); float b=a*.7+1.; vec3 x=vec3(cos(a),0.,sin(a)),y=vec3(sin(a)*sin(b),cos(b),-cos(a)*sin(b)); tone=vec4(p2.rgb*(.72+.36*abs(sin(b))),1.); gl_Position=projectionMatrix*viewMatrix*vec4(p+(x*position.x+y*position.y*p4.z)*size*2.,1.); kind.x=3.; return;}
     vec4 q=viewMatrix*vec4(p,1.); vec2 o=position.xy*size*2.;
     if(shape==5.){vec2 s=(viewMatrix*vec4(dir,0.)).xy; float l=length(s); s=l>.01?s/l:vec2(0.,1.); o=vec2(s.y,-s.x)*position.x*size*2.+s*position.y*(size*2.+l*p4.z);}
@@ -241,7 +244,7 @@ export class Fx {
       // Раскрыл крыло: обруч его цвета и лоскутки в стороны
       case 'glide': this.#hoop(WHITE, .6, 3.4, .45, .12, { up: 1.6, carry: .9 }); this.#hoop(mine, .4, 2.6, .5, .2, { up: 1.6, carry: .95, glow: .3 }); this.#burst(20, LEAF, [mine, WHITE, GOLD], { up: 2.1, speed: 7, rise: 3, carry: .85, size: .12, life: .8, fall: 6, spread: 1.6 }); break;
       // Пролетел кольцо: золотой обруч раскрывается вокруг, звёзды от него
-      case 'ring': { const n = clamp(e.n || 1, 1, 4); this.#hoop(GOLD, 2.4, 4.6, .45, .16, { carry: .35 }); this.#hoop(WHITE, 1.6, 3.6 + n * .3, .35, .08, { carry: .7 }); for (let i = 0; i < (this.calm ? 12 : 22); i++) { const a = i / 11 * PI, k = 4 + R() * 4; this.bit(i % 3 ? STAR : STREAK, Math.cos(a) * 2.4, 0, 1 + Math.sin(a) * 2.4, Math.cos(a) * k, wide() * 3, Math.sin(a) * k, .55, .5 + R() * .2, i % 3 ? .19 : .06, i % 2 ? GOLD : HOT[0], .4, 3, 1, 0, 7, i % 3 ? 0 : .05, NONE); } break; }
+      case 'ring': { const n = clamp(e.n || 1, 1, 4); this.#hoop(GOLD, 1.9, 3.7 + n * .25, .42, .13, { carry: .97, glow: .35 }); this.#hoop(WHITE, 1.4, 2.9, .3, .07, { carry: .99, glow: .3 }); for (let i = 0; i < (this.calm ? 12 : 22); i++) { const a = i / 11 * PI, k = 4 + R() * 4; this.bit(i % 3 ? STAR : STREAK, Math.cos(a) * 2.4, 0, 1 + Math.sin(a) * 2.4, Math.cos(a) * k, wide() * 3, Math.sin(a) * k, .55, .5 + R() * .2, i % 3 ? .19 : .06, i % 2 ? GOLD : HOT[0], .4, 3, 1, 0, 7, i % 3 ? 0 : .05, NONE); } break; }
       // Въехал в трубу или выехал: светлый обруч навстречу
       case 'tube': if (!c.human) break; for (let i = 0; i < 2; i++) { this.wait = i * .09; this.#hoop(i ? mine : WHITE, 3.2, 6, .4, .06, { ahead: 9, up: 3.4, carry: .2, glow: .8 }); } this.wait = 0; break;
       // Съехал на срезку: золотые штрихи по бокам

@@ -8,7 +8,7 @@ import * as T from './lib/three.js';
 const C = v => new T.Color(v);
 export const FINE = {
   dacha: { road: { gloss: .26, grain: .9 }, things: .8, clouds: [.75, '#ffffff', '#b9d6ee'], rays: .55 },
-  bugry: { road: { gloss: .07, grain: 1 }, things: .5, clouds: [.8, '#fffaf0', '#a9c4e2'], rays: .5 },
+  bugry: { road: { gloss: .1, grain: .9 }, things: .45, clouds: [.9, '#fff1d6', '#c4a9b4'], rays: .85 },
   kitchen: { road: { gloss: .6, grain: .35 }, things: 1, rays: .5 },
   elka: { road: { gloss: .85, grain: .3 }, things: .8, rays: .35 },
   parking: { road: { gloss: .4, grain: .6 }, things: .9, clouds: [.5, '#b06fc0', '#3a2f86'], rays: .3 },
@@ -82,9 +82,25 @@ export function sunk(make, floor) {
     s.fragmentShader = `uniform vec3 dark;uniform float deep_;varying float far_;void main(){float a=deep_*smoothstep(7.,.5,far_);if(a<.01)discard;gl_FragColor=vec4(dark,a);\n#include <colorspace_fragment>\n}`; };
   m.customProgramCacheKey = () => `sunk|${key}`; return m;
 }
+// Тает перед самой камерой, мелкими точками: от to метров до from. like: с какой краски копия
+export function melting(m, like = m, from = 3.2, to = 5.8) {
+  const was = like.onBeforeCompile, key = like.customProgramCacheKey();
+  m.onBeforeCompile = function (s, r) { was.call(this, s, r); s.fragmentShader = s.fragmentShader.replace('void main() {', `void main() {\n\tif(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671106,.0058372))))>smoothstep(${from.toFixed(1)},${to.toFixed(1)},1./gl_FragCoord.w))discard;`); };
+  m.customProgramCacheKey = () => `${key}|тает${from}`; return m;
+}
+// Рисунок на дороге под колёсами спокойнее, чем впереди: шевроны летят под камеру по пять в секунду, и вблизи это уже мигание. keep: сколько рисунка остаётся
+export function steady(m, keep = .3) {
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = function (s, r) { was.call(this, s, r); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
+    {vec4 one_=texture2D(map,vMapUv);one_.rgb=mix(textureLod(map,vMapUv,12.).rgb,one_.rgb,mix(${keep.toFixed(2)},1.,smoothstep(7.,28.,1./gl_FragCoord.w)));diffuseColor*=one_;}
+    #endif`); };
+  m.customProgramCacheKey = () => `${key}|ровно${keep}`; return m;
+}
 // Сетка погрубее для тени: точки из одной клетки сливаются, выродившиеся и повторные треугольники уходят. Точки общие с исходной сеткой, свой только список.
 // rig: часть тела, у которой свои повороты, поэтому точки разных частей не сливаются
+const SAVED = new WeakMap(); // карты в новом заезде те же, и точки кузова у них общие: список уже готов
 export function coarse(g, cell = .075) {
+  const low = new T.BufferGeometry(), done = SAVED.get(g.attributes.position); for (const k in g.attributes) low.setAttribute(k, g.attributes[k]); if (done) { low.setIndex(new T.BufferAttribute(done, 1)); return low; }
   const p = g.attributes.position, { rig } = g.attributes, from = g.index?.array, n = from?.length ?? p.count, first = new Map(), to = new Uint32Array(p.count), index = [], seen = new Set();
   for (let i = 0; i < p.count; i++) {
     const key = `${Math.round(p.getX(i) / cell)},${Math.round(p.getY(i) / cell)},${Math.round(p.getZ(i) / cell)}${rig ? `,${rig.getX(i).toFixed(1)},${rig.getY(i).toFixed(1)},${rig.getZ(i).toFixed(1)},${rig.getW(i).toFixed(1)}` : ''}`;
@@ -94,5 +110,5 @@ export function coarse(g, cell = .075) {
     const [a, b, c] = [0, 1, 2].map(j => to[from ? from[i + j] : i + j]); if (a === b || b === c || a === c) continue;
     const key = [a, b, c].sort((x, y) => x - y).join(); if (!seen.has(key)) { seen.add(key); index.push(a, b, c); }
   }
-  const low = new T.BufferGeometry(); for (const k in g.attributes) low.setAttribute(k, g.attributes[k]); low.setIndex(index); return low;
+  low.setIndex(index); SAVED.set(p, low.index.array); return low;
 }

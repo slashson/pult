@@ -109,6 +109,7 @@ export class Driver {
       if (!k.item && !k.roulette) for (const b of race.boxes) if (same(b)) { const g = gap(b.s); if (g < 95 && (b.ready || g > 75)) add(b.d, 1.7, -3.2); }
       for (const p of track.pads) if (same(p)) { const g = gap(p.s); if (g < 90) add(p.d, 2.8, -4 * (.3 + skill)); }
       if (!lane) for (const p of track.springs) { const g = gap(p.s); if (g < 90) add(p.d, p.r, -2.6 * (.4 + skill)); }
+      if (!lane) for (const r of track.rings) if (r.road) { const g = gap(r.s); if (g < 80) add(r.d, r.r, -2 * skill); }
     }
     for (const q of karts) if (q !== k && q.lane === lane && (q.finished === null) === (k.finished === null)) {
       const g = (q.s - f.s) / rate; if (g > -2 && g < 14 && (q.v < k.v + 1 || g < 3)) add(q.d + Math.sin(q.h) * 4, 2.6, k.broom ? 0 : 3.5 * (1 - g / 18));

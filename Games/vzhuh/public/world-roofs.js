@@ -1,21 +1,30 @@
-// «Крыши»: дорога по крышам большого города. С одной стороны неба закат, с другой неоновая ночь, далеко внизу улицы с машинами.
+// «Крыши»: дорога по крышам большого города. Старт на крыше небоскрёба лицом к закату, пике в ущелье сквозь дом с проёмом, ночной рынок, неоновая труба сквозь две башни, рампа и прыжок сквозь экран из света.
+// За заезд закат переходит в ночь, на последнем круге салют. Всё, что светится и живёт, лежит в world-roofs-show.js.
+import { CORE } from './track.js';
 import { T, PI, TAU, C, blend, clamp, mix, smooth, noise, Shape, picture, ball, cyl, cube, slab, block, ring, lathe, pipe, cut, ribbon, steps } from './world-kit.js';
-import { beam as ray, NOISE } from './light.js';
+import { beam as ray, jets, lens } from './light.js';
+import { ENV } from './polish.js';
+import { clock, heavens, facade, Screens, SHOWS, whale, gate, swarm, salute, chase, tails, pigeons } from './world-roofs-show.js';
 
 const STREET = -54, GRID = 44, DECK = 5.2, SUNSET = [.42, .07, -.9], NEON = ['#ff4fa3', '#3fe0ff', '#ffd23f', '#8dff7a', '#b98aff'];
 const tone = new T.Color(), pick = (list, r) => list[Math.floor(r * list.length) % list.length];
 
 /* ---------- лист: четырёхугольники с картинкой (окна, реклама) ---------- */
 class Sheet {
-  p = []; c = []; u = []; i = [];
+  p = []; c = []; u = []; i = []; n = [];
   // Углы: лево-низ, право-низ, право-верх, лево-верх, если смотреть снаружи. low, top: цвет низа и верха
   quad(q, [u0, v0, u1, v1], low = '#fff', top = low) {
     const o = this.p.length / 3, a = C(low), b = C(top); for (const v of q) this.p.push(...v); this.u.push(u0, v0, u1, v0, u1, v1, u0, v1);
-    for (const k of [a, a, b, b]) this.c.push(k.r, k.g, k.b); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    for (const k of [a, a, b, b]) this.c.push(k.r, k.g, k.b); const [A, B, , D] = q, e = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], f = [D[0] - A[0], D[1] - A[1], D[2] - A[2]], m = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...m) || 1; for (let i = 0; i < 4; i++) this.n.push(m[0] / l, m[1] / l, m[2] / l); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  }
+  // Плоский лист с дырой: точки [поперёк, вверх] от p, вдоль стены t, лицом n
+  sheet(shape, [x, y, z], [tx, tz], [nx, nz], uv, low, top, y0, y1, flip) {
+    const g = new T.ShapeGeometry(shape, 10), q = g.attributes.position, o = this.p.length / 3; for (let i = 0; i < q.count; i++) { const a = q.getX(i), b = q.getY(i), k = blend(low, top, clamp((b - y0) / (y1 - y0) * 1.6)); this.p.push(x + tx * a, y + b, z + tz * a); this.n.push(nx, 0, nz); this.c.push(k.r, k.g, k.b); this.u.push(...uv(a, b)); }
+    const I = g.index.array; for (let i = 0; i < I.length; i += 3) flip ? this.i.push(o + I[i], o + I[i + 2], o + I[i + 1]) : this.i.push(o + I[i], o + I[i + 1], o + I[i + 2]); g.dispose();
   }
   mesh(material, name) {
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3));
-    g.setAttribute('uv', new T.Float32BufferAttribute(this.u, 2)); g.setIndex(this.i); const m = new T.Mesh(g, material); m.name = name; m.matrixAutoUpdate = false; return m;
+    g.setAttribute('uv', new T.Float32BufferAttribute(this.u, 2)); g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3)); g.setIndex(this.i); const m = new T.Mesh(g, material); m.name = name; m.matrixAutoUpdate = false; return m;
   }
 }
 // Стены домов: три рисунка окон. Плитка 24 метра в ширину и 48 в высоту
@@ -24,15 +33,6 @@ const TILE = [24, 48], WALLS = [
   { wall: '#336a94', dark: '#1f3d6b', nx: 4, ny: 16, w: .88, h: .5, lit: .46, glow: ['#9df1ff', '#d9fbff', '#ffe6a3', '#6fd3ff'] },
   { wall: '#a8506f', dark: '#5a2a58', nx: 6, ny: 12, w: .44, h: .66, lit: .5, glow: ['#ffdf8f', '#ffbd62', '#fff2c9', '#ffd0a0'] },
 ];
-const wallMap = ({ wall, dark, nx, ny, w, h, lit, glow }, n) => picture(512, 1024, (c, W, H) => {
-  let seed = n * 71 + 9; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647, u = W / nx, v = H / ny; c.fillStyle = wall; c.fillRect(0, 0, W, H);
-  c.fillStyle = 'rgba(255,255,255,.1)'; if (n === 1) for (let i = 0; i < nx; i++) c.fillRect(i * u - 3, 0, 6, H); else for (let j = 0; j < ny; j++) c.fillRect(0, j * v, W, v * .1);
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const x = (i + .5 - w / 2) * u, y = (j + .5 - h / 2) * v, on = r() < lit; c.fillStyle = 'rgba(20,10,50,.35)'; c.fillRect(x - 3, y - 3, w * u + 6, h * v + 6);
-    c.fillStyle = on ? pick(glow, r()) : dark; c.fillRect(x, y, w * u, h * v); if (on && r() < .4) { c.fillStyle = 'rgba(90,40,90,.4)'; c.fillRect(x, y, w * u * (.2 + r() * .3), h * v); } if (n !== 1) { c.fillStyle = wall; c.fillRect(x + w * u / 2 - 1.5, y, 3, h * v); }
-  }
-}, true);
-
 /* ---------- реклама: восемь на два щита в одной картинке ---------- */
 const ADS = [
   ['#5a1f9e', '#ffffff', 'КИСЕЛЬ 24', 'горячий, тягучий, круглосуточный', '#ff7bd5'], ['#ffc928', '#231a4a', 'ШИНЫ Б/У', 'почти круглые', '#231a4a'], ['#ff3f7f', '#fff6d0', 'ВЖУХ-ТАКСИ', 'вы ещё едете, а мы уже там', '#ffd23f'], ['#0fa39a', '#ffffff', 'ПЕЛЬМЕННАЯ', 'лепим на ходу', '#ffe27a'],
@@ -87,7 +87,7 @@ function taxi() {
 
 /* ---------- тема ---------- */
 const theme = {
-  look: { shade: .3, rim: ['#ffb0d8', .5], haze: ['#ffb07a', .85], glow: { cut: .82, power: .5 }, grade: { sat: 1.12, tone: [1.01, 1, 1.01], deep: .2, edge: .22 } },
+  look: { shade: .3, air: `c=mix(c,mix(eMid,eLow,.6)*(.5+.25*n2(at.xz*.03+time*.05)),smoothstep(2.,-52.,at.y)*.72);`, rim: ['#ffb0d8', .5], haze: ['#ffb07a', .85], glow: { cut: .82, power: .5 }, grade: { sat: 1.12, tone: [1.01, 1, 1.01], deep: .2, edge: .22 } },
   drift: { n: 120, box: 54, size: [.05, .13], colors: ['#ffd9a0', '#ffb0d8', '#ffffff'], speed: [.9, .25, .3], sway: .9, shape: 'dot', add: true, power: .6 },
   // Рампа для скейтов: светящаяся сетка, по стенкам прыгает эквалайзер
   bowl: { low: '#5a4aa0', high: '#8a78cc', line: '#ffffff', out: ['#4a3f88', '#ff4fa3'], lip: '#3fe0ff', lamp: '#ffd23f',
@@ -96,38 +96,52 @@ const theme = {
     skin: `float m=abs(way.x),wall=smoothstep(8.6,9.6,m),cell=floor(way.y/1.5),beat=.5+.5*sin(time*2.6+cell*1.7)*sin(time*1.3+cell*.63),top=9.6+beat*5.2,row=floor(m/.75)*.75;vec2 f=abs(fract(vec2(way.y/1.5,m/.75))-.5);
       float on=wall*step(row,top)*smoothstep(.44,.38,f.x)*smoothstep(.42,.34,f.y);vec3 q=mix(vec3(.02,.75,1.),vec3(1.,.10,.42),clamp((row-9.)/6.,0.,1.));c=mix(c,q*.95,on*.8);
       float go=fract(way.y/9.-time*1.1),ar=smoothstep(.5,.35,abs(abs(way.x)*.55+fract(way.y/3.)*2.2-1.6))*(1.-smoothstep(2.4,3.,m));c+=vec3(1.,.62,.2)*ar*smoothstep(.0,.2,go)*smoothstep(.55,.25,go)*.45;` },
-  sky: { top: '#241f6e', mid: '#8a4aa8', low: '#c0689f', sun: SUNSET, glow: '#ffb27a' },
-  fog: ['#8d559f', 150, 760], light: { hemi: ['#cfc4ff', '#a0609c', 1.6], sun: ['#ffb088', 2.5, [.42, .52, -.62]] }, shade: '#1b1440', halo: 1,
+  sky: { top: '#241f6e', mid: '#8a4aa8', low: '#d8708e', sun: SUNSET, glow: '#ffb27a' },
+  fog: ['#8d559f', 150, 780], light: { hemi: ['#cfc4ff', '#a0609c', 1.55], sun: ['#ffb27e', 2.7, [.42, .5, -.62]] }, shade: '#1b1440', halo: 1,
   // Сетка нужна только как высота крыш у дороги, сама земля убирается: внизу улицы
-  ground: { x0: -96, x1: 408, z0: -250, z1: 236, cell: 6, tile: 9, base: () => 3, paint: () => tone.set('#ffffff'),
+  ground: { x0: -96, x1: 426, z0: -254, z1: 246, cell: 6, tile: 9, base: () => 3, paint: () => tone.set('#ffffff'),
     map: () => picture(256, 256, (c, W, H) => { c.fillStyle = '#6b5a9e'; c.fillRect(0, 0, W, H); c.fillStyle = 'rgba(255,255,255,.12)'; for (let i = 0; i < 4; i++) { c.fillRect(i * 64, 0, 3, H); c.fillRect(0, i * 64, W, 3); } }, true) },
   quiet: .3, road: { ink: '#ffffff', dark: '#2b2360', soft: .5,
-    // Лужи после дождя: в них закат и неон, вдоль жёлтой линии бегут огни
-    skin: `vec2 rip=vec2(n2(at.xz*1.6+time*.4),n2(at.xz*1.6+9.-time*.3))-.5;vec3 R=reflect(-V,normalize(vec3(rip.x*.07,1.,rip.y*.07)));float pud=smoothstep(.56,.62,n2(way*vec2(.26,.10)+21.)*.8+n2(way*vec2(1.1,.5))*.2)*smoothstep(-.4,.4,side),F=.25+.75*pow(1.-max(V.y,0.),3.),west=max(dot(normalize(R.xz+1e-4),normalize(vec2(.42,-.9))),0.);
-      vec3 sky=mix(mix(vec3(.16,.10,.40),vec3(.95,.30,.38),west*west),vec3(.10,.07,.32),smoothstep(.1,.8,R.y));sky+=vec3(1.,.55,.22)*pow(west,24.)*smoothstep(.75,.1,R.y);
-      float neon=pow(n2(vec2(atan(R.x,R.z)*9.,2.)),5.);sky+=mix(vec3(.1,.7,1.),vec3(1.,.15,.6),n2(vec2(atan(R.x,R.z)*4.,7.)))*neon*1.3*smoothstep(.6,.05,R.y);c=mix(c,sky,pud*F*.85);c*=1.-.12*pud;
-      float run=fract(way.y/14.-time*1.3),ln=smoothstep(.34,.2,abs(side-.5));c+=vec3(1.,.72,.2)*ln*smoothstep(0.,.12,run)*smoothstep(.45,.15,run)*.9;`,
+    // Лужи после дождя: в них небо и неон, вдоль жёлтой линии бегут огни. Кусок круга узнаётся по way.y, метры круга ставит prepare
+    prepare(track) { const f = v => v.toFixed(1), L = track.length, sky = track.skies[0], bowl = track.tubes.at(-1), tube = track.tubes[0], jump = track.ramps.filter(r => !r.fly).at(-1); this.skin = `
+      float top_=max(1.-smoothstep(${f(sky.s - 14)},${f(sky.s - 12)},way.y),smoothstep(${f(L - 60)},${f(L - 58)},way.y)),bazaar=smoothstep(${f(sky.s + sky.len)},${f(sky.s + sky.len + 14)},way.y)*(1.-smoothstep(${f(tube.s - 14)},${f(tube.s)},way.y)),stage_=smoothstep(${f(bowl.s + bowl.len)},${f(bowl.s + bowl.len + 3)},way.y)*(1.-step(${f(jump.s)},way.y)),in_=smoothstep(0.,.3,side);
+      c=mix(c,lit*mix(vec3(.075,.065,.145),vec3(.13,.115,.215),mod(floor((way.x+9.)/3.)+floor(way.y/3.),2.)),top_*in_*.82);c*=1.-.42*bazaar*in_;
+      {vec2 h=vec2(way.x,way.y-32.);float r=length(h),e=(smoothstep(.34,.2,abs(r-6.6))+smoothstep(.34,.2,abs(abs(h.x)-2.2))*step(abs(h.y),3.4)+smoothstep(.34,.2,abs(h.y))*step(abs(h.x),2.2))*step(way.y,60.);c+=vec3(1.,.55,.16)*e*(.35+.3*sin(time*2.4));}
+      float under=0.,wake=0.;for(int i=0;i<8;i++){vec3 k=at-karts_[i].xyz;float d=length(k.xz)+abs(k.y)*3.;under+=exp(-d*d*.28);wake+=sin(d*2.6-time*13.)*exp(-d*.42)*karts_[i].w;}
+      vec2 rip=vec2(n2(at.xz*1.6+time*.4),n2(at.xz*1.6+9.-time*.3))-.5+wake*vec2(1.6,-1.6);vec3 R=reflect(-V,normalize(vec3(rip.x*.07,1.,rip.y*.07)));float pud=smoothstep(.55-.16*bazaar,.62-.12*bazaar,n2(way*vec2(.26,.10)+21.)*.8+n2(way*vec2(1.1,.5))*.2)*smoothstep(-.4,.4,side)*(1.-stage_),F=.28+.72*pow(1.-max(V.y,0.),3.),west=max(dot(normalize(R.xz+1e-4),normalize(vec2(.42,-.9))),0.);
+      vec3 sky=mix(mix(eLow,eMid,smoothstep(0.,.25,R.y)),eTop,smoothstep(.1,.8,R.y));sky=mix(sky,sky*vec3(1.35,.9,.8)+vec3(.35,.10,.04)*eSun.r,west*west*.7);sky+=vec3(1.,.55,.22)*eSun.r*pow(west,24.)*smoothstep(.75,.1,R.y);
+      float neon=pow(n2(vec2(atan(R.x,R.z)*9.,2.)),4.);sky+=mix(vec3(.05,.75,1.),vec3(1.,.12,.6),n2(vec2(atan(R.x,R.z)*4.,7.)))*neon*(1.5+bazaar)*smoothstep(.65,.05,R.y);c=mix(c,sky,pud*F*.88);c*=1.-.14*pud;
+      float run=fract(way.y/14.-time*1.3),ln=smoothstep(.34,.2,abs(side-.5));c+=mix(vec3(1.,.72,.2),vec3(1.,.22,.62),last_)*ln*smoothstep(0.,.12,run)*smoothstep(.45,.15,run)*1.1;
+      if(stage_>.0){vec2 q=way/1.5,k=abs(fract(q)-.5);float m=length(floor(q)+.5),w=pow(.5+.5*sin(m*1.1-time*5.),3.),g=smoothstep(.45,.38,max(k.x,k.y))*in_;c=mix(c,vec3(.03,.02,.10),stage_*in_*.8);c+=mix(vec3(0.,.55,1.),vec3(1.,.08,.5),.5+.5*sin(m*.5-time*1.7))*w*g*stage_*(1.1+.5*beat_);c+=vec3(1.,.62,.08)*min(under,1.)*g*stage_*.7;}`; },
     draw(c, { edge, half, tile, rnd }) {
-      c.fillStyle = '#d0668a'; c.fillRect(-edge, 0, edge * 2, tile); // обочина: черепица рядами
-      for (const k of [-1, 1]) { const n = 20, h = tile / n, w = (edge - half) / 5; for (let j = 0; j < n; j++) for (let i = -1; i < 6; i++) { c.fillStyle = ['#b8688c', '#ad5f85', '#c07492'][(i + 1 + j * 2) % 3]; const x = half + (i + (j % 2) / 2) * w, a = Math.max(half, x), b = Math.min(edge, x + w); if (b > a) c.fillRect(k > 0 ? a : -b, j * h, b - a - .06, h - .1); } }
-      c.fillStyle = '#a9a2d4'; c.fillRect(-half, 0, half * 2, tile); const n = 3, w = half * 2 / n; // полотно: листы кровли со швами
-      for (let i = 0; i < n; i++) for (let q = 0; q < 3; q++) { c.fillStyle = ['#aea7d8', '#a19acd', '#aaa3d5'][(i + q * 2) % 3]; c.fillRect(-half + i * w, q * tile / 3, w, tile / 3); }
+      c.fillStyle = '#5a3a72'; c.fillRect(-edge, 0, edge * 2, tile); // обочина: черепица рядами
+      for (const k of [-1, 1]) { const n = 20, h = tile / n, w = (edge - half) / 5; for (let j = 0; j < n; j++) for (let i = -1; i < 6; i++) { c.fillStyle = ['#6f4a86', '#66437e', '#7a528f'][(i + 1 + j * 2) % 3]; const x = half + (i + (j % 2) / 2) * w, a = Math.max(half, x), b = Math.min(edge, x + w); if (b > a) c.fillRect(k > 0 ? a : -b, j * h, b - a - .06, h - .1); } }
+      c.fillStyle = '#7f83b2'; c.fillRect(-half, 0, half * 2, tile); const n = 3, w = half * 2 / n; // полотно: листы кровли со швами
+      for (let i = 0; i < n; i++) for (let q = 0; q < 3; q++) { c.fillStyle = ['#868ab9', '#777bab', '#8084b3'][(i + q * 2) % 3]; c.fillRect(-half + i * w, q * tile / 3, w, tile / 3); }
       for (let i = 0; i < 260; i++) { c.fillStyle = rnd() < .5 ? 'rgba(255,255,255,.09)' : 'rgba(40,30,90,.1)'; const r = .06 + rnd() * .16; c.fillRect(-half + rnd() * half * 2, rnd() * tile, r, r); }
       c.fillStyle = 'rgba(48,38,104,.4)'; for (let i = 1; i < n; i++) c.fillRect(-half + i * w - .05, 0, .1, tile); for (let q = 0; q < 3; q++) c.fillRect(-half, q * tile / 3 - .05, half * 2, .1);
       for (const k of [-1, 1]) { c.fillStyle = '#4a3f88'; c.fillRect(k * half - .42, 0, .84, tile); c.fillStyle = '#ffe14a'; c.fillRect(k * (half - .5) - .2, 0, .4, tile); }
       c.fillStyle = '#ffffff'; for (let i = 0; i < 4; i++) { c.beginPath(); c.roundRect(-.22, (i + .25) * tile / 4, .44, tile / 8, .2); c.fill(); }
     } },
+  // Труба: неоновый тоннель, кольца света летят навстречу, у краёв кольца цвет расходится
+  tube: { low: '#16114a', high: '#2f2380', ring: '#7ff0ff', line: '#5a4ad0', ink: '#ffe14a', glass: '#ff9ad8', out: ['#3a2f86', '#ff4fa3'], rib: '#3fe0ff',
+    skin: `{float s=p.y/15.+time_*1.5,d=.035;vec3 k=vec3(fract(s-d),fract(s),fract(s+d));vec3 b=smoothstep(.0,.05,k)*smoothstep(.34,.05,k);float hex=smoothstep(.10,.03,min(abs(fract(u*9.+step(.5,fract(p.y/3.))*.5)-.5),abs(fract(p.y/1.5)-.5)));c+=vec3(.05,.10,.42)*hex*.5*far;c+=b*mix(vec3(.10,.85,1.),vec3(1.,.14,.62),.5+.5*sin(p.y*.045+u*2.))*(.25+.75*smoothstep(.12,.55,u))*.95*dim;}`,
+    legs: (() => { const o = new Shape().add(ring(CORE + .9, .5, 5, 14, PI * .74), '#7f72c4', { at: [0, CORE, 0], turn: [0, 0, -PI / 2 - PI * .37] }); for (const k of [-1, 1]) o.add(cube(1.3, 96, 1.5), ['#2f285f', '#8f82d8'], { at: [k * 7.6, -47, 0], turn: [0, 0, k * .055] }); return o; })(),
+    gate(R) { const o = new Shape(), n = 24; for (let i = 0; i < n; i++) o.add(ring(R + 1.2, .8, 6, 3, TAU / n), i % 2 ? '#ff4fa3' : '#3fe0ff', { turn: [0, 0, i / n * TAU] }); return o.add(ring(R + 2.5, .22, 5, 40), '#fff3b0'); },
+    get arch() { const o = new Shape(), G = 17.4, n = 9; for (let i = 0; i < n; i++) o.add(ring(G, .75, 6, 4, PI / n), i % 2 ? '#3fe0ff' : '#ff4fa3', { at: [0, .4, 0], turn: [0, 0, i / n * PI] }); return o.add(ring(G + 1.5, .25, 5, 34, PI), '#ffe14a', { at: [0, .4, 0] }); } },
   // Срезка: строительные леса, светлая фанера в стальной раме
   cut: { edge: '#ffcf28', side: '#8a80c0', sign: { back: '#ff3f8a' }, deck: true,
-    draw(c, { half, edge, tile, rnd }) { c.fillStyle = '#7f76b8'; c.fillRect(-edge, 0, edge * 2, tile); const n = 4, h = tile / n; for (let j = 0; j < n; j++) for (let i = 0; i < 3; i++) { const w = half * 2 / 3; c.fillStyle = ['#d8c0a4', '#cfb698', '#dfc9b0'][Math.floor(rnd() * 3)]; c.fillRect(-half + i * w, j * h, w, h); c.fillStyle = 'rgba(120,80,90,.35)'; c.fillRect(-half + i * w - .04, j * h, .08, h); for (const [u, v] of [[.35, .35], [w - .35, .35], [.35, h - .35], [w - .35, h - .35]]) { c.beginPath(); c.arc(-half + i * w + u, j * h + v, .09, 0, 7); c.fill(); } } c.fillStyle = 'rgba(120,80,90,.4)'; for (let j = 0; j < n; j++) c.fillRect(-half, j * h - .05, half * 2, .1);
-      for (const k of [-1, 1]) { for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#ffcf28' : '#4a3f88'; const y = i * tile / 16; c.beginPath(); c.moveTo(k * (half - .5), y); c.lineTo(k * half, y + .4); c.lineTo(k * half, y + .4 + tile / 16); c.lineTo(k * (half - .5), y + tile / 16); c.fill(); } } chevrons(c, '#7a3f9a', .5); },
+    draw(c, { half, edge, tile, rnd }) { c.fillStyle = '#7f76b8'; c.fillRect(-edge, 0, edge * 2, tile); const n = 4, h = tile / n; for (let j = 0; j < n; j++) for (let i = 0; i < 3; i++) { const w = half * 2 / 3; c.fillStyle = ['#5d6188', '#555980', '#656a92'][Math.floor(rnd() * 3)]; c.fillRect(-half + i * w, j * h, w, h); c.fillStyle = 'rgba(20,16,60,.45)'; c.fillRect(-half + i * w - .04, j * h, .08, h); for (const [u, v] of [[.35, .35], [w - .35, .35], [.35, h - .35], [w - .35, h - .35]]) { c.beginPath(); c.arc(-half + i * w + u, j * h + v, .09, 0, 7); c.fill(); } } c.fillStyle = 'rgba(20,16,60,.5)'; for (let j = 0; j < n; j++) c.fillRect(-half, j * h - .05, half * 2, .1);
+      for (const k of [-1, 1]) { for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#ffcf28' : '#4a3f88'; const y = i * tile / 16; c.beginPath(); c.moveTo(k * (half - .5), y); c.lineTo(k * half, y + .4); c.lineTo(k * half, y + .4 + tile / 16); c.lineTo(k * (half - .5), y + tile / 16); c.fill(); } } chevrons(c, '#ffcf28', .25); },
+    // Стальной настил: по нему вперёд бегут янтарные стрелки, в сварных швах отражается небо
+    skin: `if(side>0.){float v=fract((way.y-abs(way.x)*.9)/6.5-time*1.25),b=smoothstep(.0,.06,v)*smoothstep(.22,.05,v)*smoothstep(3.6,2.6,abs(way.x));vec3 R=reflect(-V,vec3(0.,1.,0.));float F=pow(1.-max(V.y,0.),3.);c=mix(c,mix(eLow,eMid,smoothstep(0.,.3,R.y)),F*.5);c+=vec3(1.,.50,.08)*b*.55;}`,
     curb: { step: 2.1, wide: .7, get pieces() { return [['#ff8a1f', '#ffc23a'], ['#e6e0ff', '#ffffff']].map(p => { const o = new Shape(); for (const y of [.35, 1]) o.add(cube(.24, .24, 2.1), p, { at: [0, y, 0] }); return o.add(slab(.3, 1.15, .3), '#6f64b0'); }); } },
     get nose() { const o = new Shape().add(slab(2.2, .3, 2.2), '#4a3f88'); for (let i = 0; i < 5; i++) { const r = q => 1 - q * .15; o.add(cyl(r(i), r(i + 1), .48, 12), i % 2 ? '#ffffff' : '#ff6a2a', { at: [0, .3 + i * .48, 0] }); } return o; },
     gate: p => { const o = new Shape().add(cube(p * 2, 3.3, .4), '#5a1060', { at: [0, 8.3, 0] }); for (const k of [-1, 1]) lattice(o, 11.4, .55, '#ffcf28', 1.4, k * p); return o; } },
-  landing: { low: '#c3b4dc', high: '#ffcf4a' }, ring: { a: '#ff5fb0', b: '#eaffff', trail: '#c8f8ff' },
+  landing: { low: '#4b4590', high: '#ffcf4a' }, ring: { a: '#ff5fb0', b: '#eaffff', trail: '#c8f8ff' },
   curb: { step: 2.6, wide: 1, multiple: 2, get pieces() { return [['#e0308a', '#ff78bd'], ['#d8d2ff', '#ffffff']].map(p => new Shape().add(slab(1, .9, 2.6), p).add(slab(.5, .24, 2.6), '#fff3b0', { at: [0, .9, 0] })); } },
   spring: { base: '#3a2f78', cap: '#ff3f7f', ink: '#7ff4ff' },
-  pad: { low: '#ff3f7f', high: '#fff27a', rim: '#ffffff' }, ramp: { low: '#8db2ff', high: '#ffffff' },
+  pad: { low: '#ff3f7f', high: '#fff27a', rim: '#ffffff' }, ramp: { low: '#37358c', high: '#8a90f0' },
   sign: { post: '#4a3f88', rim: '#ffffff', back: '#ffcf28', ink: '#2b1f66' },
   arch: { back: '#ff3f8a', edge: '#5a1060', ink: '#ffffff', check: ['#ffffff', '#2b2360'],
     post: () => { const o = new Shape().add(slab(2, 1, 2), ['#4a3f88', '#8a7cd0']); for (const [x, z] of [[-.7, -.7], [.7, -.7], [.7, .7], [-.7, .7]]) o.add(slab(.26, 14.6, .26), '#ffd23f', { at: [x, .8, z] }); for (let y = 1.6; y < 14.6; y += 1.5) for (const [x, z, t] of [[0, .7, 0], [0, -.7, 0], [.7, 0, PI / 2], [-.7, 0, PI / 2]]) o.add(cube(1.9, .16, .16), '#ffe88a', { at: [x, y, z], turn: [0, t, .7] }); return o.add(ball(1.1, 12, 8), ['#ff3f8a', '#ff9ac8'], { at: [0, 16.2, 0] }); },
@@ -175,12 +189,13 @@ export function overCut(w, lane, { foot, step, r = 1, ease = 6, gap = .8, shape 
 function build(w) {
   const { track, land, glow, ground, rnd, group, calm } = w, { edge, length: L } = track, near = w.near, at = (s, d, up = 0) => { const p = track.place(s, d, up); return [p.x, p.y, p.z]; };
   for (const o of [...group.children]) if (o.name === 'ground') { group.remove(o); o.geometry.dispose(); }
-  const [sky, tick] = heaven(SUNSET, ['#ff9d5c', '#f0568c', '#4a2f9a', '#9a52a8', '#3f3a9c', '#1b1b5c', '#ffc4ad', '#ac7cc4']); w.own(sky, calm ? null : tick);
-  const sheets = WALLS.map(() => new Sheet()), ads = new Sheet(), low = '#c07ad8', put = (o, x, y, z, turn = 0, size = 1, to = land) => to.put(o, { x, y, z, turn, size });
+  const time = clock(w, { env: ENV, dusk: { env: { eTop: '#0c1240', eMid: '#2f2a86', eLow: '#7a3f9e', eGnd: '#1a1440', eSun: '#8fa4ff' }, sun: ['#c8caf0', .6], hemi: ['#d2c8ea', '#8f5a92', .86] } }), { night, last: finale } = time; w.tick(time.tick);
+  const [sky, tick] = heavens(SUNSET, [-.8, .42, .5], ['#ffa45a', '#f2588a', '#46309a', '#a4569e', '#443c9e', '#1d1d62', '#ffd0a8', '#9a5fb0', '#5a3a94', '#26266e', '#070a2c'], night, scene => time.fog(scene, theme.fog[0], '#33296e')); w.own(sky, calm ? null : tick);
+  const sheets = WALLS.map(() => new Sheet()), ads = new Sheet(), live = new Screens(), low = '#c07ad8', put = (o, x, y, z, turn = 0, size = 1, to = land) => to.put(o, { x, y, z, turn, size });
   const away = (s, a, b) => { const q = track.wrap(s); return track.ramps.every(r => { const u = track.wrap(q - r.s + a); return u > a + b; }); }; // не ближе a до и b после трамплина
 
   /* Дома под дорогой: между ними мосты, за трамплинами провалы */
-  const holes = [...track.ramps.filter(r => !r.fly).map(r => [r.s + r.len, r.s + r.len + 30, true]), ...track.skies.map(q => [q.s, q.s + q.len - 8, false])].sort((a, b) => a[0] - b[0]), parts = []; let from = -46; const stop = L - 46;
+  const holes = [...track.ramps.filter(r => !r.fly).map(r => [r.s + r.len, r.s + r.len + 30, true]), ...track.skies.map(q => [q.s, q.s + q.len - 8, false]), ...track.tubes.filter(q => q.fold === 1).map(q => [q.s + 14, q.s + q.len - 14, false])].sort((a, b) => a[0] - b[0]), parts = []; let from = -46; const stop = L - 46;
   for (const hole of [...holes, [stop, stop]]) { // от провала до провала: дом, мост, дом, мост…
     const span = hole[0] - from, n = Math.max(1, Math.round((span + 18) / 82)), size = (span - (n - 1) * 18) / n;
     for (let i = 0; i < n; i++) { const a = from + i * (size + 18); parts.push({ a, b: a + size, house: true }); if (i < n - 1) parts.push({ a: a + size, b: a + size + 18 }); } if (hole[2]) parts.push({ a: hole[0], b: hole[1], jump: true }); from = hole[1];
@@ -210,13 +225,29 @@ function build(w) {
   const inHouse = s => { const a = track.wrap(s + 46) - 46; return parts.find(q => a >= q.a && a < q.b); };
 
   /* Небоскрёбы по сетке улиц. Рядом с дорогой только там, где не закрывают поворот */
-  const cx = 154, cz = -8, towers = [], tints = ['#ffffff', '#ffd9ec', '#d9e4ff', '#ffe9c9', '#e2ffef'], caps = ['#7a68b8', '#4f8fa8', '#c06a8c', '#5f5aa8'];
+  const cx = 162, cz = -8, towers = [], tints = ['#ffffff', '#ffd9ec', '#d9e4ff', '#ffe9c9', '#e2ffef'], caps = ['#7a68b8', '#4f8fa8', '#c06a8c', '#5f5aa8'];
   const hoard = [], box = (x, z, a, d, y0, y1, n, tint) => { const X = a / 2, Z = d / 2, sheet = sheets[n], q = [[-X, Z, X, Z, a, .92], [X, Z, X, -Z, d, .8], [X, -Z, -X, -Z, a, 1], [-X, -Z, -X, Z, d, .86]], u = Math.floor(rnd() * 8) * 3; for (const [x0, z0, x1, z1, len, k] of q) wall(sheet, [x + x0, 0, z + z0], [x + x1, 0, z + z1], y0, y0, y1, y1, u, len, tone.copy(C(tint)).multiplyScalar(k).clone()); };
   // Ущелье полёта: дома вплотную по обе стороны, внизу настоящая улица. На внутренней стороне поворота крыши низкие, чтобы видеть посадку
   for (const q of track.skies) for (const k of [-1, 1]) for (const s of [q.s - 14, q.s - 6, q.s + q.len + 6, q.s + q.len + 14]) { const p = track.place(s, k * (edge + 6)); w.taken.push({ x: p.x, z: p.z, r: 4 }); }
-  const canyon = []; for (const q of track.skies) for (const k of [-1, 1]) for (let a = q.s + 5, i = 0; a < q.s + q.len - 26; i++) {
+  const canyon = [];
+  // Дом с проёмом во весь пролёт. hole: точки проёма [поперёк, вверх] от дороги, wide: полуширина дома, up: крыша над дорогой, deep: толщина. Внутри кольца света
+  const rims = []; const holed = (s, hole, wide, up, deep, n, tint, colors) => {
+    const p = track.at(s + deep / 2), t = [Math.cos(p.a), Math.sin(p.a)], f = [Math.sin(p.a), -Math.cos(p.a)], y0 = STREET - p.y, cap = blend(caps[n], '#ffffff', .3), dark = blend(low, tint, .15);
+    const shape = new T.Shape([[-wide, y0], [wide, y0], [wide, up], [-wide, up]].map(q => new T.Vector2(...q))); shape.holes.push(new T.Path(hole.map(q => new T.Vector2(...q)))); const uv = (a, b) => [(a + wide) / TILE[0], (b - y0) / TILE[1]];
+    for (const k of [-1, 1]) sheets[n].sheet(shape, [p.x + f[0] * k * deep / 2, p.y, p.z + f[1] * k * deep / 2], t, [f[0] * k, f[1] * k], uv, dark, tint, y0, up, k > 0);
+    const at4 = (a, k, y) => [p.x + t[0] * a + f[0] * k * deep / 2, y, p.z + t[1] * a + f[1] * k * deep / 2]; for (const k of [-1, 1]) wall(sheets[n], at4(k * wide, -k, 0), at4(k * wide, k, 0), STREET, STREET, p.y + up, p.y + up, 0, deep, tint);
+    const o = new Shape(), g = new Shape(), m = hole.length; o.add(slab(wide * 2 + 1.4, 1.4, deep + 1.4), cap, { at: [0, up - .6, 0] }).add(slab(wide * 1.2, 5, deep * .7), [blend(caps[n], '#2b2060', .3), cap], { at: [0, up + .6, 0] });
+    for (let i = 0; i < m; i++) { const [a, b] = hole[i], [c, d] = hole[(i + 1) % m], len = Math.hypot(c - a, d - b), turn = Math.atan2(d - b, c - a); o.add(cube(len + .5, .8, deep + .6), i % 2 ? '#4a3f90' : '#584ba4', { at: [(a + c) / 2 + Math.sin(turn) * .4, (b + d) / 2 - Math.cos(turn) * .4, 0], turn: [0, 0, turn] }); }
+    put(o, p.x, p.y, p.z, -p.a); canyon.push({ x: p.x, z: p.z, r: wide + 1 }); w.taken.push({ x: p.x, z: p.z, r: wide + 2 });
+    const c = new T.CatmullRomCurve3(hole.map(([a, b]) => new T.Vector3(a * .985, b * .985 + .1, 0)), true, 'catmullrom', .12); const q = chase([[-deep / 2 - .3, .62, 0], [0, .3, 1], [deep / 2 + .3, .62, 0]].map(([z, r, i]) => new T.TubeGeometry(c, 90, r, 6, true).translate(0, 0, z)), w.air, colors, { n: 5, speed: .7, base: .55 }); q.position.set(p.x, p.y, p.z); q.rotation.y = -p.a; w.own(q);
+    return p;
+  };
+  const oval = (a, b, y, n = 20) => Array.from({ length: n }, (_, i) => { const q = -(i + .5) / n * TAU, c = Math.cos(q), s = Math.sin(q); return [a * Math.sign(c) * Math.abs(c) ** .62, y + b * Math.sign(s) * Math.abs(s) ** .62]; });
+  for (const q of track.skies) holed(q.s + q.len * .5, oval(edge + 5, 15.5, 6.5), 34, 25, 13, 1, '#ffffff', ['#ff4fa3', '#3fe0ff']);
+  for (const q of track.tubes) if (q.fold === 1) for (const [k, n, up] of [[.36, 0, 40], [.68, 2, 32]]) holed(q.s + q.len * k, oval(CORE + 3.2, CORE + 3.2, CORE).map(([a, b]) => { const r = Math.hypot(a, b - CORE); return [a / r * (CORE + 3.1), CORE + (b - CORE) / r * (CORE + 3.1)]; }), 25, up, 15, n, n ? '#ffd9ec' : '#ffffff', ['#3fe0ff', '#ffe14a']);
+  for (const q of track.skies) for (const k of [-1, 1]) for (let a = q.s + 5, i = 0; a < q.s + q.len - 26; i++) {
     const long = 17 + rnd() * 8, b = a + long, at0 = (a - q.s) / q.len, bend = track.curve(a + long / 2 + 10) * 100, inner = bend * k > .35, d0 = edge + 3.6 + rnd() * 2, d1 = d0 + 13, up = inner ? -5 - rnd() * 5 : k * track.curve(a + 55) * 100 > .35 ? 1 - rnd() * 5 : 13 + rnd() * 24, P = [at(a, k * d0), at(b, k * d0), at(b, k * d1), at(a, k * d1)]; a = b + 5;
-    if (P.slice(2).some(p => near(p[0], p[2]) > 0 && near(p[0], p[2]) < edge + 2) || w.track.skies.some(o => o !== q)) continue; const ring = k > 0 ? [P[1], P[0], P[3], P[2]] : P, top = P[0][1] + up, n = (i + (k > 0 ? 1 : 0)) % 3, sheet = sheets[n], area = ring.reduce((v, p, j) => { const o = ring[(j + 1) % 4]; return v + p[0] * o[2] - o[0] * p[2]; }, 0); if (area > 0) ring.reverse(); let u = i * 6;
+    if (P.slice(2).some(p => near(p[0], p[2]) > 0 && near(p[0], p[2]) < edge + 2) || w.track.skies.some(o => o !== q) || canyon.some(o => o.r > 20 && [0, 1].some(j => Math.hypot(o.x - P[j][0], o.z - P[j][2]) < o.r * .66))) continue; const ring = k > 0 ? [P[1], P[0], P[3], P[2]] : P, top = P[0][1] + up, n = (i + (k > 0 ? 1 : 0)) % 3, sheet = sheets[n], area = ring.reduce((v, p, j) => { const o = ring[(j + 1) % 4]; return v + p[0] * o[2] - o[0] * p[2]; }, 0); if (area > 0) ring.reverse(); let u = i * 6;
     ring.forEach((p, j) => { const o = ring[(j + 1) % 4], len = Math.hypot(p[0] - o[0], p[2] - o[2]); wall(sheet, p, o, STREET, STREET, top, top, u, len, ['#ffffff', '#ffd9ec', '#d9e4ff'][i % 3]); u += Math.round(len); });
     const cap = new Shape(), c = C(blend(caps[n], '#ffffff', .25)), mx = (P[0][0] + P[2][0]) / 2, mz = (P[0][2] + P[2][2]) / 2; for (const p of ring) { cap.p.push(mix(mx, p[0], 1.05), top + .1, mix(mz, p[2], 1.05)); cap.n.push(0, 1, 0); cap.c.push(c.r, c.g, c.b); } for (const p of ring) { cap.p.push(mix(mx, p[0], 1.05), top - 1.2, mix(mz, p[2], 1.05)); cap.n.push(0, 1, 0); cap.c.push(c.r * .62, c.g * .62, c.b * .7); } cap.i.push(0, 1, 2, 0, 2, 3); for (let j = 0; j < 4; j++) { const o = (j + 1) % 4; cap.i.push(j + 4, o + 4, j, o + 4, o, j); } land.put(cap, { by: [mx, mz] });
     const neon = pick(NEON, i * .23 % 1), corner = P[0]; for (const p of [P[0], P[1]]) glow.put(new Shape().add(slab(.5, top - STREET - 24, .5), [blend(neon, '#5a2f90', .6), neon]), { x: mix(p[0], mx, -.02), y: STREET + 23, z: mix(p[2], mz, -.02) }); if (up > 8) { put(mastTall, mx, top, mz, i, .7); if (i % 2 === 0) { const f = at((b + b - long) / 2, k * (d0 - .35), Math.min(up - 5, 7)), W = long * .8; hoard.push([f[0], f[1], f[2], -track.at(b - long / 2).a - k * PI / 2, W, W / 2]); } }
@@ -225,7 +256,7 @@ function build(w) {
   const railAt = u => { const a = u * TAU; return [84 + Math.sin(a) * 41, 27 + Math.sin(a * 2) * 2.5, -4 + Math.cos(a) * 92]; }, rails = Array.from({ length: 48 }, (_, i) => railAt(i / 48));
   for (let i = -9; i <= 9; i++) for (let j = -9; j <= 9; j++) {
     const x = cx + i * GRID, z = cz + j * GRID, q = near(x, z), a = 24 + rnd() * 7, d = 24 + rnd() * 7, r = Math.hypot(a, d) / 2, far = Math.hypot(i, j), n = rnd() * 3 | 0; if (far > 9.4 || canyon.some(o => Math.hypot(o.x - x, o.z - z) < o.r + r * .8)) continue;
-    const roof = q < 90 ? ground.height(x, z) : 4; let top = q > 90 ? 8 + rnd() * 62 + (far > 6 ? 24 : 0) : 14 + rnd() * 46, level = q > edge + 3 + r;
+    const roof = q < 90 ? ground.height(x, z) : 4; let top = q > 90 ? 12 + rnd() * 70 + (far > 6 ? 30 : 0) : roof + 10 + rnd() * 40, level = q > edge + 3 + r;
     if (level && q < 90 && w.blocks(x, z, r, top - roof)) level = false; if (!level) top = q < 1 ? STREET + 5 + rnd() * 9 : roof - 12 - rnd() * 18; const tint = pick(tints, rnd()); if (rails.some(p => Math.hypot(p[0] - x, p[2] - z) < r + 4)) top = Math.min(top, 12 + rnd() * 6);
     box(x, z, a, d, STREET, top, n, tint); const cap = new Shape().add(slab(a + .8, 1.2, d + .8), [caps[n], blend(caps[n], '#ffffff', .4)]); put(cap, x, top - .3, z);
     if (level && top > 20) { if (rnd() < .6) { const s = .55 + rnd() * .2, up = 5 + rnd() * 12; box(x, z, a * s, d * s, top, top + up, n, tint); put(new Shape().add(slab(a * s + .6, 1, d * s + .6), [caps[n], blend(caps[n], '#ffffff', .4)]), x, top + up, z); top += up + 1; } if (rnd() < .7) put(mastTall, x, top, z, rnd() * 3, .8 + rnd() * .6); }
@@ -233,11 +264,11 @@ function build(w) {
   }
 
   /* Реклама на стенах башен, лицом к дороге, и неоновые полосы по углам */
-  let ad = 0; const board = (x, y, z, turn, W, H, n = ad++ % 16) => { const c = Math.cos(turn), s = Math.sin(turn), p = (a, b) => [x + c * a, y + b, z - s * a]; ads.quad([p(-W / 2, -H / 2), p(W / 2, -H / 2), p(W / 2, H / 2), p(-W / 2, H / 2)], adBox(n)); };
+  let ad = 0, shows = 0; const board = (x, y, z, turn, W, H, n = ad++ % 16) => { const c = Math.cos(turn), s = Math.sin(turn), p = (a, b) => [x + c * a, y + b, z - s * a]; ads.quad([p(-W / 2, -H / 2), p(W / 2, -H / 2), p(W / 2, H / 2), p(-W / 2, H / 2)], adBox(n)); };
   for (const [x, y, z, turn, W, H] of hoard) { board(x, y, z, turn, W, H); put(new Shape().add(cube(W + .8, H + .8, .4), '#2b2360'), x - Math.sin(turn) * .3, y, z - Math.cos(turn) * .3, turn); }
   for (const o of towers) if (o.level && o.q < 120) {
     let best = null; for (const [X, Z, turn, W, off] of [[0, 1, 0, o.a, o.d], [1, 0, PI / 2, o.d, o.a], [0, -1, PI, o.a, o.d], [-1, 0, -PI / 2, o.d, o.a]]) { const q = near(o.x + X * 30, o.z + Z * 30); if (!best || q < best.q) best = { X, Z, turn, W, off, q }; }
-    const { X, Z, turn, W, off } = best, wide = W * .86, high = wide / 2, y = Math.min(o.top - 14 - high / 2, ground.height(o.x, o.z) + 13 + rnd() * 5), px = o.x + X * (off / 2 + .5), pz = o.z + Z * (off / 2 + .5); board(px, y, pz, turn, wide, high);
+    const n = ad + shows, { X, Z, turn, W, off } = best, wide = W * .86, high = wide / 2, y = Math.min(o.top - 14 - high / 2, ground.height(o.x, o.z) + 13 + rnd() * 5), px = o.x + X * (off / 2 + .5), pz = o.z + Z * (off / 2 + .5); if (n % 5 < 2) { shows++; const c = Math.cos(turn), s = Math.sin(turn), p = (a, b) => [px + c * a, y + b, pz - s * a]; live.quad([p(-wide / 2, -high / 2), p(wide / 2, -high / 2), p(wide / 2, high / 2), p(-wide / 2, high / 2)], wide, high, shows % SHOWS); } else board(px, y, pz, turn, wide, high);
     put(new Shape().add(cube(wide + 1, high + 1, .5), '#2b2360'), o.x + X * (off / 2 + .2), y, o.z + Z * (off / 2 + .2), turn); const c = pick(NEON, rnd());
     for (const k of [-1, 1]) put(new Shape().add(slab(.6, o.top - STREET - 30, .6), [blend(c, '#5a2f90', .6), c]), o.x + X * off / 2 + Z * k * W / 2, STREET + 26, o.z + Z * off / 2 + X * k * W / 2, 0, 1, glow);
   }
@@ -258,8 +289,8 @@ function build(w) {
 
   /* В полёте: внизу в два ряда идут летающие такси, за поворотом висит дирижабль */
   if (track.skies.length) { const q = track.skies[0], N = 18, m = new T.InstancedMesh(taxi().geometry(), new T.MeshLambertMaterial({ vertexColors: true }), N), o = new T.Object3D(), e = {}; m.name = 'taxi'; m.frustumCulled = false; for (let i = 0; i < N; i++) m.setColorAt(i, C(['#ffffff', '#ffc0dc', '#b8ecff'][i % 3]));
-    w.own(m, t => { for (let i = 0; i < N; i++) { const way = i % 2 ? 1 : -1, u = ((i / N + t * (calm ? .02 : .055)) % 1 + 1) % 1, f = way > 0 ? u : 1 - u, dive = 1 - smooth(Math.min(u, 1 - u), 0, .2); track.at(q.s + 6 + f * (q.len - 28), e); const d = way * (4.5 + i % 3 * 3.4), up = -11 - i % 4 * 3.5 - dive * 34; o.position.set(e.x + Math.cos(e.a) * d, e.y + up + Math.sin(t * 1.5 + i) * .4, e.z + Math.sin(e.a) * d); o.rotation.set(dive * (u < .5 ? -.7 : .7), -e.a + (way > 0 ? PI : 0), 0, 'YXZ'); o.scale.setScalar(.8); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } m.instanceMatrix.needsUpdate = true; });
-    const zep = new Shape().add(ball(1, 26, 16), (x, y) => blend('#d83a80', '#ffc4dc', y * .5 + .5), { size: [25, 8.5, 8.5] }).add(block(9, 3, 4, .8), ['#4a3f88', '#a99be0'], { at: [0, -11, 0] }).add(ball(1.5, 10, 7), '#ffd23f', { at: [25, 0, 0] }); for (const a of [0, PI / 2, PI, -PI / 2]) zep.add(cut([[0, 0], [7, 0], [9, 7], [4, 7]], .5), ['#ffd23f', '#fff0a8'], { at: [-24, 0, 0], turn: [a, 0, 0] }); const X = 104, Y = 58, Z = -238; put(zep, X, Y, Z, -.25); for (const k of [0, PI]) board(X + Math.sin(-.25 + k) * 8.9, Y, Z + Math.cos(-.25 + k) * 8.9, -.25 + k, 20, 10, 2); }
+    w.own(m, t => { for (let i = 0; i < N; i++) { const way = i % 2 ? 1 : -1, u = ((i / N + t * (calm ? .02 : .055)) % 1 + 1) % 1, f = way > 0 ? u : 1 - u, dive = 1 - smooth(Math.min(u, 1 - u), 0, .2); track.at(q.s + 6 + f * (q.len - 28), e); const d = way * (4.5 + i % 3 * 3.4), up = -11 - i % 4 * 3.5 - dive * 34; o.position.set(e.x + Math.cos(e.a) * d, e.y + up + Math.sin(t * 1.5 + i) * .4, e.z + Math.sin(e.a) * d); o.rotation.set(dive * (u < .5 ? -.7 : .7), -e.a + (way > 0 ? PI : 0), 0, 'YXZ'); o.scale.setScalar(.8); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } m.instanceMatrix.needsUpdate = trails.instanceMatrix.needsUpdate = true; }); const trails = w.own(tails(m, w.air, night));
+    const zep = new Shape().add(ball(1, 26, 16), (x, y) => blend('#d83a80', '#ffc4dc', y * .5 + .5), { size: [25, 8.5, 8.5] }).add(block(9, 3, 4, .8), ['#4a3f88', '#a99be0'], { at: [0, -11, 0] }).add(ball(1.5, 10, 7), '#ffd23f', { at: [25, 0, 0] }); for (const a of [0, PI / 2, PI, -PI / 2]) zep.add(cut([[0, 0], [7, 0], [9, 7], [4, 7]], .5), ['#ffd23f', '#fff0a8'], { at: [-24, 0, 0], turn: [a, 0, 0] }); const X = 104, Y = 84, Z = -262; put(zep, X, Y, Z, -.25); for (const k of [0, PI]) board(X + Math.sin(-.25 + k) * 8.9, Y, Z + Math.cos(-.25 + k) * 8.9, -.25 + k, 20, 10, 2); }
 
   /* Вдоль дороги: фонари, фермы мостов, потом всё, что бывает на крышах */
   const posts = NEON.map(lampPost); 
@@ -311,9 +342,9 @@ function build(w) {
   for (const o of parts) if (o.jump) { const h = track.half - .95, g = ribbon(track, steps(o.a + .4, o.b - 2, 2), [{ d: -h, up: .015, u: -2.5 }, { d: 0, up: .015, u: 0 }, { d: h, up: .015, u: 2.5 }], { tile: 3.3 }), m = new T.Mesh(g, glass); m.name = 'glass-floor'; m.matrixAutoUpdate = false; w.own(m); }
 
   /* Воздушные шары, кран, телебашня */
-  const air = [[70, 34, -100, '#ff5a7a'], [-52, 40, -150, '#ffc93c'], [150, 46, -230, '#4fd0ff'], [262, 40, 10, '#8dff7a'], [96, 38, 60, '#ff9a4a'], [20, 44, 210, '#c08aff'], [250, 36, -105, '#ff6fc0'], [380, 44, -60, '#ffd23f']], bm = new T.InstancedMesh(balloon().geometry(), new T.MeshLambertMaterial({ vertexColors: true }), air.length), o3 = new T.Object3D(); air.forEach((a, i) => bm.setColorAt(i, C(a[3]))); bm.name = 'balloon'; bm.frustumCulled = false;
+  const air = [[84, 40, -86, '#ff5a7a'], [-62, 62, -150, '#ffc93c'], [170, 44, -240, '#4fd0ff'], [262, 52, 40, '#8dff7a'], [96, 60, 50, '#ff9a4a'], [20, 70, 226, '#c08aff'], [262, 40, -100, '#ff6fc0'], [400, 52, -60, '#ffd23f']], bm = new T.InstancedMesh(balloon().geometry(), new T.MeshLambertMaterial({ vertexColors: true }), air.length), o3 = new T.Object3D(); air.forEach((a, i) => bm.setColorAt(i, C(a[3]))); bm.name = 'balloon'; bm.frustumCulled = false;
   w.own(bm, t => { air.forEach(([x, y, z], i) => { const k = calm ? .3 : 1; o3.position.set(x + Math.sin(t * .1 + i * 2) * 5 * k, y + Math.sin(t * .35 + i) * 2.4 * k, z + Math.cos(t * .09 + i) * 5 * k); o3.rotation.y = t * .05 + i; o3.scale.setScalar(1.15); o3.updateMatrix(); bm.setMatrixAt(i, o3.matrix); }); bm.instanceMatrix.needsUpdate = true; });
-  metro(); fish(); lamps();
+  metro(); sights(); bazaar(); lamps();
   // Надземка кольцом внутри круга: рельс на опорах, поезд со светящимися окнами
   function metro() {
     const n = 120, pts = Array.from({ length: n }, (_, i) => railAt(i / n)), o = new Shape(), lit = new Shape(), bar = new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p)), true), 160, 1.1, 5, true); o.add(bar, ['#4a3f88', '#b0a4f0']); lit.add(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(([x, y, z]) => new T.Vector3(x, y - 1.2, z)), true), 160, .3, 4, true), '#3fe0ff');
@@ -321,27 +352,38 @@ function build(w) {
     const K = 6, body = new Shape().add(block(4.2, 4.4, 9.6, 1.1), (x, y) => y < 1 ? C('#ff4fa3') : y > 3.6 ? C('#ffffff') : C('#e6e0ff'), { at: [0, .8, 0] }), win = new Shape(); for (const k of [-1, 1]) for (let i = 0; i < 4; i++) win.add(cube(.1, 1.7, 1.7), ['#ffc05a', '#fff2b8'], { at: [k * 2.12, 3.3, (i - 1.5) * 2.2] }); win.add(cube(2.8, 1.5, .1), '#bff4ff', { at: [0, 3.4, 4.84] });
     const a = new T.InstancedMesh(body.geometry(), w.solid, K), b = new T.InstancedMesh(win.geometry(), new T.MeshBasicMaterial({ vertexColors: true }), K), e = new T.Object3D(); a.name = 'metro'; b.name = 'metro-light'; a.frustumCulled = b.frustumCulled = false; w.own(b); w.own(a, t => { for (let i = 0; i < K; i++) { const u = t * (calm ? .012 : .034) - i * .0232, p = railAt(u), q = railAt(u + .004); e.position.set(...p); e.rotation.set(0, Math.atan2(q[0] - p[0], q[2] - p[2]), 0); e.updateMatrix(); a.setMatrixAt(i, e.matrix); b.setMatrixAt(i, e.matrix); } a.instanceMatrix.needsUpdate = b.instanceMatrix.needsUpdate = true; });
   }
-  // Две рыбы-голограммы плавают между башнями над полётом
-  function fish() {
-    const o = new Shape().add(ball(1, 30, 18), '#ffffff', { size: [3.1, 4.2, 11] }).add(cut([[0, 0], [5.4, 6.4], [3.6, 0], [5.4, -6.4]], .3), '#ffffff', { at: [0, 0, -9.4], turn: [0, PI / 2, 0] }).add(cut([[-4, 0], [3, 0], [-3.4, 5]], .3), '#ffffff', { at: [0, 3.6, 0], turn: [0, PI / 2, 0] }); for (const k of [-1, 1]) o.add(cut([[0, 0], [5, -1.4], [3.4, -5]], .2), '#ffffff', { at: [k * 2.6, -1, 3], turn: [0, k > 0 ? .5 : PI - .5, 0] }).add(ball(.7, 10, 8), '#000000', { at: [k * 2.2, 1.2, 7.6] });
-    const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, vertexColors: true, uniforms: { time_: w.air.u.time_, tint: { value: new T.Vector3() } },
-      vertexShader: 'uniform float time_;varying vec3 p,n,e,k;void main(){p=position;k=color;vec3 q=position;float b=smoothstep(8.,-14.,q.z);q.x+=sin(time_*2.1+q.z*.28)*b*3.2;vec4 g=modelMatrix*vec4(q,1.);n=mat3(modelMatrix)*normal;e=cameraPosition-g.xyz;gl_Position=projectionMatrix*viewMatrix*g;}',
-      fragmentShader: `uniform float time_;uniform vec3 tint;varying vec3 p,n,e,k;${NOISE}void main(){float f=1.-abs(dot(normalize(n),normalize(e))),l=.6+.4*smoothstep(.3,.6,abs(fract(p.y*1.1-time_*.5)-.5)*2.);vec2 q=vec2(p.z*.62,p.y*.7+step(.5,fract(p.z*.31))*.5);float s=smoothstep(.62,.5,length(fract(q)-.5))*smoothstep(.36,.46,length(fract(q)-.5));float a=(.10+.75*f*f+.35*s*step(abs(p.z),8.))*l;vec3 c=mix(tint,vec3(1.),f*f*.5);gl_FragColor=vec4(c*k.r+(1.-k.r)*vec3(1.,.9,.5),a*.8);}` });
-    const g = o.geometry(), two = [['#3fe0ff', 0, 1], ['#ff5fb0', 2.5, .8]].map(([c, d, s]) => { const q = m.clone(); q.uniforms.time_ = w.air.u.time_; const r = C(c).getRGB({}, T.SRGBColorSpace); q.uniforms.tint = { value: new T.Vector3(r.r, r.g, r.b) }; const h = new T.Mesh(g, q); h.name = 'hologram'; h.renderOrder = 5; h.scale.setScalar(1.5 * s); return [h, d, s]; });
-    for (const [h, d, s] of two) w.own(h, t => { const a = t * (calm ? .05 : .13) + d, x = 14 + Math.sin(a) * 46, z = -120 + Math.cos(a) * 78; h.position.set(x, 47 + Math.sin(a * 3) * 5 + (1 - s) * 40, z); h.rotation.set(0, Math.atan2(Math.cos(a) * 46, -Math.sin(a) * 78), Math.sin(a * 2) * .12, 'YXZ'); });
+  // Кит над ущельем, экран из света за последним трамплином, рой дронов и салют
+  function sights() {
+    const o = whale(w.air, night); o.scale.setScalar(2.5); w.own(o, t => { const a = t * (calm ? .03 : .085) + 2.2, x = 34 + Math.sin(a) * 52, z = -158 + Math.cos(a) * 44; o.position.set(x, 70 + Math.sin(a * 2) * 5, z); o.rotation.set(Math.sin(t * .3) * .06, Math.atan2(Math.cos(a) * 52, -Math.sin(a) * 44), Math.sin(a * 2) * .16, 'YXZ'); });
+    const r = track.ramps.filter(r => !r.fly).at(-1), s = r.s + r.len + 15, p = track.at(s), W = edge * 2 + 9, H = 17, g = gate(w.air, 'ПРЫГАЙ', W, H, night); g.position.set(p.x, p.y + .6, p.z); g.rotation.y = -p.a; w.own(g); const air = lens(new T.PlaneGeometry(W, H).translate(0, H / 2, 0), w.air, { power: .008, chroma: .9, scale: 4, speed: 1.4, tint: '#d8c8ff', edge: .06 }); air.position.copy(g.position); air.rotation.copy(g.rotation); w.own(air); if (!calm) w.pass(s, (i, t, d) => g.hit(t, d)); // пролетел сквозь экран: по нему бежит волна
+    const frame = new Shape(); for (const k of [-1, 1]) frame.add(cube(.7, H + 4, .7), ['#ff4fa3', '#3fe0ff'], { at: [k * (W / 2 + .4), H / 2 - .6, 0] }); frame.add(cube(W + 1.6, .7, .7), '#3fe0ff', { at: [0, H + .9, 0] }); glow.put(frame, { x: p.x, y: p.y, z: p.z, turn: -p.a });
+    const [m, tick] = swarm(w.air, night); m.position.set(2, 130, -372); m.rotation.y = .08; w.own(m, t => tick(t, night.value * 2));
+    w.own(salute(w.air, [[-60, 120, -250], [40, 138, -300], [120, 112, -270], [-120, 105, -120], [-110, 118, 60], [40, 126, 250], [170, 118, 270], [300, 120, 200], [420, 116, 30], [400, 128, -170], [230, 128, -290], [-150, 134, -300]], finale, NEON));
+  }
+  // Ночной рынок после посадки: гирлянды фонариков над дорогой, прилавки под навесами, пар
+  // Голуби на крышах: взлетают перед первым картом, потом возвращаются
+  { const at = [.03, .3, .56, .7, .915].map(f => f * track.length), birds = pigeons(at.map((s, n) => Array.from({ length: 13 }, (_, i) => { const k = i % 2 ? 1 : -1, d = k * (edge - 1.2 - (i * 7 % 5) * .85), p = track.place(s + (i * 11 % 13) * .9, d), r = track.at(s); return { x: p.x, y: p.y, z: p.z, dx: Math.cos(r.a) * k, dz: Math.sin(r.a) * k, wait: (i * 5 % 13) / 13 }; })), night); w.own(birds, calm ? null : birds.tick); if (!calm) at.forEach((s, n) => w.pass(s - 46, (i, t) => birds.scare(n, t))); }
+  function bazaar() {
+    const q = track.skies[0], from = q.s + q.len + 8, to = track.tubes[0].s - 8, tints = ['#ff5a4a', '#ffb52e', '#ff4fa3', '#ffe27a', '#ff7a3a'];
+    for (let s = from, i = 0; s < to; s += 13, i++) { const P = edge + 2.3, ends = [-P, P].map(d => track.place(s, d)); if (ends.some(e => near(e.x, e.z) < edge + 1.7)) continue; const y = w.clear(s) + 3.4, o = new Shape(), g = new Shape(), p = track.at(s), n = 13, Y = x => y - 2.2 * (1 - (x / P) ** 2); for (const k of [-1, 1]) o.add(cyl(.22, .16, y + .4, 6), ['#3b3272', '#c8446a'], { at: [k * P, 0, 0] });
+      o.add(pipe(Array.from({ length: 9 }, (_, j) => { const x = mix(-P, P, j / 8); return [x, Y(x), 0]; }), .06, 18, 4), '#ffd9a0'); for (let j = 0; j < n; j++) { const x = mix(-P, P, (j + .5) / n), c = tints[(j + i) % 5]; g.add(ball(.62, 9, 7), [blend(c, '#ffffff', .05), blend(c, '#fff0b0', .55)], { at: [x, Y(x) - .8, 0], size: [1, 1.2, 1] }).add(cyl(.24, .24, .16, 6), '#ffd23f', { at: [x, Y(x) - .16, 0] }); }
+      put(o, p.x, p.y, p.z, -p.a); put(g, p.x, p.y, p.z, -p.a, 1, glow); for (const e of ends) taken(e.x, e.z, .8); if (i % 2 === 0) for (const k of [-.55, .55]) { const e = track.place(s, k * P, Y(k * P) - .8); w.light(e.x, e.y, e.z, 4.6, '#7a3a18'); } }
+    const stall = c => { const o = new Shape(), g = new Shape(); o.add(slab(5, 1.2, 1.7), ['#5a3a6e', '#a0587a']).add(slab(5.3, .16, 2), '#ffd9a0', { at: [0, 1.2, 0] }); for (const x of [-2.4, 2.4]) o.add(cyl(.11, .11, 3.7, 5), '#ffe0b0', { at: [x, 0, .8] }).add(cyl(.11, .11, 4.3, 5), '#ffe0b0', { at: [x, 0, -1.3] }); for (let i = 0; i < 6; i++) o.add(cube(.9, .14, 3), i % 2 ? '#ffffff' : c, { at: [(i - 2.5) * .9, 4, -.1], turn: [.2, 0, 0] }); for (let i = 0; i < 9; i++) o.add(ball(.3, 6, 5), ['#ff5a4a', '#ffd23f', '#8dff7a'][i % 3], { at: [(i % 5 - 2) * .85, 1.5 + (i > 4 ? .3 : 0), i > 4 ? -.3 : .25] }); g.add(slab(4.6, 1.9, .1), ['#ff9a3a', '#ffe9a8'], { at: [0, 1.5, -1.3] }).add(ball(.34, 8, 6), '#fff0b0', { at: [-1.2, 3.2, .5] }).add(ball(.34, 8, 6), '#fff0b0', { at: [1.2, 3.2, .5] }); return [o, g]; }, stalls = ['#e8344f', '#2fb0a8', '#ff8a2e', '#8a4fd0'].map(stall), steam = []; let n = 0;
+    for (let s = from; s < to; s += 6.4) for (const k of [-1, 1]) { const p = spot(s, k, 4.4 + (n % 3) * .5, 2.5, 4.4); if (!p) continue; const [o, g] = stalls[n % 4]; put(o, p.x, p.y, p.z, p.turn); put(g, p.x, p.y, p.z, p.turn, 1, glow); w.light(p.x, p.y + 2.6, p.z, 6, '#7a3f14'); if (n++ % 3 === 0) steam.push({ at: [p.x, p.y + 2.2, p.z], dir: [.3, 2.2, 0], spread: .5, n: 26, wide: .5 }); }
+    if (steam.length) w.own(jets(steam, w.air, { fall: -.3, life: 2.6, size: [.7, 2.6], colors: ['#ffd9b8', '#b98ad0'], soft: true, power: .32, far: 120 }));
   }
   // Прожекторы над городом
   function lamps() { for (const [x, z, c, v] of [[60, -330, '#ffb0dc', 1], [430, -120, '#8fdcff', -1], [150, 260, '#ffd9a0', 1]]) { const b = w.own(ray([x, 40, z], [x, 270, z], [2.5, 17], c, .42), t => { const q = (calm ? .3 : 1) * t * .2 * v; b.quaternion.setFromEuler(new T.Euler(PI + Math.sin(q) * .3, 0, Math.sin(q * 1.3 + x) * .42)); }); } }
   crane(w, 112, -78); tvTower(w, 60, -330); tvTower(w, 470, 60, .8);
 
-  const wm = WALLS.map((o, i) => new T.MeshBasicMaterial({ map: wallMap(o, i), vertexColors: true })); sheets.forEach((s, i) => { if (s.p.length) group.add(s.mesh(wm[i], 'tower')); });
+  const wm = WALLS.map((o, i) => facade(o, i, TILE, w.air, night, ['#d0588e', '#5a2f9a'])); group.add(live.mesh(w.air, night)); sheets.forEach((s, i) => { if (s.p.length) group.add(s.mesh(wm[i], 'tower')); });
   const am = adMap(); document.fonts?.load?.('900 100px Unbounded', 'КИСЕЛЬ').then(() => am.redraw()).catch(() => {}); group.add(ads.mesh(new T.MeshBasicMaterial({ map: am, vertexColors: true }), 'ads'));
 }
 const mastTall = new Shape().add(cyl(.5, .1, 14, 5), ['#7f72c4', '#ffffff']).add(ball(.6, 7, 5), '#ff4b5c', { at: [0, 14, 0] }), comb1 = comb();
 
 function lattice(o, h, r, c, step = r * 2.2, X = 0) { for (const [x, z] of [[-r, -r], [r, -r], [r, r], [-r, r]]) o.add(slab(.4, h, .4), c, { at: [X + x, 0, z] }); const n = Math.round(h / step), q = h / n, len = Math.hypot(q, r * 2), a = Math.atan2(q, r * 2); for (let i = 0; i < n; i++) for (const [x, z, t] of [[0, r, 0], [r, 0, PI / 2], [0, -r, 0], [-r, 0, PI / 2]]) o.add(cube(len, .22, .22), c, { at: [X + x, (i + .5) * q, z], turn: [0, t, i % 2 ? a : -a] }); return o; }
 function crane(w, x, z) { // башенный кран, стрела медленно ходит над домами внутри круга
-  const [X, Z] = w.best(x, z, 18), H = 46, tower = lattice(new Shape(), H - STREET, 1.5, '#ffb52e').add(slab(5, 1, 5), '#ff7a3a', { at: [0, H - STREET, 0] }), arm = new Shape(); w.land.put(tower, { x: X, y: STREET, z: Z });
+  const [X, Z] = w.best(x, z, 18), H = 74, tower = lattice(new Shape(), H - STREET, 1.5, '#ffb52e').add(slab(5, 1, 5), '#ff7a3a', { at: [0, H - STREET, 0] }), arm = new Shape(); w.land.put(tower, { x: X, y: STREET, z: Z });
   arm.shape(lattice(new Shape(), 42, 1, '#ffc93c'), { turn: [PI / 2, 0, 0], at: [0, 2, 0] }).shape(lattice(new Shape(), 14, 1, '#ffc93c'), { turn: [-PI / 2, 0, 0], at: [0, 2, 0] }).add(cube(3.6, 4, 4), ['#5a5f8f', '#9aa2d4'], { at: [0, 1, -13] }).add(slab(2.4, 3, 2.6), ['#ff7a3a', '#ffb07a'], { at: [2.4, -1, 1] }).add(slab(.6, 8, .6), '#ffc93c', { at: [0, 3, 0] }).add(cyl(.08, .08, 22, 4), '#ffffff', { at: [0, -20, 32] });
   arm.shape(taxi(), { at: [0, -25, 32], size: 1 }); const m = new T.Mesh(arm.geometry(), w.solid); m.position.set(X, H + 1, Z); m.name = 'crane'; w.own(m, t => { m.rotation.y = 2.4 + Math.sin(t * .09) * (w.calm ? .3 : .8); });
 }

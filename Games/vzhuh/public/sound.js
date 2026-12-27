@@ -90,8 +90,10 @@ export class Sound {
   #start(delay = 0) {
     const { c } = this, buffer = this.songs[this.want]; if (!buffer || this.song) return;
     const s = new AudioBufferSourceNode(c, { buffer, loop: true, playbackRate: this.rate }), g = new GainNode(c, { gain: MUSIC }); s.connect(g).connect(Pult.audio.music); s.start(c.currentTime + delay);
-    s.onended = () => { s.disconnect(); g.disconnect(); }; this.song = { s, g };
+    s.onended = () => { s.disconnect(); g.disconnect(); }; this.song = { s, g, from: c.currentTime + delay, pace: SONG[this.want].bpm * this.rate / 120 };
   }
+  // Толчок в такт музыке, через долю: 0…1, резко вверх и мягко вниз. Музыки нет: 0
+  beat() { const { song, c } = this; if (!song || c.currentTime < song.from) return 0; const q = (c.currentTime - song.from) * song.pace % 1; return Math.min(1, q * 14) * (1 - q) ** 2.2; }
   #hush(fade = .5) {
     const { song, c } = this; this.song = null; if (!song) return; const t = c.currentTime; song.g.gain.setTargetAtTime(0, t, fade / 4); song.s.stop(t + fade);
   }
@@ -175,6 +177,18 @@ export class Sound {
 
   // Экран выбора: щелчок, когда двигают рамку, а pick(true) — выбор сделан
   pick(done = false) { if (!this.c || !this.#often('pick')) return; if (done === true) { for (const [j, n] of [67, 72, 76].entries()) this.#bell(n + 12, j * .05, .4, .13); return this.#tone('triangle', 330, 660, .14, .14); } const n = 72 + SCALE[this.turn++ % 5]; this.#tone('triangle', hz(n), hz(n), .16, .22, { space: .2 }); this.#tone('square', 1500, 700, .025, .08); }
+
+  // Шторка между трассами: вжух туда и вжух обратно
+  // Звуки из мира трассы: w.cue(имя, { i: номер карта, note, power }) в world-*.js
+  cue(name, { i = 0, note = 0, power = 1 } = {}) {
+    if (!this.c || !this.#often('cue' + name + (name === 'key' ? note : ''), name === 'key' ? .05 : .3)) return; const pan = this.karts[i]?.pan.pan.value ?? 0, v = .11 * power;
+    if (name === 'key') this.#bell(60 + SCALE[note % 5] + 12 * Math.floor(note / 5 % 3), 0, .5, v, { pan }); // клавиша под колесом
+    if (name === 'bell') this.#bell(84 + SCALE[note % 5], 0, .9, v, { pan }); // колокольчик
+    if (name === 'boom') { this.#tone('sine', 90, 34, .7, v * 2.7, { space: .5 }); this.#rush('lowpass', 900, 200, .9, v * 1.5, { space: .6, at: .02 }); } // салют вдали
+    if (name === 'click') { this.#tone('square', 1400, 500, .03, v * 2.7, { pan }); this.#tone('sawtooth', 220, 40, .8, v * 1.5, { pan, cut: 900 }); } // погас свет
+    if (name === 'meow') this.#tone('sawtooth', 620, 380, .5, v * 1.5, { pan, cut: 1500, attack: .08, hold: .4, wob: [6, 60] }); // кот
+  }
+  swipe(open = false) { if (!this.c) return; if (open) { this.#rush('bandpass', 700, 5200, .5, .34, { attack: .12, q: .8, space: .3, big: true }); this.#tone('sine', 150, 420, .42, .16, { attack: .08, big: true }); } else { this.#rush('bandpass', 4200, 500, .46, .4, { attack: .05, q: .8, space: .25, big: true }); this.#tone('sine', 260, 60, .5, .3, { at: .12, attack: .03, big: true }); } }
 
   /* ---------- события ---------- */
   on(e, race) {

@@ -28,7 +28,8 @@
 import { T, PI, TAU, C, blend, clamp, mix, smooth, noise, Shape, Land, picture, ribbon, steps, along, aside, paved, open, watch, DECK, bounds, away, relief, shadows, dome, halos, cube, slab, cut, cyl, ring, lathe, pipe, ball } from './world-kit.js';
 import { random, CORE as TUBE, BEND } from './track.js';
 import { air, dress, sunlight, drift, NOISE } from './light.js';
-import { FINE, shine } from './polish.js';
+import { FINE, shine, melting, steady } from './polish.js';
+import { LAPS } from './numbers.js';
 import dacha from './world-dacha.js';
 import bugry from './world-bugry.js';
 import kitchen from './world-kitchen.js';
@@ -62,9 +63,9 @@ const LANDING = 40; // длина разметки посадки, своя у �
 const OFFSET = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
 
 // Мир строится по макету дороги (track.model), а готовая группа целиком увеличена в track.scale раз. Поэтому все метры в темах это метры макета
-export function buildWorld(real, { calm = false } = {}) {
+export function buildWorld(real, { calm = false, cue = null } = {}) {
   const K = real.scale, track = real.model;
-  const theme = THEMES[track.id] ?? dacha; shine(theme, track.id); const group = new T.Group(), rnd = random(track.count * 7 + 3), { edge, half } = track, ticks = [];
+  const theme = THEMES[track.id] ?? dacha; shine(theme, track.id); const group = new T.Group(), glass = new T.Group(), rnd = random(track.count * 7 + 3), { edge, half } = track, ticks = [], gates = [], live = { lap: 0, last: 0, beat: 0, race: null, colors: [] };
   const breeze = air(theme, calm, K, track.id), lam = (o, more) => dress(new T.MeshLambertMaterial(o), breeze, more);
   const solid = lam({ vertexColors: true }), bright = new T.MeshBasicMaterial({ vertexColors: true }),
     land = new Land(solid, 'thing'), glow = new Land(bright, 'glow', 220), rim = new Land(solid, 'curb'), spots = [], taken = [], lights = [];
@@ -98,7 +99,10 @@ export function buildWorld(real, { calm = false } = {}) {
   const w = {
     near: (x, z) => ground.drop(x, z) > 1.5 ? 0 : near(x, z), // над пропастью ноль: туда не ставят
     track: plain, open: (s, d) => open(track, s, d), calm, rnd, air: breeze, lam, land, glow, group, ground, blocks, inside, taken, solid,
-    own(mesh, tick) { group.add(mesh); if (tick) ticks.push(tick); return mesh; }, tick: f => ticks.push(f),
+    // Марево из light.js (lens) рисуется отдельно, поверх готового кадра, поэтому и лежит отдельно
+    own(mesh, tick) { (mesh.userData.lens ? glass : group).add(mesh); if (tick) ticks.push(tick); return mesh; }, tick: f => ticks.push(f), // f(time, live): live = { lap: 0…2, last: 0…1, beat: 0…1, race, colors: цвета игроков }
+    cue: (name, o) => { if (live.race) cue?.(name, o); }, // звук из мира, список в sound.js: w.cue('key', { i: номер карта, note })
+    pass: (s, f) => gates.push({ s: track.wrap(s), f }), // f(номер карта, время, d) всякий раз, как карт пересёк метр s. Только для вида
     best(x, z, far = 12) { let a = [x, z], d = 0; for (let u = -far; u <= far; u += 2) for (let v = -far; v <= far; v += 2) { const q = near(x + u, z + v) - Math.hypot(u, v) * .15; if (q > d) { d = q; a = [x + u, z + v]; } } return [...a, near(...a) - edge - 1.6]; }, // самое просторное место рядом и его радиус
     free: (x, z, r, high = 0) => inside(x, z, r) && ground.drop(x, z) < 1.5 && !taken.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) && near(x, z) > edge + 1.6 + r && !(high > 3 && blocks(x, z, r, high)),
     // Поставить вещь на землю. r: радиус места, high: высота. force: место выбрано руками, проверяем только дорогу
@@ -277,7 +281,7 @@ export function buildWorld(real, { calm = false } = {}) {
         #else
           a=smoothstep(0.,.12,side)*smoothstep(0.,4.,near_);float rail=step(side,.75),y=p.y-time;
           float v=fract((y+abs(p.x)*.55)/6.),w=fwidth((y+abs(p.x)*.55)/6.)+.01,q=smoothstep(0.,w,v)*(1.-smoothstep(.42,.42+w,v));
-          c=mix(low,high,q*(.55+.45*smoothstep(0.,.42,v)));float slat=smoothstep(.1,.03,abs(fract(y/1.5)-.5))*smoothstep(90.,25.,length(at-cameraPosition/${K.toFixed(3)}));c=mix(c,low*.6,slat*.35);
+          c=mix(low,high,mix(.33,q*(.55+.45*smoothstep(0.,.42,v)),mix(.28,1.,smoothstep(7.,28.,vFogDepth))));float slat=smoothstep(.1,.03,abs(fract(y/1.5)-.5))*smoothstep(90.,25.,length(at-cameraPosition/${K.toFixed(3)}));c=mix(c,low*.6,slat*.35);
           c=mix(c,mix(high,vec3(1.),.6),rail);a*=.97;
         #endif
           gl_FragColor=vec4(c,a);
@@ -303,14 +307,14 @@ export function buildWorld(real, { calm = false } = {}) {
   for (const p of track.pads) { const g = ribbon(track, steps(p.s, p.s + p.len, 1), span(p, 0).map(d => ({ d, u: (d - p.d) / p.wide + .5 })), { lift: .06 }), base = padParts.p.length / 3, v = g.attributes.uv;
     for (const k of ['position', 'normal', 'color']) padParts[k[0]].push(...g.attributes[k].array); for (const q of g.index.array) padParts.i.push(base + q); for (let i = 0; i < v.count; i++) padUv.push(v.getX(i), (v.getY(i) - p.s) / 3.5); }
   const padG = padParts.geometry(); padG.setAttribute('uv', new T.Float32BufferAttribute(padUv, 2));
-  mesh(padG, new T.MeshBasicMaterial({ map: chevron, ...OFFSET, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 'pad'); if (!calm) ticks.push(t => { chevron.offset.y = -(t * 1.1 % 1); });
+  mesh(padG, steady(new T.MeshBasicMaterial({ map: chevron, ...OFFSET, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), .4), 'pad'); if (!calm) ticks.push(t => { chevron.offset.y = -(t * 1.1 % 1); });
 
   /* ---------- трамплины: полосатый клин ровно по ramp(s) ---------- */
   const stripes = picture(512, 256, (c, W, H) => {
     c.fillStyle = theme.ramp.low; c.fillRect(0, 0, W, H); c.fillStyle = `#${blend(theme.ramp.high, theme.ramp.low, .3).getHexString()}`; const n = 6, q = W / n;
     for (let i = 0; i < n; i++) { c.beginPath(); c.moveTo(i * q, H); c.lineTo((i + .5) * q, H * .5); c.lineTo((i + 1) * q, H); c.lineTo((i + 1) * q, H * .5); c.lineTo((i + .5) * q, 0); c.lineTo(i * q, H * .5); c.fill(); }
   }, true);
-  let bounce = null; const wedge = lam({ map: stripes, ...OFFSET }), face = new Shape();
+  let bounce = null; const wedge = steady(lam({ map: stripes, ...OFFSET })), face = new Shape();
   for (const r of track.ramps) {
     if (r.ledge) continue; // край вещи: верх уже есть, его ставит сам мир
     const list = steps(r.s, r.s + r.len, 1), up = s => r.high * clamp((s - r.s) / r.len), top = ribbon(track, list, [{ d: -edge, up, u: 0 }, { d: 0, up, u: 1.5 }, { d: edge, up, u: 3 }], { tile: 4.5 }), v = top.attributes.uv;
@@ -387,11 +391,12 @@ export function buildWorld(real, { calm = false } = {}) {
         void main(){p=uv;f=fold;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;
         #include <fog_vertex>
         }`,
-      // p.x: −1…1 вокруг, 0 дно; p.y: метры вдоль; f.x: свёрнуто ли; f.y: метров до ближайшего конца
+      // p.x: −1…1 вокруг, 0 дно; p.y: метры вдоль; f.x: свёрнуто ли; f.y: метров до ближайшего конца; dim: 1 вдали, у самой камеры .1.
+      // Кольца летят навстречу по четыре в секунду. Вблизи они во всё окно, поэтому тают: иначе это мигание
       fragmentShader: `varying vec2 p;varying vec2 f;uniform vec3 low,high,ring,line,ink,glass,road;uniform float time_;${NOISE}
         #include <fog_pars_fragment>
         float band(float v,float w,float a,float b){w=w*.75+1e-4;return smoothstep(a-w,a+w,v)*(1.-smoothstep(b-w,b+w,v));}
-        void main(){float u=abs(p.x),wy=fwidth(p.y),wu=fwidth(p.x),far=smoothstep(1.2,.25,wy),y=p.y/7.5,cell=floor(y),fy=y-cell,v=u*6.,sec=floor(v),fv=v-sec,a=1.;
+        void main(){float u=abs(p.x),wy=fwidth(p.y),wu=fwidth(p.x),far=smoothstep(1.2,.25,wy),y=p.y/7.5,cell=floor(y),fy=y-cell,v=u*6.,sec=floor(v),fv=v-sec,a=1.,dim=mix(.1,1.,smoothstep(8.,30.,vFogDepth));
           vec3 c=mix(low,high,smoothstep(0.,1.,u));c*=1.+.07*(mod(cell,2.)*2.-1.)*far;
           ${L.skin ?? ''}
           c=mix(c,line,.55*(band(fv,wu*6.,-1.,.035)+band(fv,wu*6.,.965,2.))*step(.5,v)*step(v,5.6));
@@ -399,7 +404,7 @@ export function buildWorld(real, { calm = false } = {}) {
           float win=(sec==2.||sec==4.)?band(fv,wu*6.,.16,.84)*band(fy,wy/7.5,.24,.9)*smoothstep(.97,.999,f.x):0.;float edge=(sec==2.||sec==4.)?band(fv,wu*6.,.1,.9)*band(fy,wy/7.5,.21,.93)*smoothstep(.97,.999,f.x):0.;
           c=mix(c,ring,edge*.8);c=mix(c,glass,win);a=mix(1.,.2,win);
         #endif
-          c=mix(c,ring,band(fy,wy/7.5,.04,.13)*mix(.35,.85,far));
+          c=mix(c,ring,band(fy,wy/7.5,.04,.13)*mix(.35,.85,far)*dim);
           c=mix(c,ink,band(u,wu,-1.,.014)*band(fract(p.y/3.75),wy/3.75,.2,.7)*far*.9);
           c=mix(road,c,smoothstep(0.,9.,f.y));gl_FragColor=vec4(c,a);
           #include <colorspace_fragment>
@@ -452,7 +457,7 @@ export function buildWorld(real, { calm = false } = {}) {
     const edgeOut = edge + 2.8, face = new Shape(), rock = [C(gorge.wall[1]), C(gorge.wall[0])], flow = { value: 0 };
     const cliff = (pts, deep) => { const levels = 6, base = face.p.length / 3; pts.forEach((p, i) => { for (let j = 0; j <= levels; j++) { const t = j / levels, k = j ? Math.min(1, deep / 8) * (.55 * (noise(i * 1.7 + j * 5.1, j * 2.3 + p.x) - .5) + t * .5) : 0, c = blend(rock[0], rock[1], clamp(t * 1.1 + (j % 2 ? .12 : -.08))); face.p.push(p.x + p.nx * k * 1.6, p.y - (j ? t * deep : .06), p.z + p.nz * k * 1.6); face.n.push(p.nx, .25, p.nz); face.c.push(c.r, c.g, c.b); if (i && j) { const a = base + i * (levels + 1) + j, b = a - levels - 1; face.i.push(b - 1, a - 1, b, a - 1, a, b); } } }); };
     const field = picture(512, 1024, (c, W, H) => { c.fillStyle = landing.low; c.fillRect(0, 0, W, H); c.fillStyle = landing.high; c.fillRect(0, H - 34, W, 34); c.fillRect(0, 0, W, 16); c.fillRect(0, 0, 20, H); c.fillRect(W - 20, 0, 20, H); c.strokeStyle = landing.high; c.lineWidth = 46; c.lineJoin = 'miter'; for (let i = 0; i < 4; i++) { const y = H - 150 - i * 235; c.globalAlpha = 1 - i * .16; c.beginPath(); c.moveTo(70, y + 40); c.lineTo(W / 2, y - 80); c.lineTo(W - 70, y + 40); c.stroke(); } });
-    const fieldM = lam({ map: field, ...OFFSET }), river = gorge.floor && new T.ShaderMaterial({ fog: true, uniforms: { ...T.UniformsUtils.clone(T.UniformsLib.fog), low: { value: C(gorge.floor.low) }, high: { value: C(gorge.floor.high) }, time: flow },
+    const fieldM = steady(lam({ map: field, ...OFFSET }), .35), river = gorge.floor && new T.ShaderMaterial({ fog: true, uniforms: { ...T.UniformsUtils.clone(T.UniformsLib.fog), low: { value: C(gorge.floor.low) }, high: { value: C(gorge.floor.high) }, time: flow },
       vertexShader: `varying vec2 p;
         #include <fog_pars_vertex>
         void main(){p=uv;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;
@@ -487,12 +492,17 @@ export function buildWorld(real, { calm = false } = {}) {
     if (face.p.length) mesh(face.geometry(), lam({ vertexColors: true, side: T.DoubleSide }), 'cliff');
     const beads = new T.BufferGeometry(), beadM = new T.ShaderMaterial({ uniforms: { time: { value: 0 }, tint: { value: C(ringLook.trail) } }, vertexShader: 'attribute float t;uniform float time;varying float k;void main(){k=smoothstep(.55,1.,fract(time-t/9.)*1.0)*1.;k=fract(t/9.-time);k=smoothstep(.65,1.,1.-k);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 tint;varying float k;void main(){gl_FragColor=vec4(mix(tint*.75,vec3(1.),k),1.);\n#include <colorspace_fragment>\n}' });
     beads.setAttribute('position', new T.Float32BufferAttribute(bead.p, 3)); beads.setAttribute('t', new T.Float32BufferAttribute(bead.t, 1)); beads.setIndex(bead.i); mesh(beads, beadM, 'trail');
+    if (!calm) ticks.push(t => { beadM.uniforms.time.value = t * 1.1 % 1; }); ticks.push(t => { flow.value = calm ? 0 : t * (gorge.floor?.speed ?? 1) % 900; });
+  }
+
+  /* ---------- кольца: в полёте и над дорогой ---------- */
+  if (track.rings.length) {
     // Кольца: одна сетка на все, медленно крутятся
     const hoop = ringLook.shape ?? (() => { const o = new Shape(), n = 12; for (let i = 0; i < n; i++) o.add(ring(3.2, .42, 8, 4, TAU / n), i % 2 ? ringLook.b : ringLook.a, { turn: [0, 0, i / n * TAU] }); for (let i = 0; i < 6; i++) { const q = i / 6 * TAU; o.add(new T.OctahedronGeometry(.5), i % 2 ? ringLook.a : ringLook.b, { at: [Math.cos(q) * 4.05, Math.sin(q) * 4.05, 0] }); } return o; })();
-    const hoops = new T.InstancedMesh(hoop.geometry(), new T.MeshBasicMaterial({ vertexColors: true }), track.rings.length), pose = new T.Object3D(), spots3 = track.rings.map(o => aside(track, o.s, o.d, o.up)); pose.rotation.order = 'YXZ'; hoops.name = 'ring'; group.add(hoops);
+    const hoops = new T.InstancedMesh(hoop.geometry(), melting(new T.MeshBasicMaterial({ vertexColors: true }), undefined, 4.6, 7.6), track.rings.length), pose = new T.Object3D(), spots3 = track.rings.map(o => o.road ? track.place(o.s, o.d, o.up) : aside(track, o.s, o.d, o.up)); pose.rotation.order = 'YXZ'; hoops.name = 'ring'; group.add(hoops);
     const spin = t => { spots3.forEach((p, i) => { pose.position.set(p.x, p.y, p.z); pose.rotation.set(0, -p.a, t * .7 * (i % 2 ? -1 : 1)); pose.updateMatrix(); hoops.setMatrixAt(i, pose.matrix); }); hoops.instanceMatrix.needsUpdate = true; }; spin(0); hoops.computeBoundingSphere();
     for (const p of spots3) lights.push({ x: p.x, y: p.y, z: p.z, size: 7, tint: blend(ringLook.a, '#000000', .72) });
-    if (!calm) ticks.push(t => { spin(t); beadM.uniforms.time.value = t * 1.1 % 1; }); ticks.push(t => { flow.value = calm ? 0 : t * (gorge.floor?.speed ?? 1) % 900; });
+    if (!calm) ticks.push(spin);
   }
 
   /* ---------- старт ---------- */
@@ -534,13 +544,25 @@ export function buildWorld(real, { calm = false } = {}) {
   // Тень от всего, что стоит; принимает всё, что освещено. Гонщики в тени не темнеют: их видно всегда
   group.traverse(o => { if (!o.isMesh || o.userData.still === false) return; const m = o.material; if (m.isMeshLambertMaterial) o.receiveShadow = true; o.castShadow = ['thing', 'glow', 'curb', 'ramp', 'tube', 'bowl', 'cut', 'verge', 'cliff'].includes(o.name) && !m.transparent; });
   if (theme.drift) for (const o of [].concat(theme.drift)) group.add(drift(o, breeze));
-  run(0, null); bounce?.(0, null); for (const f of ticks) f(0); group.scale.setScalar(K);
+  run(0, null); bounce?.(0, null); for (const f of ticks) f(0, live); group.scale.setScalar(K); glass.scale.setScalar(K); // живое: круг, такт и карты для тем и их шейдеров
+  const pulse = breeze.u, here = {}, was = []; let before = 0;
+  const alive = (time, race, beat = .5 + .5 * Math.cos(time * 9)) => {
+    const dt = clamp(time - before, 0, .1); before = time; live.race = race ?? null; if (race) {
+      const men = race.karts.filter(k => k.human && !k.gone), first = Math.max(0, ...(men.length ? men : race.karts).map(k => Math.floor(k.s / real.length))), lap = Math.min(LAPS - 1, first), go = lap - live.lap; live.lap += Math.sign(go) * Math.min(Math.abs(go), dt * .5);
+      race.karts.forEach((k, i) => { const s = k.s / K, old = was[i]; was[i] = s; if (i < 8) { const p = track.place(s, k.d / K, (k.up || 0) / K, here, k.lane || 0); pulse.karts_.value[i].set(p.x, p.y, p.z, clamp(k.v / 50)); }
+        if (old !== undefined && !k.lane && s > old && s - old < 20) for (const g of gates) { const far = track.wrap(g.s - old); if (far > 0 && far <= s - old) g.f(i, time, k.d / K); } });
+    }
+    live.last = clamp(live.lap - LAPS + 2); live.beat = calm ? 0 : clamp(beat); pulse.lap_.value = live.lap; pulse.last_.value = live.last; pulse.beat_.value = live.beat;
+  };
+  // Бегун вплотную к камере тает: после столкновения камера проходит прямо сквозь него, а свой карт видно всегда. Краска общая с миром: бегуну своя копия
+  const flesh = new Set(), common = new Set(), soft = new Map(); for (const o of runners) o.v.group.traverse(q => { if (q.isMesh) flesh.add(q); }); group.traverse(o => { if (o.isMesh && !flesh.has(o)) common.add(o.material); });
+  for (const o of flesh) { const m = o.material; if (Array.isArray(m) || m.isShaderMaterial || m.transparent) continue; if (!soft.has(m)) soft.set(m, melting(common.has(m) ? m.clone() : m, m)); o.material = soft.get(m); }
   return {
-    gone, group, look: { ...breeze.look, rays: FINE[track.id]?.rays ?? .4 }, sun: breeze.u.sun_.value, way: lamp.position.clone().sub(lamp.target.position).normalize(), shade: theme.shade, sky: new T.Color(theme.sky.low), fog: new T.Fog(theme.fog[0], theme.fog[1] * K, theme.fog[2] * K),
-    update(time, race) { for (const f of ticks) f(time); run(time, race); bounce?.(time, race); },
+    gone, group, glass, live, look: { ...breeze.look, rays: FINE[track.id]?.rays ?? .4 }, sun: breeze.u.sun_.value, way: lamp.position.clone().sub(lamp.target.position).normalize(), shade: theme.shade, sky: new T.Color(theme.sky.low), fog: new T.Fog(theme.fog[0], theme.fog[1] * K, theme.fog[2] * K),
+    update(time, race, beat) { alive(time, race, beat); for (const f of ticks) f(time, live); run(time, race); bounce?.(time, race); },
     dispose() {
       const seen = new Set(), drop = o => { if (o && !seen.has(o)) { seen.add(o); o.dispose(); } };
-      group.traverse(o => { drop(o.geometry); if (o.isInstancedMesh) drop(o); for (const m of [].concat(o.material ?? [])) { drop(m.map); drop(m); } if (o.isLight) o.dispose?.(); }); group.removeFromParent(); group.clear(); ticks.length = 0;
+      group.traverse(o => { drop(o.geometry); if (o.isInstancedMesh) drop(o); for (const m of [].concat(o.material ?? [])) { drop(m.map); drop(m); } if (o.isLight) o.dispose?.(); }); glass.traverse(o => { drop(o.geometry); drop(o.material); }); glass.removeFromParent(); glass.clear(); group.removeFromParent(); group.clear(); ticks.length = 0;
     },
   };
 }

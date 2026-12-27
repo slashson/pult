@@ -302,38 +302,43 @@ export class KartView {
 }
 
 /* ---------- портреты ---------- */
-let faces = null;
-// Все лица рисуем один раз своим маленьким рендером и сразу его отпускаем
-function portraits() {
-  faces = new Map(); const size = 512, gl = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(20, 1, .1, 20);
-  const back = studio(); gl.setPixelRatio(1); gl.setSize(size, size, false); gl.setClearColor(0, 0); gl.outputColorSpace = THREE.SRGBColorSpace; const sun = new THREE.DirectionalLight('#fff4dc', 2.3); sun.position.set(-2.2, 4, -4); scene.add(new THREE.HemisphereLight('#eaf4ff', '#b9a184', 2.1), sun);
-  for (const { id } of DRIVERS) {
-    const who = driver(id), geometry = join(who.hero ? [who.parts, who.arms] : who.parts), skin = toy(), root = new THREE.Group(), extra = new THREE.InstancedMesh(who.extra.shape, skin, who.extra.count); extra.frustumCulled = false; extra.visible = !who.extra.kart;
-    who.extra.move((i, ...a) => place(extra, i, ...a), { time: .28, side: 0, bob: 0, steer: 0, blink: 0 }); root.add(new THREE.Mesh(geometry, skin), extra); const text = who.decals && new THREE.Mesh(who.decals, ink(null)); if (text) root.add(text); root.rotation.y = who.hero ? -.3 : -.16; scene.add(root);
-    // Вписать целиком, с маленьким полем
-    root.updateMatrixWorld(true); geometry.computeBoundingBox(); extra.computeBoundingBox(); const b = geometry.boundingBox.clone().union(extra.boundingBox), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), far = Math.max(s.x, s.y) * .56 / Math.tan(10 * PI / 180) + .5;
-    cam.position.set(c.x * Math.cos(.16), c.y + far * .07, -far); cam.lookAt(c.x * Math.cos(.16), c.y, 0);
-    if (who.hero) { cam.position.set(0, 1.5, -3.65); cam.lookAt(0, 1.37, 0); } // боец крупно, по грудь
-    gl.render(scene, cam);
-    const cv = document.createElement('canvas'); cv.width = cv.height = size; cv.getContext('2d').drawImage(gl.domElement, 0, 0); faces.set(id, cv); scene.remove(root); geometry.dispose(); skin.dispose(); extra.dispose(); text?.material.dispose();
-  }
-  // Машины: вполоборота спереди, без гонщика
-  cam.position.set(-3.7, 2.7, -5.5); cam.lookAt(0, .62, 0);
-  for (const { id, color } of CARS) {
-    const car = carModel(id), geometry = join([car.parts, rudder(car)], FULL), axles = wheelsOf(car), skin = toy({}, null, 1, car.glow ? { value: .3 } : null), root = new THREE.Group(), wheels = new THREE.InstancedMesh(car.wheel ?? common().wheel, skin, axles.length); wheels.frustumCulled = false; paintCoat(geometry, color);
-    axles.forEach(([x, z, r], i) => place(wheels, i, x, r, z, .3, z < 0 && !car.axles ? .35 : 0, 0, r * .92, r, r)); // колёса чуть повёрнуты, а велосипед без рук стоит прямо
-    root.add(new THREE.Mesh(geometry, skin), wheels);
-    const list = [car.decals].flat().filter(Boolean), text = list.length ? new THREE.Mesh(sew(list), ink(null)) : null; if (text) root.add(text);
-    const plate = new THREE.Mesh(plateOf(id, car), new THREE.MeshBasicMaterial({ map: digits(color, null), transparent: true, polygonOffset: true, polygonOffsetFactor: -2 })); root.add(plate); scene.add(root); gl.render(scene, cam); plate.material.map.dispose(); plate.material.dispose();
-    const cv = document.createElement('canvas'); cv.width = cv.height = size; cv.getContext('2d').drawImage(gl.domElement, 0, 0); faces.set(`car:${id}`, cv); scene.remove(root); geometry.dispose(); skin.dispose(); wheels.dispose(); text?.geometry.dispose(); text?.material.dispose();
-  }
-  // Сетки гонщиков общие с картами, поэтому освобождаем только их копии в этом рендере
-  gl.dispose(); gl.forceContextLoss(); back();
+// Снимаем по одному, своим маленьким рендером. Все разом держали игру на секунды, и «Пульт» решал, что она зависла.
+const SHOTS = [...DRIVERS.filter(d => d.hero).map(d => d.id), ...CARS.map(c => `car:${c.id}`), ...DRIVERS.filter(d => !d.hero).map(d => d.id)], faces = new Map(); let booth = null;
+// Материалы общие и живут до последнего снимка: шейдер собирается один раз, а не на каждый портрет
+function openBooth() {
+  const size = 512, gl = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }), scene = new THREE.Scene(), sun = new THREE.DirectionalLight('#fff4dc', 2.3);
+  gl.setPixelRatio(1); gl.setSize(size, size, false); gl.setClearColor(0, 0); gl.outputColorSpace = THREE.SRGBColorSpace; sun.position.set(-2.2, 4, -4); scene.add(new THREE.HemisphereLight('#eaf4ff', '#b9a184', 2.1), sun);
+  return { size, gl, scene, cam: new THREE.PerspectiveCamera(20, 1, .1, 20), skin: toy(), lamp: toy({}, null, 1, { value: .3 }), text: ink(null), plate: new THREE.MeshBasicMaterial({ transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }) };
 }
+function snap(id) {
+  const { size, gl, scene, cam, skin, lamp, text, plate } = booth ??= openBooth(), root = new THREE.Group(), own = [], back = studio(), color = CARS.find(c => `car:${c.id}` === id)?.color;
+  try {
+    scene.add(root);
+    if (color) { // машина: вполоборота спереди, без гонщика
+      const car = carModel(id.slice(4)), paint = car.glow ? lamp : skin, geometry = join([car.parts, rudder(car)], FULL), axles = wheelsOf(car), wheels = new THREE.InstancedMesh(car.wheel ?? common().wheel, paint, axles.length); own.push(geometry, wheels); wheels.frustumCulled = false; paintCoat(geometry, color);
+      axles.forEach(([x, z, r], i) => place(wheels, i, x, r, z, .3, z < 0 && !car.axles ? .35 : 0, 0, r * .92, r, r)); // колёса чуть повёрнуты, а велосипед без рук стоит прямо
+      root.add(new THREE.Mesh(geometry, paint), wheels); const list = [car.decals].flat().filter(Boolean); if (list.length) { const g = sew(list); own.push(g); root.add(new THREE.Mesh(g, text)); }
+      plate.map = digits(color, null); own.push(plate.map); root.add(new THREE.Mesh(plateOf(id.slice(4), car), plate)); cam.position.set(-3.7, 2.7, -5.5); cam.lookAt(0, .62, 0);
+    } else {
+      const who = driver(id), geometry = join(who.hero ? [who.parts, who.arms] : who.parts), extra = new THREE.InstancedMesh(who.extra.shape, skin, who.extra.count); own.push(geometry, extra); extra.frustumCulled = false; extra.visible = !who.extra.kart;
+      who.extra.move((i, ...a) => place(extra, i, ...a), { time: .28, side: 0, bob: 0, steer: 0, blink: 0 }); root.add(new THREE.Mesh(geometry, skin), extra); if (who.decals) root.add(new THREE.Mesh(who.decals, text)); root.rotation.y = who.hero ? -.3 : -.16;
+      if (who.hero) { cam.position.set(0, 1.5, -3.65); cam.lookAt(0, 1.37, 0); } // боец крупно, по грудь
+      else { // остальных вписываем целиком, с маленьким полем
+        geometry.computeBoundingBox(); extra.computeBoundingBox(); const b = geometry.boundingBox.clone().union(extra.boundingBox), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), far = Math.max(s.x, s.y) * .56 / Math.tan(10 * PI / 180) + .5;
+        cam.position.set(c.x * Math.cos(.16), c.y + far * .07, -far); cam.lookAt(c.x * Math.cos(.16), c.y, 0);
+      }
+    }
+    gl.render(scene, cam); const cv = document.createElement('canvas'); cv.width = cv.height = size; cv.getContext('2d').drawImage(gl.domElement, 0, 0); faces.set(id, cv);
+  } finally { scene.remove(root); for (const o of own) o.dispose(); back(); } // сетки гонщиков общие с картами, поэтому освобождаем только свои копии
+  if (SHOTS.every(q => faces.has(q))) { for (const m of [skin, lamp, text, plate]) m.dispose(); gl.dispose(); gl.forceContextLoss(); booth = null; }
+}
+export const iconReady = id => faces.has(id) || !SHOTS.includes(id);
+// Снять заранее ещё один портрет, если остались. Звать раз в несколько кадров, пока люди в меню
+export function cookIcon() { const id = SHOTS.find(q => !faces.has(q)); if (id) try { snap(id); } catch { faces.set(id, null); } }
 // Портрет анфас, фон прозрачный. Каждый раз новый холст (его ставят в разметку), но рисуется он из готового: быстро
 export function driverIcon(id, size = 128) {
-  if (!faces) portraits(); const c = document.createElement('canvas'); c.width = c.height = Math.round(size); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
-  let from = faces.get(id) ?? faces.get('pelmen'); // уменьшаем вдвое за раз: края остаются гладкими
+  if (!SHOTS.includes(id)) id = 'pelmen'; if (!faces.has(id)) snap(id); const c = document.createElement('canvas'); c.width = c.height = Math.round(size); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+  let from = faces.get(id); // уменьшаем вдвое за раз: края остаются гладкими
   while (from.width > size * 2) { const h = document.createElement('canvas'); h.width = h.height = from.width / 2; h.getContext('2d').drawImage(from, 0, 0, h.width, h.width); from = h; }
   x.drawImage(from, 0, 0, c.width, c.height); return c;
 }

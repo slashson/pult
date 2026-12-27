@@ -20,7 +20,7 @@ html, body { height: 100%; overflow: hidden; background: #120c22; touch-action: 
 /* Стучат или трут: подпись не прячется, палец всё равно прыгает. Значок показывает движение сам */
 .card.tap > *, .card.rub > * { opacity: 1; }
 .card.tap .mark svg { animation: knock .32s ease-in-out infinite alternate; } @keyframes knock { to { transform: scale(.8); } }
-.card.rub .mark svg { animation: wipe .3s ease-in-out infinite alternate; } @keyframes wipe { from { transform: translateX(-26px); } to { transform: translateX(26px); } }
+.card.lone h2 { display: none; } .card.lone .mark svg { width: auto; height: 121px; } .card.rub .mark svg { animation: wipe .3s ease-in-out infinite alternate; } @keyframes wipe { from { transform: translateX(-26px); } to { transform: translateX(26px); } }
 @media (prefers-reduced-motion: reduce) { .card.ready .mark svg { animation: none; } }
 /* Ползунок над пальцем: капсула и бегунок. Ход бегунка от середины до края 56 */
 #slider { position: absolute; left: 0; top: 0; width: 184px; height: 56px; margin: -28px 0 0 -92px; border-radius: 28px; background: rgb(18 12 34 / .8); box-shadow: inset 0 0 0 3px var(--text-primary); opacity: 0; pointer-events: none; transition: opacity 90ms linear; }

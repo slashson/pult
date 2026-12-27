@@ -35,12 +35,13 @@ function card(el, { mark, title = '', text = '' }, state = '') {
   const [icon, h, p] = el.children; icon.innerHTML = MARKS[mark](); h.textContent = title; p.textContent = text; p.hidden = !text;
 }
 // Чем сбить дебафф: need это шаг, который ждут сейчас, why что повисло
-const RID = { rain: ['Стучи!', 'Тапай быстро, разгони тучу'], jam: ['Протри!', 'Три пальцем вбок, туда-сюда'], magnet: ['Стукни дважды!', 'И сразу смахни вверх'] }, mash = () => d.need === 'tap' || d.need === 'rub';
+// Варенью и туче хватает одной иконки, она дёргается
+const RID = { rain: ['', ''], jam: ['', ''], magnet: ['Стукни дважды!', 'И сразу смахни вверх'] }, mash = () => d.need === 'tap' || d.need === 'rub';
 function look() {
-  const play = d.kind === 'race', need = !play ? null : d.need === 'rub' ? 'side' : MARKS[d.need] ? d.need : null, [title, text] = d.why === 'magnet' && need === 'up' ? ['Рви вверх!', 'Смахни вверх'] : RID[d.why] ?? ['Стряхни!', 'Смахивай по стрелкам'];
+  const play = d.kind === 'race', need = !play ? null : d.need === 'rub' ? 'move' : MARKS[d.need] ? d.need : null, [title, text] = d.why === 'magnet' && need === 'up' ? ['Рви вверх!', 'Смахни вверх'] : RID[d.why] ?? ['Стряхни!', 'Смахивай по стрелкам'];
   stage.classList.toggle('whole', !play); stage.style.setProperty('--c', color);
   if (play) card(left, d.fly ? { mark: 'all', title: 'Лети!', text: 'Куда палец, туда и летишь. Отпусти: зависнет' } : { mark: 'move', title: 'Руль', text: 'Веди пальцем вбок. Газ сам' });
-  card(right, !play ? d : need ? { mark: need, title, text } : { mark: 'tap', title: 'Предмет', text: 'Коснись: вперёд. Смахни вниз: назад, вбок: толчок' }, need ? `ready${mash() ? ` ${d.need}` : ''}` : '');
+  card(right, !play ? d : need ? { mark: need, title, text } : { mark: 'tap', title: 'Предмет', text: 'Коснись: вперёд. Смахни вниз: назад, вбок: толчок' }, need ? `ready${mash() ? ` ${d.need}` : ''}${title ? '' : ' lone'}` : '');
 }
 Phone.on('data', next => {
   if (!next) return;

@@ -1,26 +1,30 @@
 // «Квартира DiMos»: игрушечные машинки в настоящей квартире. Комнаты и мебель сняты с фото, двери шире, чтобы проехать туда и обратно.
-// Едем по самой мебели и прыгаем с неё: столешница, табурет, дверца духовки, рабочий стол, кровать, обеденный стол, вторая кровать.
-// Здесь верх вещей, края, пол, стены и бегуны. Комнаты в dimos-rooms.js, свет и шейдеры в dimos-light.js, детали и рисунки в dimos-kit.js.
+// Едем по самой мебели и прыгаем с неё: дверца духовки, табурет, столешница, в окно на снежную крышу, в другое окно на рабочий стол, кровать,
+// обеденный стол, через балконную дверь на террасу и в окно спальни на вторую кровать.
+// Здесь верх вещей, края, пол, стены, бегуны и что видно с камеры. Комнаты в dimos-rooms.js, улица в dimos-street.js, свет и шейдеры в dimos-light.js, детали и рисунки в dimos-kit.js.
 // Всё в метрах квартиры: x на восток, z на юг, y от пола. Проезд проверен по треугольникам: над дорогой пусто на 8.5 метра макета.
 import { T, PI, TAU, C, blend, mix, smooth, Shape, ball, cyl, cube, ring, aside, paved, ribbon, steps } from './world-kit.js';
-import { M, X0, Y0, FLOOR, HIGH, EDGE, NORTH, EAST, NICHE, BEVEL, COUNTER, OVEN, DESK, BED1, TABLE, BED, SHEET, MATT, CLOTH, GLOSS, METAL, Toy, toy, mesh, mesh as sew, Cards, sheet, wall, frame, gift, sock, stick, dust, pillow, water, slipper, shoe as footwear, plushie, duckling, food, join } from './dimos-kit.js';
-import { AIR, BEAT, S, L, B, ARCH, TV, SONY, mirror, bulbs, film, night, pools, rays } from './dimos-light.js';
-import * as ROOM from './dimos-rooms.js';
+import { steady } from './polish.js';
+import { M, X0, Y0, FLOOR, HIGH, EDGE, NORTH, EAST, NICHE, BEVEL, COUNTER, OVEN, DESK, BED1, TABLE, BED, SHEET, MATT, CLOTH, GLOSS, METAL, outside, Toy, toy, mesh, mesh as sew, Cards, sheet, wall, frame, gift, sock, stick, dust, pillow, water, slipper, shoe as footwear, plushie, duckling, food, join } from './dimos-kit.js';
+import { AIR, BEAT, S, L, B, ARCH, TV, SONY, SIDES, PIANO, mirror, bulbs, film, heaven, night, pools, rays } from './dimos-light.js';
+import { show } from './dimos-show.js';
+import { cat } from './dimos-cat.js';
+import { play, wreath, melt } from './dimos-play.js';
+import * as INDOORS from './dimos-rooms.js';
+import * as STREET from './dimos-street.js';
 
 const shady = (c, k = .22) => [blend(c, '#2f2540', k), C(c)];
 
 /* ---------- бегуны и то, что стоит на дороге ---------- */
-const robot = toy(o => { // робот-пылесос, ездит вперёд к +z
-  o.of(GLOSS).cyl(0, 0, .082, .008, .04, ['#1a1a20', '#3a3a44'], .082, 30).cyl(0, 0, .078, .04, .048, ['#e8e8ec', '#ffffff'], .07, 30).cyl(0, 0, .03, .048, .058, '#2a2a32', .028, 20).of(METAL).put(ring(.079 * M, .003 * M, 5, 34), '#c8ccd6', 0, .04, 0, [PI / 2, 0, 0]).of(MATT); for (const k of [-1, 1]) o.cyl(k * .05, .01, .016, 0, .02, '#111115', .016, 10); });
-const brush = toy(o => { for (let i = 0; i < 3; i++) o.rod([0, .006, 0], [Math.cos(i * 2.1) * .04, .003, Math.sin(i * 2.1) * .04], .0035, '#e8c84a', 4); });
-function mover(w, { kind = 'slipper' } = {}) {
-  const g = new T.Group(), { solid, glass, only } = paints(w), room = kind === 'robot' ? 3 : 1, mesh = (...v) => only(sew(...v), room); // чего не видно, того не рисуем
+// снежный ком: скатали и катают поперёк крыши. Комки налипли, поэтому видно, как он вертится
+const snowball = toy(o => { o.of(CLOTH).ball(0, 0, 0, .074, (x, y, z) => blend('#b9c9ea', '#ffffff', .55 + .45 * Math.sin(x * 2.1 + z * 1.3) * Math.sin(y * 1.9 - z)), 1, 22); for (let i = 0; i < 26; i++) { const y = 1 - (i + .5) / 13, r = Math.sqrt(1 - y * y), a = i * 2.4; o.ball(Math.cos(a) * r * .064, y * .064, Math.sin(a) * r * .064, .018 + i % 4 * .004, ['#a9bbe4', '#ffffff'], .8, 7); } });
+function mover(w, m = {}) {
+  const { kind = 'slipper' } = m;
+  const g = new T.Group(), { solid, near, glass, only } = paints(w), room = kind === 'snowball' ? 5 : 1, mesh = (...v) => only(sew(...v), room); // чего не видно, того не рисуем
   if (kind === 'slipper') { const o = mesh(slipper(), solid); o.scale.setScalar(1.1); g.add(o); return { group: g, pose(d, way, time) { o.rotation.y = PI / 2 * Math.max(-1, Math.min(1, way * 3)); o.position.y = w.calm ? .1 : .1 + Math.abs(Math.sin(time * 7)) * .55 * Math.abs(way); o.rotation.x = w.calm ? 0 : -Math.sin(time * 7) * .16 * Math.abs(way); } }; }
-  if (kind === 'robot') {
-    const body = new T.Group(), o = mesh(robot, solid), q = mesh(brush, solid), eye = new T.Mesh(new T.CylinderGeometry(.012 * M, .012 * M, .004 * M, 14), new T.MeshBasicMaterial({ color: '#4ff0a0' })); q.position.set(.06 * M, 0, .055 * M); eye.position.set(0, .06 * M, 0); body.add(o, q, eye); g.add(body);
-    return { group: g, pose(d, way, time) { body.rotation.y = PI / 2 * Math.max(-1, Math.min(1, way * 3)); q.rotation.y = w.calm ? time : time * 9; eye.material.color.setRGB(.2, .55 + .4 * Math.sin(time * 3), .4); body.position.y = w.calm ? 0 : Math.abs(Math.sin(time * 19)) * .04; } };
-  }
-  const f = food(kind), body = new T.Group(); g.add(body); body.add(mesh(f.solid, solid)); if (f.glass) { const q = mesh(f.glass, glass, 'glass'); q.renderOrder = 2; body.add(q); } const flame = f.lit && mesh(f.lit, new T.MeshBasicMaterial({ vertexColors: true }), 'flame'); if (flame) body.add(flame);
+  if (kind === 'paw') return (w.cat ??= cat(w, { solid, near, only: q => only(q, 4) })).arm(m);
+  if (kind === 'snowball') { const o = mesh(snowball, solid), r = .079 * M; o.position.y = r; g.add(o); return { group: g, pose(d) { o.rotation.z = -d / r; } }; }
+  const f = food(kind), body = new T.Group(); g.add(body); body.add(mesh(f.solid, near)); if (f.glass) { const q = mesh(f.glass, glass, 'glass'); q.renderOrder = 2; body.add(q); } const flame = f.lit && mesh(f.lit, melt(new T.MeshBasicMaterial({ vertexColors: true })), 'flame'); if (flame) body.add(flame);
   // Задели: вещь качается и встаёт на место. hit: секунд с удара, way: куда толкнули
   return { group: g, pose(d, way, time, hit = 99) { const k = hit < 2.2 ? Math.sin(hit * 15) * Math.exp(-hit * 2.4) * (w.calm ? .08 : .3) : 0; body.rotation.set(k * .5, 0, k * (way || 1)); if (flame && !w.calm) flame.scale.y = 1 + .06 * Math.sin(time * 9) + .04 * Math.sin(time * 23); } };
 }
@@ -52,56 +56,56 @@ const DRAW = {
   mat(c, n) { c.fillStyle = '#20222e'; c.fillRect(0, 0, n, n); for (let i = 0; i < 2400; i++) { c.fillStyle = i % 2 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.2)'; c.fillRect(i * 131 % n, i * 89 % n, 3, 2); } for (let k = 0; k < 9; k++) { c.strokeStyle = k % 3 ? 'rgba(96,130,220,.2)' : 'rgba(120,220,230,.26)'; c.lineWidth = 3; c.beginPath(); for (let x = 0; x <= n; x += 16) c.lineTo(x, (k + .5) * n / 9 + Math.sin(x / n * TAU + k * .9) * n * .06 + Math.sin(x / n * TAU * 2 + k) * n * .025); c.stroke(); } },
   // рождественская дорожка на обеденном столе
   runner(c, n) { c.fillStyle = '#8e1c28'; c.fillRect(0, 0, n, n); for (let i = 0; i < 1500; i++) { c.fillStyle = i % 2 ? 'rgba(255,200,190,.07)' : 'rgba(40,0,8,.16)'; c.fillRect(i * 173 % n, i * 101 % n, 7, 2); } c.fillStyle = '#efe2cc'; for (const y of [.03, .47, .53, .97]) c.fillRect(0, y * n - 4, n, 8); const star = (x, y, r) => { c.save(); c.translate(x, y); c.strokeStyle = '#efe2cc'; c.lineWidth = r * .22; for (let k = 0; k < 4; k++) { c.rotate(PI / 4); c.beginPath(); c.moveTo(-r, 0); c.lineTo(r, 0); c.stroke(); for (const u of [-1, 1]) { c.beginPath(); c.moveTo(u * r * .5, -r * .26); c.lineTo(u * r * .76, 0); c.lineTo(u * r * .5, r * .26); c.stroke(); } } c.restore(); }; for (let i = 0; i < 2; i++) star((i + .5) * n / 2, n * .25, n * .15); for (let i = 0; i < 8; i++) { c.fillStyle = '#efe2cc'; c.save(); c.translate((i + .5) * n / 8, n * .75); c.beginPath(); c.moveTo(0, -n * .13); c.lineTo(n * .045, 0); c.lineTo(0, n * .13); c.lineTo(-n * .045, 0); c.fill(); c.restore(); } },
-  // жёлтое махровое полотенце
-  terry(c, n) { c.fillStyle = '#e6c04a'; c.fillRect(0, 0, n, n); for (let i = 0; i < 6000; i++) { c.fillStyle = i % 2 ? 'rgba(255,246,190,.34)' : 'rgba(150,100,10,.16)'; c.beginPath(); c.arc(i * 197 % n, i * 113 % n, 3 + i % 3, 0, 7); c.fill(); } c.fillStyle = 'rgba(255,250,220,.75)'; for (const y of [.1, .16, .84, .9]) c.fillRect(0, y * n, n, n * .025); },
+  // снег: голубые ямки, белые комки
+  snow(c, n) { c.fillStyle = '#e6eefb'; c.fillRect(0, 0, n, n); const dot = (i, r, tone) => { const x = i * 211 % n, y = i * 149 % n; for (const u of [-n, 0, n]) for (const v of [-n, 0, n]) { if (x + u < -r || x + u > n + r || y + v < -r || y + v > n + r) continue; const g = c.createRadialGradient(x + u, y + v, 0, x + u, y + v, r); g.addColorStop(0, tone); g.addColorStop(1, tone.replace(/[\d.]+\)$/, '0)')); c.fillStyle = g; c.fillRect(x + u - r, y + v - r, r * 2, r * 2); } }; for (let i = 0; i < 90; i++) dot(i * 7 + 3, 40 + i % 7 * 14, i % 2 ? 'rgba(255,255,255,.5)' : 'rgba(150,176,226,.26)'); for (let i = 0; i < 700; i++) dot(i * 3 + 1, 5 + i % 5 * 2, i % 3 ? 'rgba(255,255,255,.8)' : 'rgba(120,150,210,.3)'); },
+  // накатанная колея: по две шины с ёлочкой, u поперёк дороги от края до края
+  trail(c, n) { c.fillStyle = '#d3def2'; c.fillRect(0, 0, n, n); for (let i = 0; i < 2600; i++) { c.fillStyle = i % 2 ? 'rgba(255,255,255,.4)' : 'rgba(120,148,204,.16)'; c.beginPath(); c.arc(i * 197 % n, i * 113 % n, 2 + i % 4, 0, 7); c.fill(); }
+    for (const [x, w] of [[.17, .05], [.275, .05], [.43, .056], [.545, .056], [.7, .05], [.81, .05]]) { const X = x * n, W = w * n, g = c.createLinearGradient(X, 0, X + W, 0); g.addColorStop(0, 'rgba(96,122,184,.0)'); g.addColorStop(.16, 'rgba(96,122,184,.5)'); g.addColorStop(.84, 'rgba(96,122,184,.34)'); g.addColorStop(1, 'rgba(255,255,255,.7)'); c.fillStyle = g; c.fillRect(X, 0, W * 1.08, n); c.strokeStyle = 'rgba(238,245,255,.75)'; c.lineWidth = n * .008; const m = 24, q = n / m; for (let j = -1; j <= m; j++) { c.beginPath(); c.moveTo(X + W * .14, (j + .75) * q); c.lineTo(X + W * .5, (j + .25) * q); c.lineTo(X + W * .86, (j + .75) * q); c.stroke(); } } },
   // коричневый ворсистый ковёр
   rug(c, n) { c.fillStyle = '#3d3029'; c.fillRect(0, 0, n, n); for (let i = 0; i < 5200; i++) { const x = i * 223 % n, y = i * 157 % n; c.strokeStyle = ['rgba(120,98,84,.5)', 'rgba(24,16,14,.5)', 'rgba(86,68,58,.6)'][i % 3]; c.lineWidth = 3; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 9 - i % 19, y + 13); c.stroke(); } },
 };
 let kept = null; // у каждого мира свои материалы
 const paints = w => {
-  if (kept?.w.deref() === w) return kept; const make = (o, d) => { const m = w.lam(o); m.defines = { [d]: 1 }; return m; }, cloth = { vertexColors: true, side: T.DoubleSide }, map = new Map(), pic = k => map.get(k) ?? map.set(k, tile(DRAW[k], ['board', 'check', 'mat', 'runner', 'terry', 'stone'].includes(k) ? 512 : 1024)).get(k), top = (k, d) => make({ map: pic(k), ...cloth }, d);
-  return kept = { w: new WeakRef(w), only: sight(), solid: w.lam({ vertexColors: true }), glass: make({ vertexColors: true, transparent: true, side: T.DoubleSide, depthWrite: false }, 'GLASS'), mirror: make({ vertexColors: true }, 'MIRROR'), bright: new T.MeshBasicMaterial({ vertexColors: true }),
-    floor: make({ map: pic('floor'), vertexColors: true, transparent: true, depthWrite: false }, 'FLOOR'), ...Object.fromEntries(['stone', 'desk', 'table', 'board'].map(k => [k, top(k, 'SATIN')])), ...Object.fromEntries(['waffle', 'quilt', 'plaid', 'rug', 'check', 'mat', 'runner', 'terry'].map(k => [k, top(k, 'PLUSH')])) };
+  if (kept?.w.deref() === w) return kept; const make = (o, d) => { const m = w.lam(o); m.defines = { [d]: 1 }; return m; }, cloth = { vertexColors: true, side: T.DoubleSide }, map = new Map(), pic = k => map.get(k) ?? map.set(k, tile(DRAW[k], ['board', 'check', 'mat', 'runner', 'snow', 'stone'].includes(k) ? 512 : 1024)).get(k), top = (k, kind) => { const m = make({ map: pic(k), ...cloth }, 'TOP'), dress = m.onBeforeCompile; m.userData.kind = kind; m.onBeforeCompile = (s, gl) => { dress.call(m, s, gl); s.uniforms.top_ = { value: kind }; }; return m; };
+  return kept = { w: new WeakRef(w), only: sight(), solid: w.lam({ vertexColors: true }), near: make({ vertexColors: true }, 'NEAR'), glass: make({ vertexColors: true, transparent: true, side: T.DoubleSide, depthWrite: false }, 'GLASS'), mirror: make({ vertexColors: true }, 'MIRROR'), bright: new T.MeshBasicMaterial({ vertexColors: true }),
+    floor: make({ map: pic('floor'), vertexColors: true, transparent: true, depthWrite: false }, 'FLOOR'), ...Object.fromEntries(['stone', 'desk', 'table', 'board'].map(k => [k, top(k, 0)])), ...Object.fromEntries(['waffle', 'quilt', 'plaid', 'rug', 'check', 'mat', 'runner', 'snow', 'trail'].map(k => [k, k === 'plaid' ? steady(top(k, 1)) : top(k, { mat: 2, snow: 3, trail: 3 }[k] ?? 1)])) }; // узор пледа крупный: рядом с дорогой он спокойнее
 };
 
 /* ---------- по чему едем ---------- */
 const TOPS = [ // [x0, z0, x1, z1, высота, чем покрыто, метров на рисунок, край вещей]
   [4.2, NORTH, 7.55, .6, COUNTER, 'stone', .9, 'counter'], [4.2, .6, 5.27, 2.12, COUNTER, 'stone', .9, 'counter'], [.12, .5, 3.25, 2.24, DESK, 'desk', 1.4, 'desk'], [.1, 2.6, 1.945, 5.28, BED1, 'waffle', .62, 'bed1'],
-  [.4, 7, 1.68, 9.6, TABLE, 'table', 1.1, 'table'], [5.95, 10.26, 8.4, 12.2, BED, 'quilt', .62, 'bed2'], [5.27, 1.3, 6.02, 2.15, OVEN], [5.1, 2.15, 6.02, 2.84, OVEN]]; // последние два: табурет и дверца духовки, верх у них свой
+  [.4, 7, 1.68, 9.6, TABLE, 'table', 1.1, 'table'], [5.95, 10.26, 8.4, 12.2, BED, 'quilt', .62, 'bed2'], [5.27, 1.3, 6.1, 2.15, OVEN], [5.1, 2.15, 6.1, 2.84, OVEN], [5.15, NORTH - .12, 6.2, NORTH, COUNTER]]; // последние три: табурет, дверца духовки и подоконник кухни, верх у них свой
 const topAt = (x, z, gap = .02) => TOPS.find(([x0, z0, x1, z1]) => x > x0 - gap && x < x1 + gap && z > z0 - gap && z < z1 + gap);
-const spotAt = (track, s, d = 0, out = {}) => { const p = aside(track, s, d, track.shelf(s), out); p.X = p.x / M + X0; p.Z = p.z / M + Y0; p.h = topAt(p.X, p.Z)?.[4] ?? 0; return p; };
+const spotAt = (track, s, d = 0, out = {}) => { const p = aside(track, s, d, track.shelf(s), out); p.X = p.x / M + X0; p.Z = p.z / M + Y0; p.h = topAt(p.X, p.Z)?.[4] ?? (outside(p.X, p.Z) ? (p.y - FLOOR) / M : 0); return p; }; // снег на улице лежит вровень с дорогой
 const flatAt = (track, s) => { const p = spotAt(track, s); return Math.abs(p.y - p.h * M) < .06; }; // дорога лежит на вещи, а не поднимается
-// Подъём на вторую кровать: единственное место, где лежать не на чем. Там свисает плед
+// Подъём, который ни на чём не лежит: с табурета на столешницу. Там доска
 const climbs = track => { const out = [], n = Math.round(track.length / 2); let from = null; for (let i = 0; i <= n; i++) { const s = i * 2, up = s < track.length && !flatAt(track, s) && paved(track, s); if (up && from === null) from = s; if (!up && from !== null) { if (s - from > 24) out.push([Math.max(0, from - 5), Math.min(track.length, s + 3)]); from = null; } } return out; };
-// Там, где дорога чуть ниже верха кровати, матрас продавлен по дороге
-const press = track => { const at = []; track.lanes.forEach(b => { for (let i = 0; i < b.x.length; i++) { const s = b.s + i / b.count * b.len, x = b.x[i] / M + X0, z = b.z[i] / M + Y0, t = topAt(x, z, .35), y = b.y[i] + track.shelf(s, b.i); if (t?.[5] === 'quilt' && y < t[4] * M - .02 && y > .4) at.push([b.x[i], b.z[i], y, (b.i ? b.edge : EDGE) + 1.6]); } });
-  return (x, z, y) => { let low = y; for (const [a, b, h, e] of at) { const d = Math.hypot(x - a, z - b); if (d < e + 5) low = Math.min(low, mix(h - .1, y, smooth(d, e, e + 5))); } return low; }; };
-const dent = (g, hole, h) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), x = p.getX(i) - X0 * M, z = p.getZ(i) - Y0 * M; p.setY(i, y - (h * M - hole(x, z, h * M)) * Math.min(1, Math.max(0, y / (h * M)))); } g.computeVertexNormals(); return g; };
 // Верх столов и кроватей: рисунок в метрах квартиры, края темнее
-function tops(w, lay, hole) {
+function tops(w, lay) {
   const m = paints(w);
   TOPS.forEach(([x0, z0, x1, z1, h, k, size], q) => {
-    if (!k) return; const soft = m[k].defines.PLUSH, r = soft ? .035 : 0, n = k === 'quilt' ? 64 : 12, W = x1 - x0 - r * 2, D = z1 - z0 - r * 2, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, g = q === 1 ? new T.ShapeGeometry(new T.Shape(BEVEL.map(([x, z]) => new T.Vector2((x - mx) * M, (mz - z) * M)))).rotateX(-PI / 2) : new T.PlaneGeometry(W * M, D * M, n, n).rotateX(-PI / 2), p = g.attributes.position, uv = g.attributes.uv, c = [];
+    if (!k) return; const soft = m[k].userData.kind > 0, r = soft ? .035 : 0, n = 12, W = x1 - x0 - r * 2, D = z1 - z0 - r * 2, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, g = q === 1 ? new T.ShapeGeometry(new T.Shape(BEVEL.map(([x, z]) => new T.Vector2((x - mx) * M, (mz - z) * M)))).rotateX(-PI / 2) : new T.PlaneGeometry(W * M, D * M, n, n).rotateX(-PI / 2), p = g.attributes.position, uv = g.attributes.uv, c = [];
     for (let i = 0; i < p.count; i++) { const x = p.getX(i) / M, z = p.getZ(i) / M, e = Math.min(W / 2 - Math.abs(x), D / 2 - Math.abs(z)), t = q < 2 ? 1 : .8 + .2 * smooth(e, 0, .25); uv.setXY(i, (x + mx) / size, -(z + mz) / size); c.push(t, t, t); }
-    g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.translate(mx * M, h * M, mz * M); lay(k, k === 'quilt' ? dent(g, hole, h) : g);
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.translate(mx * M, h * M, mz * M); lay(k, g);
   });
 }
 // Плоский кусок ткани или доска. x0…z1 до поворота вокруг середины, h: на чём лежит, tone: чем темнить
 const patch = (x0, z0, x1, z1, h, size, turn = 0, tone = 1) => { const g = new T.PlaneGeometry((x1 - x0) * M, (z1 - z0) * M, 8, 8), uv = g.attributes.uv, c = []; for (let i = 0; i < uv.count; i++) { const e = Math.min(uv.getX(i), 1 - uv.getX(i), uv.getY(i), 1 - uv.getY(i)), t = tone * (e < .01 ? .72 : 1); c.push(t, t, t); uv.setXY(i, uv.getX(i) * (x1 - x0) / size, uv.getY(i) * (z1 - z0) / size); } g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); return g.rotateX(-PI / 2).rotateY(turn).translate((x0 + x1) / 2 * M, h * M, (z0 + z1) / 2 * M); };
 const hang = (x0, x1, z, h, long, size, way) => { const g = new T.PlaneGeometry((x1 - x0) * M, long * M, 6, 6), uv = g.attributes.uv, p = g.attributes.position, c = []; for (let i = 0; i < p.count; i++) { const t = .5 - p.getY(i) / M / long, k = 1 - .3 * t; uv.setXY(i, uv.getX(i) * (x1 - x0) / size, uv.getY(i) * long / size); p.setZ(i, (.012 + .03 * Math.sin(t * 2.2)) * M); c.push(k, k, k); } g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); if (way < 0) g.rotateY(PI); g.translate((x0 + x1) / 2 * M, (h - long / 2) * M, z * M); g.computeVertexNormals(); return g; };
-// Полоса вдоль дороги с боками до пола: свисающий плед, полотенце, доска у края. lane: по какой полосе, thick: толщина вместо свисания, half: полширины
-function strip(track, from, to, { lane = 0, half = EDGE, size = .8, thick = 0, off }) {
-  const b = track.lanes[lane], y = s => track.at(s, {}, lane).y + track.shelf(s, lane), up = s => track.shelf(s, lane), down = s => thick ? up(s) - thick : up(s) - y(s) + FLOOR + .02, puff = s => up(s) + 1.2 + .2 * Math.sin(s * .5), list = steps(from, to, thick ? 1 : 1.4), e = half;
-  const row = thick ? [[-e, down, .55], [-e, up, .9], [-e + .5, up, 1], [e - .5, up, 1], [e, up, .9], [e, down, .55]] : [[-e - 3, down, .5], [-e - 2.2, s => Math.max(down(s), up(s) - .5), .72], [-e - 1.4, puff, 1], [-e - .6, puff, 1], [-e, up, .74], [-e + 1.2, up, 1], [0, up, 1], [e - 1.2, up, 1], [e, up, .74], [e + .6, puff, 1], [e + 1.4, puff, 1], [e + 2.2, s => Math.max(down(s), up(s) - .5), .72], [e + 3, down, .5]];
-  const g = ribbon(track, list, row.map(([d, q, t]) => ({ d, up: q, u: d / (size * M), c: new T.Color(t, t, t) })), { tile: size * M, lift: .04, lane }); g.computeVertexNormals(); return g.translate(-off[0], -off[1], -off[2]);
+// Доска вдоль дороги: from и to по кругу, half полширины, thick толщина
+function strip(track, from, to, { half = EDGE, size = .8, thick = 1, off }) {
+  const up = s => track.shelf(s), low = s => up(s) - thick, e = half, row = [[-e, low, .55], [-e, up, .9], [-e + .5, up, 1], [e - .5, up, 1], [e, up, .9], [e, low, .55]];
+  const g = ribbon(track, steps(from, to, 1), row.map(([d, q, t]) => ({ d, up: q, u: d / (size * M), c: new T.Color(t, t, t) })), { tile: size * M, lift: .04 }); g.computeVertexNormals(); return g.translate(-off[0], -off[1], -off[2]);
 }
-// Взлёт сделан из того, что лежит под ногами: коврик у двери, коробка от пиццы, подарок. Картинка с листа art, бока сплошные
-function takeoffs(w, art, o, off) {
-  const { track } = w, looks = [['doormat', '#1b191c'], ['pizza', '#b98d58'], ['wrap', '#7d1822']]; let n = 0;
-  for (const r of track.ramps) { if (!r.fly) continue; const [cell, tone] = looks[n++ % 3], up = s => r.high * Math.max(0, Math.min(1, (s - r.s) / r.len)), list = steps(r.s, r.s + r.len, 1.6), e = EDGE + .3, home = g => g.translate(-off[0], -off[1], -off[2]);
+// Взлёт сделан из того, что лежит под ногами: коврик у двери, поддон на крыше, коробка от пиццы, санки. Картинка с листа art, бока сплошные
+const TAKEOFF = { hall: ['doormat', '#1b191c'], roof: ['pallet', '#7a5a3a'], living: ['pizza', '#b98d58'], yard: ['sled', '#7d1822'] };
+function takeoffs(w, art, off) {
+  const { track } = w, made = {};
+  for (const r of track.ramps) { if (!r.fly) continue; const at = spotAt(track, r.s + r.len / 2), room = homeAt(at.X, at.Z), [cell, tone] = TAKEOFF[room] ?? TAKEOFF.living, o = made[room] ??= new Toy(), up = s => r.high * Math.max(0, Math.min(1, (s - r.s) / r.len)), list = steps(r.s, r.s + r.len, 1.6), e = EDGE + .3, home = g => g.translate(-off[0], -off[1], -off[2]);
     const g = ribbon(track, list, [-e, -e / 3, e / 3, e].map(d => ({ d, up, u: .5 + d / e / 2 })), { tile: r.len, lift: .05 }), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) - r.s / r.len); art.skin(cell, home(g), 0, 0, 0);
     const side = home(ribbon(track, list, [{ d: -e, up: -.05 }, { d: -e, up }], { lift: .04 })), other = home(ribbon(track, list, [{ d: e, up }, { d: e, up: -.05 }], { lift: .04 })); for (const q of [side, other]) { q.computeVertexNormals(); o.put(q, tone); }
     const s = r.s + r.len, p = [[-e, -.05], [e, -.05], [e, r.high], [-e, r.high]].map(([d, h]) => aside(track, s, d, h + .04, {})), back = new T.BufferGeometry(); back.setAttribute('position', new T.Float32BufferAttribute(p.flatMap(q => [q.x, q.y, q.z]), 3)); back.setIndex([0, 2, 1, 0, 3, 2]); back.computeVertexNormals(); o.put(home(back), blend(tone, '#ffffff', .12)); }
+  return made;
 }
 
 /* ---------- края: вместо бортика вещи, которым тут место, и гирлянда ---------- */
@@ -178,7 +182,18 @@ const barbell = item(.3, .11, o => { o.of(METAL).put(cyl(.014 * M, .014 * M, .14
 const tie = c => item(.09, .08, o => o.of(CLOTH).put(ring(.026 * M, .008 * M, 6, 18), c, 0, .009, 0, lie, [1, 1.15, 1]));
 const loop = (c, n = 3) => item(.17, .15, o => { o.of(GLOSS); for (let i = 0; i < n; i++) o.put(ring((.055 - i * .004) * M, .0055 * M, 5, 24), c, i * .004, .006 + i * .009, i * .003, lie, [1, 1.15, 1]); });
 const sock1 = c => item(.24, .12, o => o.add(sock(c), 0, -.02, .1, 0, .95));
+// Крыша и терраса: что осталось после снежков и салюта
+const heap = (r, seed = 0) => item(r * 3.4, r * 1.9, o => { o.of(CLOTH); for (let i = 0; i < 5; i++) o.ball(Math.sin(i * 2.7 + seed) * r * .2, r * .1, (i - 2) * r * .66, r * (.95 - Math.abs(i - 2) * .17 + .07 * Math.sin(i * 4 + seed)), ['#a3b7e4', '#ffffff'], .72, 12); }); // отгребли с дороги
+const snowballs = item(.2, .16, o => { o.of(CLOTH); for (const [x, y, z, r] of [[-.036, .032, -.05, .04], [.04, .03, -.02, .037], [-.008, .032, .052, .041], [.002, .086, -.004, .037]]) o.ball(x, y, z, r, ['#a3b7e4', '#ffffff'], .96, 12); });
+const champagne = item(.33, .09, o => o.add(STREET.bubbly, 0, -.15, lie, .037)), beer = item(.26, .07, o => o.add(toy(q => q.of(GLOSS).spin([[0, 0], [.03, 0], [.032, .01], [.032, .12], [.013, .17], [.013, .22], [0, .22]], 0, 0, 0, ['#3a1c08', '#a8601c'], 16).of(MATT).cyl(0, 0, .0325, .035, .095, '#f2f4f0', .0325, 16).cyl(0, 0, .0328, .055, .075, '#2f7a4a', .0328, 16)), 0, -.11, lie, .031));
+const twig = item(.3, .15, o => { o.of(CLOTH).rod([0, .016, -.14], [0, .022, .13], .005, '#5a3a22', 5); for (let i = 0; i < 44; i++) { const t = i / 44, k = i % 2 ? 1 : -1, z = -.12 + t * .25, l = .062 * (1.15 - t); o.rod([0, .018, z], [k * l, .018 + (i % 3 - 1) * .014 + .008, z + l * .75], .0036, i % 3 ? ['#1f6a3a', '#4fa862'] : ['#a9c8d8', '#f2fbff'], 3); } });
+const cone = item(.12, .08, o => { o.of(CLOTH).ball(0, .034, 0, .028, '#4a2c18', [1, .95, 1.7], 10); for (let j = 0; j < 6; j++) for (let i = 0; i < 7; i++) { const a = (i + j % 2 / 2) / 7 * TAU, r = .032 * Math.sin((j + 1.1) / 7 * PI) + .003; o.ball(Math.cos(a) * r, .034 + Math.sin(a) * r * .95, -.044 + j * .0165, .0125, ['#6a4022', '#c89468'], [1, .8, .7], 6); } });
+const rocket = c => item(.46, .06, o => { o.of(CLOTH).rod([0, .01, -.24], [0, .014, .1], .0045, '#d8b27c', 5).of(MATT).put(cyl(.018 * M, .018 * M, .13 * M, 14), (x, y) => Math.floor((y / M * 26 + Math.atan2(x, 1) * 2 + 40)) % 2 ? '#fff6e6' : c, .004, .032, .06, lie).put(cyl(.021 * M, .001, .05 * M, 14), shady(c), .004, .032, .19, lie).cyl(.004, .058, .0165, .031, .033, '#2a2020', .0165, 10); });
+const sparklers = item(.26, .07, o => { for (let i = 0; i < 5; i++) { const a = (i - 2) * .13, x = Math.sin(a) * .1; o.of(METAL).rod([-x * .6, .006 + i % 2 * .004, -.12], [x * .4, .006 + i % 2 * .004, .0], .0018, '#c8ccd6', 4).of(MATT).rod([x * .4, .007 + i % 2 * .004, 0], [x * 1.4, .007 + i % 2 * .004, .12], .0036, ['#4a4a54', '#8a8a96'], 5); } });
+const log = item(.36, .13, o => { o.of(CLOTH).put(cyl(.05 * M, .054 * M, .32 * M, 14), (x, y) => blend('#3c2415', '#8a5a36', .5 + .5 * Math.sin(Math.atan2(x, 1) * 9 + y)), 0, .05, -.16, lie).put(new T.CircleGeometry(.047 * M, 14), (x, y) => blend('#e2b67c', '#b07e48', .5 + .5 * Math.sin(Math.hypot(x, y) * 9)), 0, .05, .1605).ball(0, .094, -.01, .042, ['#a3b7e4', '#ffffff'], [1.05, .42, 3.5], 12); });
 const SETS = {
+  roof: [heap(.06), snowballs, champagne, heap(.05, 2), rocket('#c8303c'), glove('#c8303c'), heap(.066, 4), bauble('#e0b45a'), twig, sparklers, heap(.054, 1), beer, snowballs, rocket('#2f6fd8'), heap(.06, 3), cone, corks, heap(.05, 5), bauble('#c8303c'), glove('#2f6fd8'), fruit('#e8791c', '#4d7a2a')],
+  yard: [heap(.06, 1), twig, cone, heap(.052, 3), log, bauble('#c8303c'), heap(.066), mug('#c8303c', '#4a0c18'), glove('#2f6fd8'), heap(.05, 4), champagne, twig, snowballs, heap(.058, 2), log, bauble('#e0b45a'), sparklers, cone, heap(.05, 5), mug('#f4f2ee', '#4a0c18'), present('#8f1f26', '#e9dcc0', .12)],
   none: [], // табурет и дверца духовки: края держит сама вещь
   counter: [mug('#f4f2ee'), spices, fruit('#e8791c', '#4d7a2a'), ginger, spoon, jar('#a8562a'), garlic, onion, eggs, grinder, shaker('#f6f4f0'), shaker('#2a2a30'), lemon, cutter('#d84a5a'), roller, tin('#c8303c', '#f2e2b8'), whisk, butter, mug('#c8303c', '#f0e4d0'), ginger, jar('#5f7a35', '#2a2a30'), cutter('#4a9a6a'), lid],
   kitchen: [tapok, tapok, fruit('#e8791c', '#4d7a2a'), flask('#dfeee8', '#4a8ad8'), onion, spoon, pack('#f2c51f', '#c9301f'), lemon],
@@ -191,14 +206,15 @@ const SETS = {
   sofa: [bigsock('#d8d4ce'), stub, stub, sticks, fluff, coins, stub, bigsock('#3a3a44'), remote, stub, sticks, fluff, stub, coins, tapok],
   living: [present('#8f1f26', '#e9dcc0'), bauble('#e0b45a'), bauble('#b8706a'), tapok, tapok, flask(), bauble('#f0e0c0'), present('#efe3cc', '#b5282e', .13), remote, bauble('#e0b45a'), fruit('#e8791c', '#4d7a2a')],
 };
-const zone = (x, z, y) => { const t = topAt(x, z, .05); if (t && Math.abs(t[4] * M - y) < .3) return t[7] ?? 'none'; return x > 4.2 ? (z < 3.25 ? 'kitchen' : z < 8.5 ? 'hall' : 'bed2') : z < 5.4 ? 'studio' : z > 8.2 && x > 1.9 ? 'sofa' : 'living'; };
-const DOORS = [['x', 4.2], ['z', 3.23], ['z', 8.5]];
+const homeAt = (x, z) => outside(x, z) ? (z < 6 ? 'roof' : 'yard') : x < 4.2 ? (z < 5.4 ? 'studio' : 'living') : z < 3.23 ? 'kitchen' : z < 8.5 ? 'hall' : 'bedroom';
+const zone = (x, z, y) => { const t = topAt(x, z, .05); if (t && Math.abs(t[4] * M - y) < .3) return t[7] ?? 'none'; const room = homeAt(x, z); return room === 'bedroom' ? 'bed2' : room === 'living' && z > 8.2 && x > 1.9 ? 'sofa' : room; };
+const DOORS = [['x', 4.2, 0, 11.6], ['z', 3.23, 4.2, 9], ['z', 8.5, 4.2, 9], ['z', -.06, -1, 4.2], ['z', NORTH - .06, 4.2, 9], ['z', 11.63, -1, 4.2], ['z', 13.18, 4.2, 9]]; // стены, сквозь которые едем: [поперёк чего, где, от, до]
 // Где уже стоит мебель и посуда: [x0, z0, x1, z1]. Мелочь у дороги туда не кладём
-const TAKEN = [[2.08, 5.06, 2.52, 5.4], [4.92, 5.12, 5.72, 5.95], [4.26, 5.3, 4.56, 6.0], [7.44, 3.3, 7.9, 4.75], [7.4, 7.85, 7.7, 8.25], [4.26, 8.1, 5.1, 8.5], [1.7, 7.2, 2.3, 8.3], [0, 9.6, .5, 11.5], [4.3, 1.68, 4.6, 2.02], [4.28, 1.38, 4.52, 1.62], [4.24, -.5, 4.7, -.06], [6.2, -.45, 7.12, -.3], [7.18, -.5, 7.5, .5],
-  [1.5, 1.84, 2.22, 2.2], [2.96, 1.18, 3.24, 1.46], [.14, 1.24, .46, 1.6], [.8, .55, 1.16, .9], [2.55, .55, 3.25, 1.05], [1.4, 3.0, 1.93, 3.9], [.1, 5.04, 1.9, 5.3], [.4, 7, .68, 7.28], [6.0, 10.3, 6.78, 10.82], [6.0, 11.78, 7.4, 12.2], [7.55, 11.8, 8.4, 12.2], [2.35, 5.4, 3.5, 6.12]];
+const TAKEN = [[2.08, 5.06, 2.52, 5.4], [6.95, 7.1, 7.62, 7.78], [4.26, 5.3, 4.5, 5.92], [7.44, 3.3, 7.9, 4.75], [7.16, 4.8, 7.44, 6.6], [7.4, 7.85, 7.7, 8.25], [4.26, 8.1, 5.1, 8.5], [1.55, 10.95, 2.0, 11.42], [0, 9.6, .5, 11.5], [4.3, 1.68, 4.6, 2.02], [4.28, 1.38, 4.52, 1.62], [4.24, -.5, 5.1, -.06], [5.08, -.5, 5.17, .5], [6.2, -.45, 7.12, -.3], [7.18, -.5, 7.5, .5],
+  [1.8, 1.42, 2.62, 1.82], [2.9, .92, 3.24, 1.28], [2.95, 1.58, 3.22, 1.86], [.12, 1.24, .48, 2.2], [.15, .53, .55, .95], [2.5, .5, 3.25, .92], [1.4, 2.8, 1.93, 3.3], [.1, 4.62, 1.9, 5.3], [.4, 7, .68, 7.28], [6.98, 10.3, 8.1, 11.1], [7.0, 11.2, 8.4, 12.2], [5.95, 10.26, 6.2, 10.6], [2.35, 5.4, 3.5, 6.12], [2.78, 10.5, 4.1, 11.5], [5.26, 4.6, 5.62, 5.02], [1.4, 10.05, 1.66, 10.36], ...STREET.TAKEN];
 function edges(w, piles, glow, glass) {
   const { track } = w, up = climbs(track), laid = s => up.some(([a, b]) => s > a - .1 && s < b + .1), q = {};
-  // Есть ли под этим местом опора: вещь, пол или плед. Над щелями между мебелью ничего не лежит
+  // Есть ли под этим местом опора: вещь, пол, снег или доска. Над щелями между мебелью ничего не лежит
   const held = (s, d, out) => { const p = spotAt(track, s, d, out); return paved(track, s) && (laid(s) || (Math.abs(p.y - p.h * M) < .5 && !(track.ramps.some(r => r.fly && track.wrap(s - r.s + 1) < r.len + 1)))); };
   // занято ли место полотном: своим в другом месте круга или срезкой
   const busy = (x, y, z, r, s0) => track.lanes.some(b => { for (let i = 0; i <= b.count; i += 1) { const dx = b.x[i] - x, dz = b.z[i] - z, e = (b.i ? b.edge : EDGE) + r; if (dx * dx + dz * dz < e * e - .4 && Math.abs(b.y[i] - y) < 7 && (b.i || Math.abs(track.wrap(b.s + i / b.count * b.len - s0 + track.length / 2) - track.length / 2) > 24)) return true; } return false; });
@@ -207,14 +223,14 @@ function edges(w, piles, glow, glass) {
   for (const k of [-1, 1]) { let s = 2, n = k > 0 ? 3 : 0, left = 2; while (s < track.length - 3) {
     const p = spotAt(track, s, k * EDGE), name = zone(p.X, p.Z, p.y), list = SETS[name]; if (!list.length) { s += 4; continue; } const o = list[n % list.length], r = Math.abs(Math.sin(n * 12.9898 + k * 4.1) * 43758.5) % 1, hug = track.curve(s + o.long * M / 2) * -k > 1 / 60, skew = (r - .5) * (hug ? .14 : .5), deep = o.deep * Math.cos(skew) + o.long * Math.abs(Math.sin(skew)), d = k * (EDGE + deep * M / 2 + .25), t = go(s, o.long * M + .5, d), m = (s + t) / 2, c = {}, ok = held(m, d, c); s = t; n++;
     if (hug) left = 2; else if (--left < 0) { left = 1 + Math.floor(r * 2.4); s = go(s, (5 + 17 * (r * 7 % 1)) * (name === 'sofa' ? .5 : 1), d); }
-    if (!ok || laid(m)) continue; if (DOORS.some(([ax, v]) => Math.abs((ax === 'x' ? c.X : c.Z) - v) < .13 + (o.long > .2 ? .05 : 0))) continue; if (c.h && topAt(c.X, c.Z, -deep * .3)?.[4] !== c.h) continue; if (busy(c.x, c.y, c.z, deep * M / 2 - .1, m) || TAKEN.some(q => c.X > q[0] - .03 && c.X < q[2] + .03 && c.Z > q[1] - .03 && c.Z < q[3] + .03)) continue;
+    if (!ok || laid(m)) continue; if (DOORS.some(([ax, v, a, b]) => { const [p, q] = ax === 'x' ? [c.X, c.Z] : [c.Z, c.X]; return q > a && q < b && Math.abs(p - v) < .13 + (o.long > .2 ? .05 : 0); })) continue; if (c.h && !outside(c.X, c.Z) && topAt(c.X, c.Z, -deep * .3)?.[4] !== c.h) continue; if (busy(c.x, c.y, c.z, deep * M / 2 - .1, m) || TAKEN.some(q => c.X > q[0] - .03 && c.X < q[2] + .03 && c.Z > q[1] - .03 && c.Z < q[3] + .03)) continue;
     const turn = -c.a + (k > 0 ? PI : 0) + skew, high = (c.y - FLOOR - .03) / M; (piles[name] ??= new Toy()).add(o.o, c.X, c.Z, turn, high); if (o.glass) glass.add(o.glass, c.X, c.Z, turn, high);
   } }
   // Гирлянда вдоль обоих краёв: тонкий провод и лампочки, по ним бежит волна вперёд. Видно, куда ехать, даже там, где вокруг одни вещи. Вдоль срезок гирлянда розовая
-  const wire = new Shape(), line = (from, to, tone, look, wave) => { let i = 0, old = null; for (let s = from; s < to; s += 1.5, i++) { const a = look(s); if (!a) { old = null; continue; }
-    if (old) wire.add(cyl(.06, .06, Math.hypot(a.x - old.x, a.y - old.y, a.z - old.z), 3, true), '#d8d0bc', { at: [old.x, old.y, old.z], turn: [PI / 2 - Math.atan2(a.y - old.y, Math.hypot(a.x - old.x, a.z - old.z)), Math.atan2(a.x - old.x, a.z - old.z), 0] }); old = a; if (i % 2 === 0) glow.push([a.x / M + X0, (a.y + .3 - FLOOR) / M, a.z / M + Y0, .1, tone, Math.max(.01, wave(s))]); } };
-  for (const k of [-1, 1]) line(1, track.length - 1, '#ffc76a', s => { const a = {}; if (!held(s, k * (EDGE + .45), a) || track.join(s, k * EDGE, 0, -.2)) return null; a.y += (laid(s) ? 1.4 : .16) + .1 * Math.sin(s * .7); return a; }, s => s);
-  for (const b of track.lanes.slice(1)) for (const k of [-1, 1]) line(b.s + 1, b.s + b.len - 1, '#ff6fae', s => { const a = aside(track, s, k * (b.edge + .3), 0, {}, b.i); if (track.join(s, k * b.edge, b.i, -.2)) return null; a.y += .16; return a; }, s => s);
+  const wire = new Shape(), line = (from, to, tone, look, wave, dusk) => { let i = 0, old = null; for (let s = from; s < to; s += 1.5, i++) { const a = look(s); if (!a) { old = null; continue; }
+    if (old) wire.add(cyl(.06, .06, Math.hypot(a.x - old.x, a.y - old.y, a.z - old.z), 3, true), '#d8d0bc', { at: [old.x, old.y, old.z], turn: [PI / 2 - Math.atan2(a.y - old.y, Math.hypot(a.x - old.x, a.z - old.z)), Math.atan2(a.x - old.x, a.z - old.z), 0] }); old = a; if (i % 2 === 0) glow.push([a.x / M + X0, (a.y + .3 - FLOOR) / M, a.z / M + Y0, .1, tone, Math.max(.01, wave(s)), '', dusk]); } };
+  for (const k of [-1, 1]) line(1, track.length - 1, '#ffc76a', s => { const a = {}; if (!held(s, k * (EDGE + .45), a) || track.join(s, k * EDGE, 0, -.2)) return null; a.y += (laid(s) ? 1.4 : .16) + .1 * Math.sin(s * .7); return a; }, s => s, SIDES[k < 0 ? 0 : 1]);
+  for (const b of track.lanes.slice(1)) for (const k of [-1, 1]) line(b.s + 1, b.s + b.len - 1, '#ff6fae', s => { const a = aside(track, s, k * (b.edge + .3), 0, {}, b.i); if (track.join(s, k * b.edge, b.i, -.2)) return null; a.y += .16; return a; }, s => s, SIDES[2]);
   return wire;
 }
 
@@ -222,37 +238,47 @@ function edges(w, piles, glow, glass) {
 const candle = new Shape().add(cyl(1.25, 1.05, .3, 18), ['#7a5216', '#e8b84a']).add(cyl(.72, .6, .8, 14), ['#a8741f', '#ffd98a'], { at: [0, .3, 0] }).add(cyl(.5, .44, 6, 14), (x, y) => blend('#c98a4a', '#fff0cc', Math.pow(Math.max(0, y) / 6, .6)), { at: [0, .9, 0] }).add(ball(.46, 12, 6), '#fff2d2', { at: [0, 6.86, 0], size: [1, .3, 1] }).add(ball(.42, 12, 9), (x, y) => blend('#ff9a2a', '#fff6c8', Math.min(1, Math.max(0, .55 - y * .6))), { at: [0, 7.75, 0], size: [1, 2, 1] });
 
 /* ---------- что видно с камеры ---------- */
-// Все комнаты выходят только в коридор. Чего не видно через двери, то не рисуем. Камера у каждого игрока своя, поэтому считаем перед каждой отрисовкой
-const HOMES = ['studio', 'living', 'kitchen', 'hall', 'bedroom'], CLOTHS = { desk: 0, mat: 0, waffle: 0, rug: 0, table: 1, runner: 1, stone: 2, board: 2, check: 2, quilt: 4, plaid: 4, terry: 4 }, HALLWAY = 3;
-const GATES = [[4.2, S[0], 4.2, S[1]], [4.2, L[0], 4.2, L[1]], [ARCH.x - ARCH.r, 3.23, ARCH.x + ARCH.r, 3.23], null, [B[0], 8.5, B[1], 8.5]];
+// Из места в место видно только через двери и окна. Идём по ним от камеры, взгляд каждый раз сужается до проёма. Куда не дошли, то не рисуем.
+// Камера у каждого игрока своя, поэтому считаем перед каждой отрисовкой
+const HOMES = ['studio', 'living', 'kitchen', 'hall', 'bedroom', 'roof', 'yard'], CLOTHS = { desk: 0, mat: 0, waffle: 0, rug: 0, table: 1, runner: 1, stone: 2, board: 2, check: 2, quilt: 4, plaid: 4 }, ALL = 127;
+const WAYS = [[0, 3, 4.2, S[0], 4.2, S[1]], [1, 3, 4.2, L[0], 4.2, L[1]], [2, 3, ARCH.x - ARCH.r, 3.23, ARCH.x + ARCH.r, 3.23], [4, 3, B[0], 8.5, B[1], 8.5], [0, 5, .5, -.06, 1.85, -.06], [2, 5, 5.15, -.56, 6.2, -.56], [1, 6, .55, 11.66, 1.55, 11.66], [4, 6, 5.3, 13.21, 7.2, 13.21]].flatMap(([a, b, ...at]) => [{ a, b, at }, { a: b, b: a, at }]);
+WAYS.push({ a: 5, b: 0, at: [1.85, -.06, 3.2, -.06] }, { a: 6, b: 1, at: [1.7, 11.66, 3.95, 11.66] }); // закрытые стёкла: с улицы сквозь них видно комнату, а изнутри в них нарисован город
+const cross = (p, q) => p[0] * q[1] - p[1] * q[0];
 function sight() {
-  let base = null; const eye = new T.Vector3(), back = new T.Matrix4(), view = new T.Matrix4(), cone = new T.Frustum(), box = new T.Box3(); let cam = null, frame = -1, mask = 31;
-  const side = (a, b, x, z) => (a - eye.x) * (z - eye.z) - (b - eye.z) * (x - eye.x), shown = (g, m) => cone.intersectsBox(box.set(new T.Vector3(g[0] * M - 3, 0, g[1] * M - 3), new T.Vector3(g[2] * M + 3, HIGH * M, g[3] * M + 3)).applyMatrix4(m));
+  let base = null; const eye = new T.Vector3(), back = new T.Matrix4(), view = new T.Matrix4(), cone = new T.Frustum(), box = new T.Box3(), lo = new T.Vector3(), hi = new T.Vector3(); let cam = null, frame = -1, mask = ALL;
+  const shown = ([x0, z0, x1, z1], m) => cone.intersectsBox(box.set(lo.set(x0 * M - 3, 0, z0 * M - 3), hi.set(x1 * M + 3, HIGH * M, z1 * M + 3)).applyMatrix4(m));
+  // a и b края взгляда (null: вокруг всё), by: через какой проём пришли
+  const walk = (room, a, b, by, left, m) => { mask |= 1 << room; if (left) for (const { a: from, b: to, at } of WAYS) {
+    if (from !== room || at === by || !shown(at, m)) continue; let p = [at[0] - eye.x, at[1] - eye.z], q = [at[2] - eye.x, at[3] - eye.z]; const u = [q[0] - p[0], q[1] - p[1]], t = Math.max(0, Math.min(1, -(p[0] * u[0] + p[1] * u[1]) / (u[0] * u[0] + u[1] * u[1])));
+    if (Math.hypot(p[0] + u[0] * t, p[1] + u[1] * t) < .35) { walk(to, a, b, at, left - 1, m); continue; } // в самом проёме видно всё
+    if (cross(p, q) < 0) [p, q] = [q, p]; if (a) { if (cross(a, q) <= 0 || cross(p, b) <= 0) continue; if (cross(a, p) < 0) p = a; if (cross(q, b) < 0) q = b; } walk(to, p, q, at, left - 1, m);
+  } };
   const look = (gl, c) => {
-    if (c === cam && gl.info.render.frame === frame) return mask; cam = c; frame = gl.info.render.frame; mask = 31; const m = base?.matrixWorld; if (!m) return mask; eye.setFromMatrixPosition(c.matrixWorld).applyMatrix4(back.copy(m).invert()).divideScalar(M);
-    const { x, y, z } = eye; if (y > HIGH || x < 0 || z < NORTH - .05 || x > 8.6 || z > 13.2) return mask; const r = x < 4.2 ? (z < 5.4 ? 0 : z < 11.6 ? 1 : -1) : z < 3.23 ? 2 : z < 8.5 ? 3 : 4; if (r < 0) return mask;
-    cone.setFromProjectionMatrix(view.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); mask = 1 << r | 1 << HALLWAY; let g = r === HALLWAY ? null : GATES[r]; if (g && Math.min(Math.abs(g[0] === g[2] ? x - g[0] : z - g[1]), 9) < .3) g = null; else if (g && !shown(g, m)) return mask = 1 << r; // в самой двери видно всё, как из коридора
-    if (g && side(g[0], g[1], g[2], g[3]) < 0) g = [g[2], g[3], g[0], g[1]];
-    GATES.forEach((q, i) => { if (!q || i === r || !shown(q, m)) return; if (g && ((side(g[0], g[1], q[0], q[1]) < 0 && side(g[0], g[1], q[2], q[3]) < 0) || (side(g[2], g[3], q[0], q[1]) > 0 && side(g[2], g[3], q[2], q[3]) > 0))) return; mask |= 1 << i; }); return mask;
+    if (c === cam && gl.info.render.frame === frame) return mask; cam = c; frame = gl.info.render.frame; mask = ALL; const m = base?.matrixWorld; if (!m) return mask; eye.setFromMatrixPosition(c.matrixWorld).applyMatrix4(back.copy(m).invert()).divideScalar(M);
+    const { x, y, z } = eye; if (y > (outside(x, z) ? 3.2 : HIGH)) return mask; mask = 0; cone.setFromProjectionMatrix(view.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); walk(HOMES.indexOf(homeAt(x, z)), null, null, null, 4, m); return mask;
   };
-  return (o, room, ground = false) => { if (ground) { base = o; return o; } const own = o.onBeforeRender; o.onBeforeRender = (gl, scene, c, ...more) => { o.geometry.drawRange.count = look(gl, c) >> room & 1 ? Infinity : -1; own?.call(o, gl, scene, c, ...more); }; o.onAfterRender = () => { o.geometry.drawRange.count = Infinity; }; return o; }; // тень считается один раз и видит всё
+  // Чего с места не видно, в первый раз рисуют одним треугольником: шейдеры дальних комнат готовы ещё за шторкой (stage.piece), и въезд в комнату не спотыкается
+  return (o, room, ground = false) => {
+    if (ground) { base = o; return o; } const own = o.onBeforeRender; let fresh = true;
+    o.onBeforeRender = (gl, scene, c, ...more) => { o.geometry.drawRange.count = look(gl, c) >> room & 1 ? Infinity : fresh ? 3 : -1; fresh = false; own?.call(o, gl, scene, c, ...more); };
+    o.onAfterRender = () => { o.geometry.drawRange.count = Infinity; }; return o; // тень считается один раз и видит всё
+  };
 }
 
 function build(w) {
   const m = paints(w), off = [-X0 * M, FLOOR, -Y0 * M], place = q => { q.position.set(...off); return w.own(q); }; w.glint = (x, y, z, size, tint) => w.light(x * M + off[0], y * M + FLOOR, z * M + off[2], size, tint);
   const page = document.createElement('canvas'); [page.width, page.height] = SHEET; sheet(page.getContext('2d')); const map = new T.CanvasTexture(page); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
-  const { track } = w, hole = press(track); for (const q of [...w.group.children]) if (['cut', 'ramp', 'landing', 'cliff'].includes(q.name)) w.group.remove(q); // полотна тут нет: взлёты, срезки и посадки из домашних вещей
-  w.air.calm = w.calm; const { only } = m, cloth = {}, lay = (k, g) => (cloth[k] ??= []).push(g), artM = w.lam({ map, alphaTest: .35 }), art = new Cards(), lit = new Toy(), glass = new Toy(), glow = [], beams = [], shown = [], piles = {}, wire = edges(w, piles, glow, glass), home = { studio: ['desk', 'bed1', 'studio'], living: ['living', 'sofa', 'table'], kitchen: ['counter', 'kitchen'], hall: ['hall'], bedroom: ['bed2'] };
+  const { track } = w; for (const q of [...w.group.children]) if (['cut', 'ramp', 'landing', 'cliff'].includes(q.name)) w.group.remove(q); // полотна тут нет: взлёты и посадки из домашних вещей
+  w.air.calm = w.calm; const state = show(w, theme), { only } = m, cloth = {}, lay = (k, g, room = CLOTHS[k]) => (cloth[`${k} ${room}`] ??= []).push(g), artM = w.lam({ map, alphaTest: .35 }), art = new Cards(), lit = new Toy(), main = new Toy(), glass = new Toy(), glow = [], beams = [], shown = [], piles = {}, wire = edges(w, piles, glow, glass), home = { studio: ['desk', 'bed1', 'studio'], living: ['living', 'sofa', 'table'], kitchen: ['counter', 'kitchen'], hall: ['hall'], bedroom: ['bed2'], roof: ['roof'], yard: ['yard'] }, ups = takeoffs(w, art, off), ROOM = { ...INDOORS, ...STREET };
   for (const [name, own] of Object.entries(home)) { // каждая комната одна сетка вместе с вещами у дороги: что в других комнатах, не рисуется
-    const o = new Toy(), r = HOMES.indexOf(name); ROOM[name]({ o, lit, glass, art, glow, beams, food, w, place: q => only(place(q), r), press: g => dent(g, hole, BED), live: (q, x, y, z, tick) => { q.position.set(x * M + off[0], y * M + off[1], z * M + off[2]); return only(w.own(q, w.calm ? undefined : t => tick(t, q)), r); }, lay, m }); if (name === 'hall') takeoffs(w, art, o, off); o.s.floor(1.6, .8); for (const k of own) if (piles[k]) o.add(piles[k], 0, 0); if (!o.s.i.length) continue; only(place(mesh(o, m.solid)), r); only(place(mesh(mirror([o]), m.mirror, 'mirror')), r);
+    const o = new Toy(), r = HOMES.indexOf(name); ROOM[name]({ o, lit, main, glass, art, glow, beams, food, w, place: q => only(place(q), r), live: (q, x, y, z, tick) => { q.position.set(x * M + off[0], y * M + off[1], z * M + off[2]); return only(w.own(q, w.calm ? undefined : t => tick(t, q)), r); }, lay, m }); if (ups[name]) o.add(ups[name], 0, 0); if (r < 5) o.s.floor(1.6, .8); for (const k of own) if (piles[k]) o.add(piles[k], 0, 0); only(place(mesh(o, m.solid)), r); if (r < 5) only(place(mesh(mirror([o]), m.mirror, 'mirror')), r); // на улице плитки нет
   }
   w.own(mesh(wire.geometry(), m.solid, 'wire'));
-  if (lit.s.i.length) place(mesh(lit, m.bright, 'light')); if (glass.s.i.length) place(mesh(glass, m.glass, 'glass')).renderOrder = 2; if (art.i.length) place(mesh(art.geometry(), artM, 'card')); tops(w, lay, hole);
-  // что постелено: доска у края столешницы, полотенце под посадкой, коврик на столе, дорожка на обеденном, плед и полотенце на второй кровати
-  { const lip = track.ramps.find(r => r.ledge), end = lip.s + lip.len, b = track.lanes[2], e = EDGE + 1.6; lay('board', strip(track, lip.s + 3, end - .03, { half: e, size: .42, thick: 1, off })); const face = new T.BufferGeometry(), q = [[-e, -1], [e, -1], [e, .04], [-e, .04]].map(([d, h]) => aside(track, end, d, h + track.shelf(end - .01), {})); face.setAttribute('position', new T.Float32BufferAttribute(q.flatMap(p => [p.x - off[0], p.y - off[1], p.z - off[2]]), 3)); face.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 2, 0, 2, .1, 0, .1], 2)); face.setAttribute('color', new T.Float32BufferAttribute(Array(12).fill(.62), 3)); face.setIndex([0, 1, 2, 0, 2, 3]); face.computeVertexNormals(); lay('board', face);
-    lay('check', patch(6.24, -.16, 6.94, .4, COUNTER + .003, .4, .42)); lay('mat', patch(.45, .93, 3.2, 2.228, DESK + .003, .62)); lay('runner', patch(.7, 7, 1.32, 9.6, TABLE + .003, .62)); lay('runner', hang(.7, 1.32, 9.6, TABLE + .003, .2, .62, 1)); lay('runner', hang(.7, 1.32, 7, TABLE + .003, .2, .62, -1));
-    for (const [from, to] of climbs(track)) lay('plaid', strip(track, from, to, { size: .8, off })); lay('terry', strip(track, b.s + b.len * .27, b.s + b.len * .7, { lane: 2, half: b.edge - .7, size: .34, off })); }
-  for (const [k, list] of Object.entries(cloth)) only(place(mesh(join(list), m[k], 'top')), CLOTHS[k]); // каждая ткань одной сеткой
+  if (lit.s.i.length) place(mesh(lit, m.bright, 'light')); const bulb = new T.MeshBasicMaterial({ vertexColors: true }); place(mesh(main, bulb, 'light')); w.tick(() => bulb.color.setScalar(.05 + .95 * state.on)); // люстры гаснут вместе со светом
+  if (glass.s.i.length) place(mesh(glass, m.glass, 'glass')).renderOrder = 2; if (art.i.length) place(mesh(art.geometry(), artM, 'card')); tops(w, lay);
+  // что постелено: доска с табурета на столешницу, полотенце рядом, коврик на столе, дорожка на обеденном столе
+  for (const [from, to] of climbs(track)) lay('board', strip(track, from, to, { half: EDGE + .4, size: .42, off })); lay('check', patch(6.24, -.16, 6.94, .4, COUNTER + .003, .4, .42)); lay('mat', patch(.45, .93, 3.2, 2.228, DESK + .003, .62)); lay('runner', patch(.7, 7, 1.32, 9.6, TABLE + .003, .62)); lay('runner', hang(.7, 1.32, 9.6, TABLE + .003, .2, .62, 1)); lay('runner', hang(.7, 1.32, 7, TABLE + .003, .2, .62, -1));
+  for (const [k, list] of Object.entries(cloth)) { const [name, room] = k.split(' '); only(place(mesh(join(list), m[name], 'top')), +room); } // каждая ткань одной сеткой
 
   /* пол и потолок */
   const ROOMS = [[0, 0, 4.2, 5.4], [0, 5.4, 4.2, 11.6], [4.2, NORTH, 8, 3.23], [4.2, 3.23, NICHE, 8.5], [4.2, 8.5, 8.55, 13.15]], ground = { p: [], n: [], uv: [], c: [], i: [] }, roof = new Toy();
@@ -260,48 +286,52 @@ function build(w) {
     const nx = Math.ceil((x1 - x0) / .35), nz = Math.ceil((z1 - z0) / .35), base = ground.p.length / 3, across = r === 2 || r === 3; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = mix(x0, x1, i / nx), z = mix(z0, z1, j / nz), k = .74 + .26 * smooth(Math.min(x - x0, x1 - x, z - z0, z1 - z), -.05, .45); ground.p.push(x * M, 0, z * M); ground.n.push(0, 1, 0); ground.uv.push((across ? z : x) / 1.2, -(across ? x : z) / 1.2); ground.c.push(k, k, k); if (i && j) { const a = base + j * (nx + 1) + i, b = a - nx - 1; ground.i.push(b - 1, a - 1, b, a - 1, a, b); } }
     const g = new T.PlaneGeometry((x1 - x0) * M, (z1 - z0) * M, 8, 8), a = (x1 - x0) / 2, b = (z1 - z0) / 2; roof.put(g, (x, y) => blend('#dbd9d6', '#ffffff', smooth(Math.min(a - Math.abs(x) / M, b - Math.abs(y) / M), -.1, .8)), (x0 + x1) / 2, HIGH, (z0 + z1) / 2, [PI / 2, 0, 0]);
   });
+  { const { x0, x1, z0, z1 } = PIANO, e = .015, a = ground.p.length / 3; for (const [x, z] of [[x0 - e, z0 - e], [x1 + e, z0 - e], [x0 - e, z1 + e], [x1 + e, z1 + e]]) { ground.p.push(x * M, .0032 * M, z * M); ground.n.push(0, 1, 0); ground.uv.push(0, 0); ground.c.push(1, 1, 1); } ground.i.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } // клавиши на финишной прямой: коврик поверх плитки, рисунок в AIR
   const floorG = new T.BufferGeometry(); for (const [k, q, n] of [['position', 'p', 3], ['normal', 'n', 3], ['uv', 'uv', 2], ['color', 'c', 3]]) floorG.setAttribute(k, new T.Float32BufferAttribute(ground[q], n)); floorG.setIndex(ground.i); only(place(mesh(floorG, m.floor, 'floor')), 0, true).renderOrder = -1; // от пола считаем, где камера
 
   /* стены */
   const o = new Toy(), D = 2.05, t = .06, s_ = [...S, 0, D], l_ = [...L, 0, D], b_ = [...B, 0, D], CREAM = '#f3efe7', COOL = '#f3f4f6', HALL = '#f7f4ef';
-  wall(o, 'n', t, 0, 4.2, COOL, [[.5, 3.2, .8, 2.3]]); wall(o, 'w', t, 0, 5.4, COOL); wall(o, 's', 5.4 - t, 0, 4.2, COOL); wall(o, 'e', 4.2 - t, 0, 5.4, COOL, [s_]);
-  wall(o, 'n', 5.4 + t, 0, 4.2, CREAM); wall(o, 'w', t, 5.4, 11.6, CREAM, [[7.0, 8.85, .9, 2.25]]); wall(o, 's', 11.6 - t, 0, 4.2, CREAM, [[.3, 1.3, .06, 2.22], [1.5, 3.95, .72, 2.22]]); wall(o, 'e', 4.2 - t, 5.4, 11.6, CREAM, [l_]);
-  wall(o, 'n', NORTH, 4.2, 8, COOL, [[5.15, 6.2, 1, 2.2]]); wall(o, 'w', 4.2 + t, NORTH, 3.23, COOL); wall(o, 'e', 8, NORTH, 3.23, COOL);
+  wall(o, 'n', t, 0, 4.2, COOL, [[.5, 3.2, .54, 2.3]]); wall(o, 'w', t, 0, 5.4, COOL); wall(o, 's', 5.4 - t, 0, 4.2, COOL); wall(o, 'e', 4.2 - t, 0, 5.4, COOL, [s_]);
+  wall(o, 'n', 5.4 + t, 0, 4.2, CREAM); wall(o, 'w', t, 5.4, 11.6, CREAM, [[7.0, 8.85, .9, 2.25]]); wall(o, 's', 11.6 - t, 0, 4.2, CREAM, [[.55, 1.55, 0, 2.22], [1.7, 3.95, .72, 2.22]]); wall(o, 'e', 4.2 - t, 5.4, 11.6, CREAM, [l_]);
+  wall(o, 'n', NORTH, 4.2, 8, COOL, [[5.15, 6.2, COUNTER, 2.2]]); wall(o, 'w', 4.2 + t, NORTH, 3.23, COOL); wall(o, 'e', 8, NORTH, 3.23, COOL);
   wall(o, 'w', 4.2 + t, 3.23, 8.5, HALL, [s_, l_]); wall(o, 'e', NICHE, 3.23, 4.75, HALL); wall(o, 'e', EAST, 4.75, 8.5, HALL); o.box(EAST, 4.72, NICHE, 4.76, 0, HIGH, HALL); wall(o, 's', 8.5 - t, 4.2, EAST, HALL, [b_]);
-  wall(o, 'n', 8.5 + t, 4.2, 8.55, CREAM, [b_]); wall(o, 'w', 4.2 + t, 8.5, 13.15, CREAM); wall(o, 'e', 8.55 - t, 8.5, 13.15, CREAM); wall(o, 's', 13.15 - t, 4.2, 8.55, CREAM, [[5.3, 7.2, .84, 2.35]]);
+  wall(o, 'n', 8.5 + t, 4.2, 8.55, CREAM, [b_]); wall(o, 'w', 4.2 + t, 8.5, 13.15, CREAM); wall(o, 'e', 8.55 - t, 8.5, 13.15, CREAM); wall(o, 's', 13.15 - t, 4.2, 8.55, CREAM, [[5.3, 7.2, .6, 2.35]]);
   frame(o, 'z', 4.2, ...S); frame(o, 'z', 4.2, ...L); frame(o, 'x', 8.5, ...B);
   { // арка на кухню: стена с вырезом и белый обвод
     const q = new T.Shape(), { x, y, r } = ARCH; q.moveTo(4.2 * M, 0); q.lineTo((x - r) * M, 0); q.lineTo((x - r) * M, y * M); q.absarc(x * M, y * M, r * M, PI, 0, true); q.lineTo((x + r) * M, 0); q.lineTo(8 * M, 0); q.lineTo(8 * M, HIGH * M); q.lineTo(4.2 * M, HIGH * M);
     o.put(new T.ExtrudeGeometry(q, { depth: .12 * M, bevelEnabled: false, curveSegments: 30 }), (a, b) => blend('#b8adb4', HALL, .5 + .5 * smooth(b / M, 0, .8)), 0, 0, 3.17);
   }
   place(mesh(o, m.solid, 'wall')); place(mesh(roof, m.solid, 'wall')); shown.push(o, roof); place(mesh(mirror(shown), m.mirror, 'mirror'));
-  place(night([{ way: 'w', at: .02, a: 7.0, b: 8.85, y0: .9, y1: 2.25, tree: 1 }, { way: 's', at: 11.6, a: .3, b: 1.3, y0: .06, y1: 2.22, tree: 1 }, { way: 's', at: 11.6, a: 1.5, b: 3.95, y0: .72, y1: 2.22 }, { way: 'n', at: .02, a: .5, b: 3.2, y0: .8, y1: 2.3 }, { way: 'n', at: NORTH - .07, a: 5.15, b: 6.2, y0: 1, y1: 2.2 }, { way: 's', at: 13.13, a: 5.3, b: 7.2, y0: .84, y1: 2.35 }], w.air));
+  // стёкла закрытых окон. Кухня, левая створка студии, балконная дверь и спальня распахнуты, там настоящая улица
+  place(night([{ way: 'w', at: .02, a: 7.0, b: 8.85, y0: .9, y1: 2.25, tree: 1 }, { way: 's', at: 11.6, a: 1.7, b: 3.95, y0: .72, y1: 2.22, tree: 1 }, { way: 'n', at: .02, a: 1.85, b: 3.2, y0: .54, y1: 2.3 }], w.air));
+  let sky = null; w.tick(() => { if (sky || !(sky = w.group.children.find(q => q.name === 'sky'))) return; sky.material.dispose(); sky.material = heaven(w.air, w.air.scale); sky.renderOrder = 3; }); // небо мира становится ночным городом, рисуется после комнат
 
   /* телевизор и его отражение в плитке */
   const screen = low => new T.PlaneGeometry(1.26 * M, .72 * M).rotateY(PI / 2).scale(1, low, 1).translate(TV[0] * M, TV[1] * M * low, TV[2] * M); only(place(film(screen(1), w.air)), 1); only(place(film(screen(-1), w.air, true)), 1);
   // кольца колонки: цвет плывёт, яркость в такт песне
   const rings = new Shape(); for (const y of [.32, .76]) for (const [r, q] of [[.135, .011], [.06, .006]]) rings.add(ring(r * M, q * M, 6, 34), '#fff', { at: [0, (y - .56) * M, 0] }); const lamp = new T.Mesh(rings.geometry(), new T.MeshBasicMaterial({ color: '#7a5aff' })), tone = new T.Color(); lamp.name = 'light'; lamp.position.set(SONY[0] * M + off[0], .56 * M + FLOOR, SONY[2] * M + off[2]); lamp.rotation.y = PI / 2;
   w.own(lamp, time => { const k = w.calm ? .8 : .55 + .45 * Math.exp(-3 * (time * BEAT % 1)); tone.setRGB(.5 + .5 * Math.cos(time * .35), .45 + .4 * Math.cos(time * .35 + 2.1), .75 + .25 * Math.cos(time * .35 + 4.2)).multiplyScalar(k); lamp.material.color.copy(tone); });
-  place(bulbs(glow, w.air, q => q[1] < 2.55));
+  place(bulbs(glow, w.air, q => q[1] < 2.55 && !outside(q[0], q[2])));
   // тёплые пятна под лампочками вдоль обоих краёв
   { const up = climbs(track), laid = s => up.some(([a, b]) => s > a && s < b), parts = []; for (const k of [-1, 1]) { const cross = [-6, -3, -1, 0, 1.6].map(d => ({ d: k * (EDGE + d), up: s => (d > 1 ? .5 : .1) + track.shelf(s), u: k * (EDGE + d), c: new T.Color(1, 1, 1) })); if (k < 0) cross.reverse(); let from = null; for (let s = 0; s <= track.length; s += 2) { const on = s < track.length - 1 && paved(track, s) && (laid(s) || flatAt(track, s)) && !track.join(s, k * EDGE, 0, -.2); if (on && from === null) from = s; if (!on && from !== null) { if (s - from > 3) parts.push(ribbon(track, steps(from, Math.min(s - 1, track.length), 2), cross, { tile: 1, lift: .06 })); from = null; } } }
     const one = new T.BufferGeometry(), p = [], uv = [], id = []; for (const g of parts) { const base = p.length / 3; p.push(...g.attributes.position.array); uv.push(...g.attributes.uv.array); for (const i of g.index.array) id.push(base + i); } one.setAttribute('position', new T.Float32BufferAttribute(p, 3)); one.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); one.setIndex(id); w.own(pools(one, w.air, EDGE + .45)); }
   place(rays(beams, w.air));
+  play(w, { solid: m.solid, only, off, place });
 }
 
-export default {
+const theme = {
   quiet: .1,
   look: { shade: .42, air: AIR, rim: ['#fff0dc', .2], haze: ['#fff0d8', .3], glow: { cut: .9, power: .34 }, grade: { sat: 1.04, tone: [1, 1.005, .985], deep: -.03, edge: .2 } },
   sky: { top: '#141c50', mid: '#24306e', low: '#efe0d2', sun: [-.3, .9, .3], glow: '#fff0d0' },
   fog: ['#efdfd4', 170, 1250], light: { hemi: ['#fffaf4', '#dedbd6', 2.2], sun: ['#fff0d6', 1.6, [-.3, .9, .28]] }, shade: '#3a2a4a', halo: .8, ice: ['#8fdcff', '#ffffff'], belt: ['#3a6fd0', '#ffd23f'],
   drift: { n: 90, box: 46, size: [.05, .1], colors: ['#fff2cf', '#ffffff'], speed: [.2, .05, .15], sway: 1, shape: 'dot', add: true, power: .4 },
   under: [-1, 1].flatMap(k => { const p = [[k * EDGE, -.02, '#a8763e'], [k * (EDGE + .1), -1.2, '#9a6a38']]; return k < 0 ? p : p.reverse(); }), // полотна в квартире нет, это только знак миру, что земли под дорогой нет
-  ground: { x0: -X0 * M - 60, x1: 110, z0: -Y0 * M - 60, z1: 330, cell: 6, tile: 10, base: () => 0, paint: () => C('#fff4e4') }, // только высоты для щитов у дороги
+  ground: { x0: -X0 * M - 60, x1: 110, z0: -Y0 * M - 170, z1: 380, cell: 6, tile: 10, base: () => 0, paint: () => C('#fff4e4') }, // только высоты для щитов у дороги
   road: { ink: '#3a9cff', dark: '#fffaf0', rhythm: false, soft: .25, only: () => [], draw(c, { edge, tile }) { c.fillStyle = '#e4dfda'; c.fillRect(-edge, 0, edge * 2, tile); } }, // едем по самим вещам
   curb: { step: 3.2, wide: 1, pieces: [] }, // у трека борт свой, из under, а на вещах бортика нет
-  // Срезки ничем не застелены: одна под стулом в коридоре, вторая по полотенцу с кровати. На развилках ёлочные шары
+  // Срезка одна, под диваном, и ничем не застелена. На развилке ёлочный шар
   cut: { flat: true, edge: '#ff9ac4', low: '#ff6fae', high: '#ffb4d4', side: '#ff6fae', sign: { back: '#fff1a8', ink: '#c82a3a', rim: '#ff6fae' }, stand: false, nose: new Shape().add(ball(1.15, 18, 12), (x, y) => blend('#8a1430', '#ff8fae', .5 + y * .42), { at: [0, 1.15, 0] }).add(cyl(.3, .3, .4, 12), '#e8c46a', { at: [0, 2.2, 0] }).add(ring(.2, .06, 5, 12), '#f4dc9a', { at: [0, 2.75, 0] }) },
-  gorge: { floor: null }, ring: { a: '#ffd23f', b: '#ff6a9a', trail: '#fff0a8' }, landing: { low: '#7ac0f4', high: '#ffd9a0', long: 24, pylon: candle }, marks: false,
+  gorge: { floor: null }, ring: { a: '#ffd23f', b: '#ff6a9a', trail: '#fff0a8', shape: wreath }, landing: { low: '#7ac0f4', high: '#ffd9a0', long: 24, pylon: candle }, marks: false,
   spring: { base: '#3a6fd0', cap: '#ff8ab4', ink: '#ffffff', round: true }, pad: { low: '#2f8f6a', high: '#fff3a0', rim: '#ffffff' }, ramp: { low: '#cf3a49', high: '#fff8f2' },
   sign: { post: '#e0b070', rim: '#ffffff', back: '#3a4ac0', ink: '#ffd23f', size: .66, far: 2.7, foot: new Shape().add(cube(3.2, .5, 1.6), '#e0b070', { at: [0, -1.2, 0] }) },
   // Старт у входной двери: два зонта ручками вверх, между ними крышка от коробки
@@ -310,3 +340,4 @@ export default {
     beam: p => new Shape().add(cube(p * 2 + .6, 4.3, .5), ['#b88a58', '#e0b886'], { at: [0, 11.9, 0] }).add(cube(p * 2 + 1, .5, .9), '#c89a62', { at: [0, 13.9, 0] }).add(cube(p * 2 + 1, .5, .9), '#a87a48', { at: [0, 9.9, 0] }) },
   mover, build,
 };
+export default theme;

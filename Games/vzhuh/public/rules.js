@@ -24,7 +24,7 @@ export class Race {
     this.#pace = track.lanes.map(b => {
       if (!b.i) return 1; const missed = [...track.pads, ...track.ramps, ...track.springs].filter(o => { const w = track.apart(o.s, b.s); return !o.lane && !o.fly && w > 0 && w < b.len; }).length;
       let bends = 0, more = 0; for (let w = 0; w < b.len; w += 2) { const q = Math.abs(track.curve(b.s + w)) * 2; bends += q; more += q - Math.abs(track.curve(b.s + w, b.i)) * 2 * b.own / b.len; } const main = b.len - bends * CUTS.inside; // столько метров на самом деле едут по главной
-      return clamp(b.own / (main - KART.top * (CUTS.gain + missed * CUTS.bonus + Math.max(0, more) * CUTS.drift)), ...CUTS.pace);
+      return clamp(b.own / (main - KART.top * ((b.gain ?? CUTS.gain) + missed * CUTS.bonus + Math.max(0, more) * CUTS.drift)), ...CUTS.pace);
     });
     const inside = (s, q) => track.apart(s, q[0]) >= 0 && track.apart(s, q[1]) <= 0; // по метрам: спрашивают часто
     this.#joints = track.lanes.map(b => Uint8Array.from({ length: Math.ceil(track.length) }, (_, m) => { for (const c of track.lanes) if (c.i && (!b.i || b === c)) { if (inside(m + .5, c.fork)) return 1; if (inside(m + .5, c.merge)) return 2; } return 0; }));
@@ -329,8 +329,10 @@ export class Race {
     const hand = k.spin ? 0 : k.wing; if (hand) k.hover = k.up + k.vy * FLY.glide;
     const want = clamp(hand ? hand * FLY.climb : (clamp(k.hover, low, top) - k.up) * FLY.home, -Math.min(FLY.climb, Math.max(0, k.up - low) * FLY.soft), Math.min(FLY.climb, Math.max(0, top - k.up) * FLY.soft));
     k.vy += (want - k.vy) * WING; k.up += k.vy * TICK; if (k.up > top) { k.up = top; k.vy = Math.min(0, k.vy); } if (k.up < low) { k.up = low; k.vy = Math.max(0, k.vy); }
-    k.pitch = clamp(k.vy / FLY.climb, -1, 1); if (k.finished !== null) return;
-    const lap = Math.floor(k.s / track.length);
+    k.pitch = clamp(k.vy / FLY.climb, -1, 1); if (k.finished === null) this.#rings(k);
+  }
+  #rings(k) {
+    const { track } = this, lap = Math.floor(k.s / track.length);
     track.rings.forEach((r, n) => { const g = this.#gap(k.s, r.s); if (g >= 0 && g < 1.5 && k.ringAt[n] !== lap && Math.hypot(k.d - r.d, k.up + .8 - r.up) < r.r + FLY.near) { k.ringAt[n] = lap; this.#tell('ring', k.i, { n }); if (!k.spin) this.#boost(k, 'ring', 2, FLY.ring); } });
   }
 
@@ -392,6 +394,7 @@ export class Race {
       const o = near(p, p.r); if (k.air || !o || Math.hypot(o.s, o.d) > p.r + .4) return;
       this.#drop(k); Object.assign(k, { vy: SPRING.lift * Math.sqrt(track.gravity), air: true, leap: true, trick: 0, tricks: 0 }); k.boost = Math.max(k.boost, SPRING.boost); this.springs[i] = this.time; this.#tell('spring', k.i);
     });
+    if (k.air && !k.fly && !k.lane) this.#rings(k); // кольца над дорогой: только в прыжке
     if (low) for (const m of this.movers) { const o = near(m, 4); if (o && Math.hypot(o.s, o.d) < m.r + .75) this.#hit(k, 'mover', -1); }
   }
 

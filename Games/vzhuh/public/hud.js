@@ -3,7 +3,7 @@ import { LAPS, FIELD, ITEMS, DRIFT, DRIVERS, HELP } from './numbers.js';
 import { VIEWS } from './views.js';
 import { TUBE } from './track.js';
 import { itemIcon, signIcon, cupIcon, jamLayers, speedLines } from './icons.js';
-import { driverIcon } from './kart.js';
+import { driverIcon, iconReady } from './kart.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), out = t => 1 - (1 - clamp(t)) ** 3, soft = t => (t = clamp(t), t * t * (3 - 2 * t));
 const make = (tag, name, ...kids) => { const el = document.createElement(tag); if (name) el.className = name; el.append(...kids); return el; };
@@ -67,9 +67,10 @@ export class Hud {
     this.map = new MiniMap(seats); this.game.append(...this.views.map(v => v.el));
     if (seats > 1) this.game.append(make('i', 'seam down')); if (seats > 2) this.game.append(make('i', 'seam across'));
     this.game.append(this.map.el);
-    this.title = make('div', 'layer intro', make('b', 'ribbon'), make('h1', 'ink'));
+    this.title = make('div', 'layer intro', make('b', 'ribbon'), make('h1', 'ink')); this.faces = Array.from({ length: FIELD }, (_, i) => { const pic = portrait(), b = badge(), el = make('div', 'racer', make('div', 'mug', pic), b.el); style(el, '--n', i); return { el, pic, b }; });
+    this.lineup = make('div', 'lineup', ...this.faces.map(r => r.el)); this.veil = make('div', 'layer veil', make('i'), make('i'), make('i', '', make('u')), this.lineup);
     this.table = new Table(calm); this.choice = new Pick(keys, 'Кто за рулём?', 'heroes'); this.park = new Pick(keys, 'На чём поедете?', 'garage'); this.cup = new Cups(keys); this.road = new Roads(keys);
-    root.replaceChildren(this.game, this.title, this.table.el, this.choice.el, this.park.el, this.cup.el, this.road.el); this.#mode();
+    root.replaceChildren(this.game, this.table.el, this.choice.el, this.park.el, this.cup.el, this.road.el, this.veil, this.title); this.#mode();
   }
 
   #view([x, y, w, h]) {
@@ -101,13 +102,19 @@ export class Hud {
   }
   #fresh(v) { Object.assign(v, { was: 0, kick: 0, roll: 0, got: 0, had: null, said: '', sub: '', tone: '', till: 0, trickTill: 0, passed: -99, tip: null, tipTill: 0, tipSeen: 0, cut: null, born: -9, wrongFor: 0, words: '', threat: null, gap: 0, wiped: 3, jamEnd: -9, wind: 0, taught: false }); }
 
-  race({ track, name, index, count, people, cup }) {
+  race({ track, index, people }) {
     this.views.forEach(v => this.#fresh(v)); this.track = track; this.lit = 0; this.goAt = null; this.first = !index; this.index = index; this.cuts = (track.lanes ?? []).slice(1); this.map.track(track);
-    const kind = cup?.name ?? cup, title = name ?? track.name; text(this.title.children[0], count > 1 ? `${kind ? `${kind}. ` : ''}Заезд ${index + 1} из ${count}` : kind ?? ''); text(this.title.children[1], title);
-    style(this.title.children[1], 'fontSize', `${Math.min(17, 200 / title.length)}rem`);
     this.views.forEach((v, i) => people?.[i] && sign(v.tag, people[i])); this.#mode();
   }
-  intro(on) { this.on_.intro = !!on; this.titleAt = this.time; this.#mode(); }
+  // Что видно на закрытой шторке: название следующей трассы и кто на ней едет, с первого ряда старта
+  name({ name, index = 0, count = 1, cup, racers = [] }) {
+    this.faces.forEach((r, i) => { const p = racers[i]; show(r.el, p); if (!p) return; paint(r.pic, p.driver); sign(r.b, p); style(r.el, '--c', p.color); flag(r.el, 'human', p.human); }); show(this.lineup, racers.length);
+    const kind = cup?.name ?? cup; text(this.title.children[0], count > 1 ? `${kind ? `${kind}. ` : ''}Заезд ${index + 1} из ${count}` : kind ?? ''); text(this.title.children[1], name);
+    style(this.title.children[1], 'fontSize', `${Math.min(17, 200 / name.length)}rem`);
+  }
+  // Шторка между трассами: за ней собирается новый мир. Полосы ведёт сам браузер, поэтому они едут, даже пока игра занята
+  curtain(on) { const { veil } = this, { classList } = veil; if (on) { show(this.lineup, false); classList.remove('open'); void veil.offsetWidth; } classList.toggle('shut', on); classList.toggle('open', !on); }
+  intro(on) { this.on_.intro = !!on; this.#mode(); }
   results(data) { this.on_.results = data; if (data) this.table.set(data); else this.table.clear(); this.#mode(); }
   pick(data) { this.on_.pick = data; if (data) this.choice.set(data); this.#mode(); }
   garage(data) { this.on_.garage = data; if (data) this.park.set(data); this.#mode(); } // машины: то же, что pick
@@ -137,7 +144,7 @@ export class Hud {
     if (type === 'shaken') { can.shaken++; can.rid[e.why] = (can.rid[e.why] ?? 0) + 1; if (can.shaken <= KNOWN) this.say(i, 'Чисто!', MINT, .7); }
     if (type === 'trick') { can.trick++; this.say(i, TRICKS[e.dir] ?? TRICKS.any, SUN, .75, e.n > 1 ? `×${e.n}` : ''); v.trickTill = v.till; }
     if (type === 'use') can.use++;
-    if (type === 'step') { const cell = v.cells[e.n - 1]?.el; if (cell && !this.calm) cell.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 220, easing: 'ease-out' }); }
+    if (type === 'step') { const cell = v.cells[v.quest.is_lone ? 0 : e.n - 1]?.el; if (cell && !this.calm) cell.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 220, easing: 'ease-out' }); }
     if (type === 'lap' && e.lap === LAPS) this.say(i, 'Последний круг!', SUN, 2.2);
     // Вышел вперёд: только когда больше сказать нечего, и не подряд
     if (type === 'place' && e.place === 1 && e.was > 1 && race?.phase === 'race' && race.time > 4 && this.time > v.till && this.time - v.passed > 15) { v.passed = this.time; this.say(i, 'Впереди всех!', MINT, .9); }
@@ -147,11 +154,7 @@ export class Hud {
     this.time += dt; const { pick, garage, cups, tracks, results, intro } = this.on_;
     if (pick || garage || cups || tracks) return;
     if (results) return this.table.step(dt, people);
-    if (intro) {
-      const t = out((this.time - this.titleAt) / .5); style(this.title, 'opacity', t.toFixed(2));
-      style(this.title, 'transform', this.calm ? '' : `translateY(${((1 - t) * -8).toFixed(2)}rem)`); return;
-    }
-    if (!race || !this.track) return;
+    if (intro || !race || !this.track) return;
     this.views.forEach((v, i) => this.#step(v, race.karts[i], people[i], race, dt, i)); this.map.step(race, people, dt);
   }
 
@@ -208,8 +211,9 @@ export class Hud {
   }
   #shake(v, shake, can) {
     show(v.quest, shake); if (!shake) return;
-    const [word, tone] = TROUBLE[shake.why] ?? ['Стряхните!', SUN], { need, done } = shake; text(v.quest.firstChild, word); style(v.quest, '--tone', tone); text(v.quest.lastChild, (RID[shake.why] ?? RID.spin)[this.keys ? 1 : 0]); show(v.quest.lastChild, this.keys || (can.rid[shake.why] ?? 0) < KNOWN); flag(v.quest, 'many', need.length > 4);
-    v.cells.forEach((c, n) => { show(c.el, n < need.length); if (n >= need.length) return; if (c.dir !== need[n]) { const now = c.dir = need[n], on = c[now] ?? c.swipe; for (const el of [c.swipe, c.tap, c.rub]) show(el, el === on); flag(c.el, 'taps', now === 'tap'); flag(c.el, 'rubs', now === 'rub'); if (on === c.arrow) c.arrow.setAttribute('class', `sign ${now}`); } flag(c.el, 'done', n < done); flag(c.el, 'now', n === done); });
+    const [word, tone] = TROUBLE[shake.why] ?? ['Стряхните!', SUN], { need, done } = shake; text(v.quest.firstChild, word); style(v.quest, '--tone', tone); text(v.quest.lastChild, (RID[shake.why] ?? RID.spin)[this.keys ? 1 : 0]); show(v.quest.lastChild, this.keys || (can.rid[shake.why] ?? 0) < KNOWN); flag(v.quest, 'many', need.length > 4 && shake.why !== 'rain');
+    const lone = shake.why === 'jam' || shake.why === 'rain'; flag(v.quest, 'lone', lone); show(v.quest.firstChild, !lone); if (lone) show(v.quest.lastChild, false); // варенье и туча: ни слов, ни счёта, одна иконка дёргается, пока не сотрут или не разгонят
+    v.cells.forEach((c, n) => { const seen = n < (lone ? 1 : need.length); show(c.el, seen); if (!seen) return; if (c.dir !== need[n]) { const now = c.dir = need[n], on = c[now] ?? c.swipe; for (const el of [c.swipe, c.tap, c.rub]) show(el, el === on); flag(c.el, 'taps', now === 'tap'); flag(c.el, 'rubs', now === 'rub'); if (on === c.arrow) c.arrow.setAttribute('class', `sign ${now}`); } flag(c.el, 'done', !lone && n < done); flag(c.el, 'now', lone || n === done); });
   }
   // Варенье: каждая треть сбитых стрелок уносит свой слой, время вышло — сползает остальное
   #jam(v, k, shake, done) {
@@ -402,9 +406,10 @@ class Pick {
     while (this.cards.length < drivers.length) {
       const pic = portrait(), name = make('span', 'title'), who = make('div', 'nums'), el = make('div', 'card', make('div', 'in', pic, name), who); this.cards.push({ el, pic, name, who, nums: [] }); this.grid.append(el);
     }
+    let fresh = 1; // новый портрет снимается десятки миллисекунд, поэтому за кадр один: карточки заполняются по очереди
     this.cards.forEach((c, i) => {
       const d = drivers[i], who = d ? seats.filter(p => p.at === i) : []; show(c.el, d); if (!d) return;
-      paint(c.pic, d.id); text(c.name, d.name); flag(c.el, 'long', d.name.length > 13); style(c.el, '--d', d.color); flag(c.el, 'taken', who.length); flag(c.el, 'ready', who.length && who.every(p => p.ready));
+      if (c.pic.id_ !== d.id && (iconReady(d.id) || fresh-- > 0)) paint(c.pic, d.id); text(c.name, d.name); flag(c.el, 'long', d.name.length > 13); style(c.el, '--d', d.color); flag(c.el, 'taken', who.length); flag(c.el, 'ready', who.length && who.every(p => p.ready));
       // Рамка поровну у всех, кто здесь стоит
       style(c.el, '--frame', who.length ? `linear-gradient(115deg, ${who.map((p, n) => `${p.color} ${n * 100 / who.length}% ${(n + 1) * 100 / who.length}%`).join(', ')})` : 'var(--ink)');
       while (c.nums.length < who.length) { const num = make('b'), el = make('div', 'pin', num, signIcon('check', 'tick')); c.nums.push({ el, num }); c.who.append(el); }

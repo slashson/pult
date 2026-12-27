@@ -12,16 +12,19 @@ import * as T from './lib/three.js';
 import { C } from './world-kit.js';
 import { random as rnd } from './track.js';
 import { ENV, FINE, SKY, LIT_, thing, tarmac } from './polish.js';
+import { GRAB, SMEAR } from './trail.js';
 
 export const NOISE = `float h2(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*43758.5);}
   float n2(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+1.),f.x),f.y);}`;
 const VIEWPORT = new T.Vector4(), srgb = c => { const o = C(c).getRGB({}, T.SRGBColorSpace); return new T.Vector3(o.r, o.g, o.b); };
 const LIT = T.ShaderChunk.lights_fragment_begin.replace(/\? getShadow\( directionalShadowMap(.*?)vDirectionalShadowCoord\[ i \] \) : 1\.0/, '? mix(shade_,1.,getShadow( directionalShadowMap$1vDirectionalShadowCoord[ i ] )) : 1.0');
 
+// Живое, есть в любом куске GLSL темы: lap_ 0…2 круг первого из людей, last_ 0…1 последний круг, beat_ 0…1 толчок в такт, karts_[8] место карта в метрах макета и скорость 0…1
+export const LIVE = code => `uniform float lap_,last_,beat_;${code.includes('karts_') ? 'uniform vec4 karts_[8];' : ''}`;
 // Общие числа мира: одни на все материалы трассы
 export function air(theme, calm, scale = 1, id = '') {
   const look = theme.look ?? {}, rim = look.rim ?? ['#ffffff', .22], haze = look.haze ?? [theme.fog[0], 0], sun = new T.Vector3(...theme.light.sun[2]).normalize();
-  return { look, calm, scale, fine: FINE[id]?.own ? null : FINE[id] ?? {}, u: { ...ENV,  time_: { value: 0 }, shade_: { value: look.shade ?? .4 }, rim_: { value: C(rim[0]).clone().multiplyScalar(rim[1]) }, haze_: { value: new T.Vector4(...srgb(haze[0]).toArray(), haze[1]) }, sun_: { value: new T.Vector3(...(theme.sky.sun ?? theme.light.sun[2])).normalize() }, wind_: { value: (look.wind ?? 1) * (calm ? .3 : 1) } }, sun };
+  return { look, calm, scale, fine: FINE[id]?.own ? null : FINE[id] ?? {}, u: { ...ENV, lap_: { value: 0 }, last_: { value: 0 }, beat_: { value: 0 }, karts_: { value: Array.from({ length: 8 }, () => new T.Vector4(0, -999, 0, 0)) }, time_: { value: 0 }, shade_: { value: look.shade ?? .4 }, rim_: { value: C(rim[0]).clone().multiplyScalar(rim[1]) }, haze_: { value: new T.Vector4(...srgb(haze[0]).toArray(), haze[1]) }, sun_: { value: new T.Vector3(...(theme.sky.sun ?? theme.light.sun[2])).normalize() }, wind_: { value: (look.wind ?? 1) * (calm ? .3 : 1) } }, sun };
 }
 // Материал мира. kind: 'road' для полотна
 export function dress(material, a, { skin = '', edge = 14, half = 9, tile = 1, key = '', road = false } = {}) {
@@ -38,7 +41,7 @@ export function dress(material, a, { skin = '', edge = 14, half = 9, tile = 1, k
         #else
           vAt=(modelMatrix*vec4(transformed,1.)).xyz;
         #endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float time_,shade_;uniform vec3 rim_,sun_;uniform vec4 haze_;varying vec3 vAt;\n${NOISE}${fine ? SKY : ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float time_,shade_;uniform vec3 rim_,sun_;uniform vec4 haze_;varying vec3 vAt;\n${LIVE(skin + extra)}${NOISE}${fine ? SKY : ''}`)
       .replace('#include <lights_fragment_begin>', LIT)
       .replace('#include <opaque_fragment>', `{vec3 c=outgoingLight,at=vAt/${a.scale.toFixed(3)},V=normalize(cameraPosition-vAt),N=inverseTransformDirection(normal,viewMatrix);float time=time_;vec3 was_=c;
         ${skin ? `vec2 way=vec2((vMapUv.x*2.-1.)*${edge.toFixed(3)},vMapUv.y*${tile.toFixed(5)});float side=${half.toFixed(2)}-abs(way.x);vec3 lit=c/max(diffuseColor.rgb,vec3(.02));\n${skin}` : `float f_=1.-clamp(dot(N,V),0.,1.);c+=rim_*(.35+diffuseColor.rgb)*f_*f_*f_*(.4+.6*max(N.y,0.));`}
@@ -100,14 +103,25 @@ export function jets(list, a, { fall = 9.8, life = 1.6, size = [.3, .1], colors 
 
 // Текущее: водопад, лава, молоко, мёд. Геометрия с uv, scale: сколько метров в uv [поперёк, вдоль], течёт к v = 0
 export function flow(geometry, a, { low = '#2f8fd0', high = '#9fe4ff', foam = '#ffffff', speed = 6, scale = [6, 12], grain = 1, alpha = 1, edge = .12, foamy = .62, add = false, body = '' } = {}) {
-  const m = new T.ShaderMaterial({ transparent: alpha < 1 || edge > 0, depthWrite: alpha >= 1, side: T.DoubleSide, blending: add ? T.AdditiveBlending : T.NormalBlending, uniforms: { time_: a.u.time_, low: { value: srgb(low) }, high: { value: srgb(high) }, foam: { value: srgb(foam) }, k: { value: new T.Vector4(speed, grain, alpha, edge) }, size: { value: new T.Vector2(...scale) }, foamy: { value: foamy } },
+  const m = new T.ShaderMaterial({ transparent: alpha < 1 || edge > 0, depthWrite: alpha >= 1, side: T.DoubleSide, blending: add ? T.AdditiveBlending : T.NormalBlending, uniforms: { time_: a.u.time_, lap_: a.u.lap_, last_: a.u.last_, beat_: a.u.beat_, karts_: a.u.karts_, low: { value: srgb(low) }, high: { value: srgb(high) }, foam: { value: srgb(foam) }, k: { value: new T.Vector4(speed, grain, alpha, edge) }, size: { value: new T.Vector2(...scale) }, foamy: { value: foamy } },
     vertexShader: 'varying vec2 p;varying vec3 at;varying vec3 nn;void main(){p=uv;nn=normalize(mat3(modelMatrix)*normal);vec4 g=modelMatrix*vec4(position,1.);at=g.xyz/length(modelMatrix[0].xyz);gl_Position=projectionMatrix*viewMatrix*g;}',
     fragmentShader: `#define cameraPosition (cameraPosition/${a.scale.toFixed(3)})
-varying vec2 p;varying vec3 at,nn;uniform vec3 low,high,foam;uniform vec4 k;uniform vec2 size;uniform float time_,foamy;${NOISE}
+varying vec2 p;varying vec3 at,nn;uniform vec3 low,high,foam;uniform vec4 k;uniform vec2 size;uniform float time_,foamy;${LIVE(body)}${NOISE}
       void main(){vec2 q=p*size*k.y;float y=q.y+time_*k.x*k.y,f=n2(vec2(q.x*1.3,y*.28)),g=n2(vec2(q.x*2.7+9.,y*.55+3.)),h=n2(vec2(q.x*.7+4.,y*.16));vec3 c=mix(low,high,smoothstep(.2,.85,f*.6+h*.5));c=mix(c,foam,smoothstep(foamy,foamy+.14,g*.7+f*.3));
         float time=time_,e=k.w>0.?smoothstep(0.,k.w,min(p.x,1.-p.x)+(g-.5)*k.w):1.;c*=.86+.14*abs(nn.y)+.1*nn.z;${body}
         if(e<.02)discard;gl_FragColor=vec4(c,e*k.z);}` });
   const mesh = new T.Mesh(geometry, m); mesh.name = 'flow'; return mesh;
+}
+// Марево, портал, вода стеной: всё, что за сеткой, дрожит и расходится на цвета. Геометрия с uv. Ставить через w.own: рисуется после мира, поверх копии кадра
+// power: на какую долю высоты окна сдвигает, chroma: расслоение цвета, scale: частота волн в метрах макета, speed, tint: подкрасить, glow: свечение, edge: где по краям uv сходит на нет
+export function lens(geometry, a, { power = .02, chroma = .4, scale = 3, speed = 1, tint = '#ffffff', glow = 0, edge = .2 } = {}) {
+  const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { ...GRAB, time_: a.u.time_, k: { value: new T.Vector4(power, chroma, 1 / scale, a.calm ? 0 : speed) }, tint: { value: srgb(tint) }, o: { value: new T.Vector2(glow, Math.max(.001, edge)) } },
+    vertexShader: 'varying vec2 p;varying vec3 at;varying float far;void main(){p=uv;at=position;vec4 e=modelViewMatrix*vec4(position,1.);far=-e.z;gl_Position=projectionMatrix*e;}',
+    fragmentShader: `varying vec2 p;varying vec3 at;varying float far;uniform vec4 k;uniform vec3 tint;uniform vec2 o;uniform float time_;${NOISE}${SMEAR}
+      void main(){vec2 q=min(p,1.-p);float a=smoothstep(0.,o.y,min(q.x,q.y))*smoothstep(1.5,5.,far);if(a<.01)discard;float t=time_*k.w;vec2 s=vec2(at.x+at.z,at.y)*k.z;
+        vec2 w=vec2(n2(s*2.+vec2(0.,-t*1.6)),n2(s*2.+vec2(7.3,-t*1.3)))+.5*vec2(n2(s*4.7+vec2(3.,-t*2.9)),n2(s*4.7+vec2(11.,-t*2.4)))-.75;
+        vec3 c=smear(w*k.x*screen.y*(rect.w-rect.y)*a,k.y);c=mix(c,c*tint,a);c+=tint*o.x*a*(.6+.4*w.x);gl_FragColor=vec4(c,a);}` });
+  const mesh = new T.Mesh(geometry, m); mesh.name = 'lens'; mesh.userData.lens = true; mesh.renderOrder = 2; return mesh;
 }
 // Луч: солнце из окна, фары, прожектор. Конус от точки from к точке to, r: радиусы в начале и в конце
 export function beam(from, to, r, color, power = .25) {
@@ -140,12 +154,15 @@ export class Finish {
     this.shaft = pass(`varying vec2 v;uniform sampler2D map;uniform vec2 px,grid;uniform vec4 suns[4];float h(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*43758.5);}
       void main(){${CELL}vec2 id=floor(v*grid);vec4 s=suns[int(id.x+id.y*2.)];if(s.z<.01){gl_FragColor=vec4(0.);return;}vec3 c=vec3(0.);float j=h(gl_FragCoord.xy),k=1.;
         for(int i=0;i<18;i++){vec2 p=clamp(mix(v,s.xy,(float(i)+j)/18.*.9),lo,hi),q=(p-s.xy)*grid*vec2(s.w,1.);c+=texture2D(map,p).rgb*smoothstep(.85,.0,length(q))*k;k*=.96;}gl_FragColor=vec4(c*s.z/12.,1.);}`, { map: val(null), px: val(new T.Vector2()), grid, suns: this.suns });
-    // rush: рывок окна 0…1 и вытянутость. Размывается только у краёв, карт и дорога перед ним остаются чёткими
+    // rush: рывок окна 0…1, вытянутость, докуда дошла волна 0…1 и её сила. Размывается только у краёв, карт и дорога перед ним остаются чёткими
     this.last = pass(`varying vec2 v;uniform sampler2D map,near_,far_,rays;uniform vec2 grid,px;uniform vec4 rush[4];uniform float power,sat,deep,edge;uniform vec3 tone;float h(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5);}
       void main(){${CELL}vec2 id=floor(v*grid),w=fract(v*grid),q=w*2.-1.;vec4 r=rush[int(id.x+id.y*2.)];vec3 c=texture2D(map,v).rgb;
         vec3 soft=(texture2D(map,clamp(v+vec2(px.x,0.),lo,hi)).rgb+texture2D(map,clamp(v-vec2(px.x,0.),lo,hi)).rgb+texture2D(map,clamp(v+vec2(0.,px.y),lo,hi)).rgb+texture2D(map,clamp(v-vec2(0.,px.y),lo,hi)).rgb)*.25;c+=clamp((c-soft)*.4,-.05,.05);
-        vec2 d=w-vec2(.5,.42);float m=smoothstep(.5,1.1,length(d*vec2(max(1.,r.y),1.)))*r.x;
-        if(m>.01){vec2 o=-d/grid*m*.09;float j=h(gl_FragCoord.xy);vec3 b=vec3(0.);for(int i=0;i<7;i++){vec2 p=clamp(v+o*(float(i)+j)/7.,lo,hi);b+=texture2D(map,p).rgb;}b/=7.;b.r=mix(b.r,texture2D(map,clamp(v+o*.25,lo,hi)).r,.35);c=mix(c,b,min(1.,m*2.5));}
+        vec2 d=w-vec2(.5,.4),wide=vec2(max(1.,r.y),1.);float len=length(d*wide),m=smoothstep(.36,1.05,len)*r.x;
+        // Волна от рывка: кольцо воздуха расходится от карта, сдвигает картинку и расслаивает её на цвета. Начинается за картом, сам он всегда чёткий
+        vec2 at=v;if(r.w>.01){float ring=(len-.2-r.z*1.15)/.085,p=exp(-ring*ring)*r.w*smoothstep(.18,.32,len);vec2 u=d/max(len,.05)/grid*p;at=clamp(v-u*.03,lo,hi);if(p>.01)c=vec3(texture2D(map,clamp(at-u*.012,lo,hi)).r,texture2D(map,at).g,texture2D(map,clamp(at+u*.012,lo,hi)).b)*(1.+.12*p);}
+        // Рывок: к краям всё тянется от карта, красное дальше синего
+        if(m>.01){vec2 o=-d/grid*m*.13;float j=h(gl_FragCoord.xy);vec3 b=vec3(0.);for(int i=0;i<9;i++){float t=(float(i)+j)/9.;b+=vec3(texture2D(map,clamp(at+o*(t*1.25-.18),lo,hi)).r,texture2D(map,clamp(at+o*t,lo,hi)).g,texture2D(map,clamp(at+o*(t*.75+.18),lo,hi)).b);}c=mix(c,b/9.,min(1.,m*3.));}
         vec3 g=(texture2D(near_,v).rgb*.5+texture2D(far_,v).rgb*.8)*power+texture2D(rays,v).rgb;c=1.-(1.-c)*(1.-min(g,vec3(.9)));
         float l=dot(c,vec3(.3,.59,.11)),big=max(c.r,max(c.g,c.b)),own=(big-min(c.r,min(c.g,c.b)))/max(big,.01);c=mix(vec3(l),c,sat+.14*(1.-own))*tone;c=mix(c,c*c*(3.-2.*c),deep+.17);
         c+=(1.-l)*(1.-l)*vec3(-.004,.0,.016)+l*l*vec3(.012,.005,-.008);
@@ -157,6 +174,8 @@ export class Finish {
     for (const [t, k] of [[this.a, 4], [this.b, 4], [this.c, 12], [this.d, 12], [this.e, 4]]) t.setSize(Math.max(2, w / k | 0), Math.max(2, h / k | 0));
   }
   #run(m, to) { this.quad.material = m; this.gl.setRenderTarget(to); this.gl.render(this.scene, this.camera); }
+  // Копия готового кадра для шлейфов и марева: они рисуются поверх него и видят, что за ними
+  grab() { const { width: w, height: h } = this.gl.domElement; this.#size(w, h); this.gl.copyFramebufferToTexture(this.zero, this.copy); return this.copy; }
   // views: сколько окон. shots: у каждого { sun: место солнца в окне 0…1, light: видно ли его 0…1, rush: рывок 0…1, wide: ширина к высоте }
   draw(look, views, shots = []) {
     const gl = this.gl, { width: w, height: h } = gl.domElement, glow = look.glow ?? {}, grade = look.grade ?? {}; this.#size(w, h); this.grid.value.set(views > 1 ? 2 : 1, views > 2 ? 2 : 1);
@@ -165,7 +184,7 @@ export class Finish {
     const go = (from, to, x, y) => { const u = blur.uniforms; u.map.value = from.texture; u.px.value.set(1 / to.width, 1 / to.height); u.dir.value.set(x, y); this.#run(blur, to); };
     go(this.a, this.b, 1, 0); go(this.b, this.a, 0, 1); go(this.a, this.c, 1, 0); go(this.c, this.d, 0, 1); go(this.d, this.c, 1.8, 0); go(this.c, this.d, 0, 1.8);
     const gx = this.grid.value.x, gy = this.grid.value.y; let lit = 0; for (const o of this.suns.value) o.set(0, 0, 0, 1); for (const o of this.rush.value) o.set(0, 1, 0, 0);
-    shots.forEach((o, i) => { const x = views > 1 ? i % 2 : 0, y = views > 2 ? 1 - (i >> 1) : 0, k = x + y * 2, z = o.light * (look.rays ?? .4); lit = Math.max(lit, z); this.suns.value[k].set((x + o.sun.x) / gx, (y + o.sun.y) / gy, z, o.wide); this.rush.value[k].set(o.rush, o.wide, 0, 0); });
+    shots.forEach((o, i) => { const x = views > 1 ? i % 2 : 0, y = views > 2 ? 1 - (i >> 1) : 0, k = x + y * 2, z = o.light * (look.rays ?? .4); lit = Math.max(lit, z); this.suns.value[k].set((x + o.sun.x) / gx, (y + o.sun.y) / gy, z, o.wide); this.rush.value[k].set(o.rush, o.wide, o.wave ?? 0, o.punch ?? 0); });
     { const u = this.shaft.uniforms; u.map.value = this.a.texture; u.px.value.set(1 / this.a.width, 1 / this.a.height); if (lit > .01 || this.wet) this.#run(this.shaft, this.e); this.wet = lit > .01; }
     const u = last.uniforms; u.map.value = this.copy; u.near_.value = this.a.texture; u.far_.value = this.d.texture; u.rays.value = this.e.texture; u.px.value.set(1 / w, 1 / h); u.power.value = power; u.sat.value = grade.sat ?? 1.05; u.deep.value = grade.deep ?? .12; u.edge.value = grade.edge ?? .16; u.tone.value.set(...(grade.tone ?? [1, 1, 1])); this.#run(last, null); gl.autoClear = auto;
   }
