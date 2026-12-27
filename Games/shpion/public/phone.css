@@ -1,0 +1,54 @@
+/* Телефон: карта на весь экран, слова сверху, две кнопки снизу, список выезжает поверх. 1rem = 10 px */
+body { --a: #e4432f; --b: #9b1f2c; --y: #f7b733; background: #07080b; }
+body::before { content: ""; position: fixed; inset: 0; background: radial-gradient(120% 78% at 50% 46%, transparent, rgb(7 8 11 / .62) 58%, rgb(7 8 11 / .94)), var(--b); transition: background-color .6s; }
+#glass { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+main { position: fixed; inset: 0; display: flex; flex-direction: column; padding: 1.4rem 1.6rem calc(1.6rem + env(safe-area-inset-bottom)); }
+#say { height: 7.6rem; text-align: center; flex: none; }
+#title { font-size: 2.3rem; line-height: 1.2; white-space: nowrap; }
+#text { margin-top: .5rem; font-size: 1.7rem; line-height: 1.3; color: var(--text-secondary); }
+#say.in > * { animation: rise .4s both cubic-bezier(.2, .8, .2, 1); } #say.in > p { animation-delay: .07s; }
+@keyframes rise { from { opacity: 0; transform: translateY(1rem); } }
+#slot { flex: 1; min-height: 0; display: grid; place-items: center; } #slot > * { grid-area: 1 / 1; }
+#ghost { height: 95%; max-width: 84%; opacity: .13; } #gain { font: 800 11rem/1 var(--font-display); letter-spacing: -.05em; color: var(--c); text-shadow: 0 .4rem 3rem rgb(7 8 11 / .6); } #gain:empty { display: none; } #gain:not(:empty) { animation: pop .6s both cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes pop { from { transform: scale(.2) rotate(-14deg); opacity: 0; } }
+#card { touch-action: none; border-radius: 7.5%; outline: none; }
+#card:focus-visible { box-shadow: 0 0 0 .3rem var(--focus-ring); }
+#foot { flex: none; height: 6.4rem; margin-top: 1rem; display: flex; gap: 1rem; transition: opacity .25s, transform .4s cubic-bezier(.2, .9, .2, 1); }
+#foot.off { opacity: 0; transform: translateY(2rem); pointer-events: none; }
+#foot button, #keys button { flex: 1 1 0; min-width: 0; height: 6.4rem; border-radius: 1.8rem; background: rgb(7 8 11 / .58); box-shadow: inset 0 0 0 .15rem rgb(244 241 234 / .26); font-weight: 700; font-size: 1.8rem; line-height: 1.15; transition: transform .12s, background-color .15s, color .15s; }
+button:active { transform: scale(.97); }
+#card:active { transform: none; }
+#foot button.on, #keys #loud { background: var(--surface-inverse); color: var(--text-inverse); box-shadow: none; }
+#dots { display: flex; gap: .6rem; justify-content: center; margin-top: .6rem; } #dots i { width: 1rem; height: 1rem; border-radius: 50%; box-shadow: inset 0 0 0 .18rem currentColor; opacity: .55; } #dots i.full { background: currentColor; opacity: 1; }
+
+/* Список: места или игроки */
+#sheet { position: fixed; inset: 0; display: flex; flex-direction: column; padding: 1.4rem 1.6rem calc(1.6rem + env(safe-area-inset-bottom)); background: linear-gradient(rgb(7 8 11 / .8), rgb(7 8 11 / .9)), var(--b); transform: translateY(102%); visibility: hidden; transition: transform .42s cubic-bezier(.2, .9, .2, 1), visibility 0s .42s; }
+#sheet.in { transform: none; visibility: visible; transition-delay: 0s; }
+#ask { text-align: center; font-size: 2.2rem; } #tip { margin: .3rem 0 1rem; text-align: center; font-size: 1.6rem; line-height: 1.3; color: var(--text-secondary); }
+#list { flex: 1; min-height: 0; display: grid; gap: .8rem; }
+#list.where { grid-template: repeat(4, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
+#list.who { grid-auto-rows: minmax(4.4rem, 7rem); align-content: center; }
+#keys { display: flex; gap: 1rem; margin-top: 1rem; } #keys:empty, #keys.off { display: none; } #keys button { height: 5.6rem; font-size: 1.7rem; }
+.spot { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: 1.2rem; overflow: hidden; background: #fbead0; color: #1c1220; transition: transform .15s, opacity .2s; }
+.spot .art { flex: 1; min-height: 0; position: relative; overflow: hidden; } .spot svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.spot b { flex: none; padding: .3rem .2rem .4rem; font-size: 1.6rem; line-height: 1.2; letter-spacing: -.02em; white-space: nowrap; }
+.spot.out { opacity: .38; } .spot.out::after { content: ""; position: absolute; left: -10%; right: -10%; top: 50%; height: .4rem; margin-top: -.2rem; background: #1c1220; transform: rotate(-32deg); }
+.spot.on { box-shadow: 0 0 0 .4rem var(--y); transform: scale(1.03); z-index: 1; }
+.mate { display: flex; align-items: center; gap: 1.2rem; padding: 0 1.2rem; border-radius: 1.6rem; background: rgb(7 8 11 / .55); box-shadow: inset 0 0 0 .15rem rgb(244 241 234 / .24); text-align: left; font-weight: 700; font-size: 2rem; transition: background-color .15s, color .15s; }
+.mate i { flex: none; width: 3.6rem; height: 3.6rem; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: var(--text-inverse); font: 800 1.8rem/1 var(--font-display); }
+.mate span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mate.on { background: var(--surface-inverse); color: var(--text-inverse); box-shadow: 0 0 0 .3rem var(--c); }
+
+/* Если 3D в телефоне не завелось: та же карта на CSS */
+#card.flat { perspective: 90rem; } #card .leaf { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .6s cubic-bezier(.3, .8, .3, 1); } #card.flat { position: relative; }
+#card .leaf.back { transform: rotateY(180deg); } #card .leaf.away { transform: translateY(-140%) rotateY(180deg); }
+#card .leaf > div { position: absolute; inset: 0; border-radius: 2rem; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; border: .9rem solid #fbead0; background: #fbead0; color: #1c1220; display: flex; flex-direction: column; }
+#card .leaf .rear { transform: rotateY(180deg); background: repeating-conic-gradient(var(--b) 0 5deg, var(--a) 5deg 10deg); }
+#card .leaf .front .art { flex: 1; min-height: 0; } #card .leaf .front svg { width: 100%; height: 100%; display: block; } #card .leaf .front b { padding: 1rem 0 .4rem; font: 800 2.4rem/1.1 var(--font-display); }
+
+@media (orientation: landscape) and (max-height: 520px) {
+  main { display: grid; grid-template: 1fr auto / 1fr 1fr; column-gap: 2rem; } #say { height: auto; align-self: end; padding-bottom: 1.6rem; } #slot { grid-column: 2; grid-row: 1 / 3; height: 100%; } #title { white-space: normal; }
+  #foot { align-self: start; } #list.where { grid-template: repeat(2, minmax(0, 1fr)) / repeat(6, minmax(0, 1fr)); } #list.who { grid-template-columns: 1fr 1fr; } #tip { margin-bottom: .6rem; } #keys button { height: 4.8rem; }
+}
+@media (max-width: 345px) { #title { font-size: 2rem; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01s !important; } }

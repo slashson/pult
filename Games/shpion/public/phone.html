@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Карта</title>
+<link rel="stylesheet" href="/sdk/phone.css">
+<link rel="stylesheet" href="phone.css">
+<script src="/sdk/phone.js"></script>
+</head>
+<body>
+<canvas id="glass"></canvas>
+<main>
+  <header id="say"><h1 id="title"></h1><p id="text"></p></header>
+  <div id="slot"><svg id="ghost" viewBox="0 0 100 140" fill="none" stroke="currentColor"><rect x="2" y="2" width="96" height="136" rx="8" stroke-width="1.2" stroke-dasharray="5 4"/><g transform="translate(50 71)" fill="currentColor" stroke="none"><path d="M-24-1.500Q-13-5.500 0-5.500T24-1.500Q25 1 22 1.300Q11-1.800 0-1.800T-22 1.300Q-25 1-24-1.500ZM-12.500-9.500Q-11.500-18.500-6-19.500Q-2.500-20 0-17.500Q2.500-20 6-19.500Q11.500-18.500 12.500-9.500Q0-12.500-12.500-9.500ZM-14.500 5H-1.800V7.500Q-3 15-8.500 15Q-14 14.500-14.500 7.500ZM1.800 5H14.500V7.500Q14 14.500 8.500 15Q3 15 1.800 7.500ZM-3 5.200H3V7.200H-3Z"/></g></svg><b id="gain"></b><button id="card" aria-label="Карта"></button></div>
+  <footer id="foot"><button id="places">Места</button><button id="call">Голосовать<span id="dots"></span></button></footer>
+</main>
+<section id="sheet" inert><h2 id="ask"></h2><p id="tip"></p><div id="list"></div><div id="keys"><button id="quiet"></button><button id="loud"></button></div></section>
+<script type="module" src="pad.js"></script>
+</body>
+</html>
