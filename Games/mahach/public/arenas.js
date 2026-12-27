@@ -5,6 +5,7 @@ import {street} from './street.js'
 import {pier} from './pier.js'
 import {depot} from './depot.js'
 import {office} from './office.js'
+import {edges} from './kraya.js'
 import {fuse} from './kit.js'
 import {T,group,add,batch} from './model.js'
 export function arena(index){
@@ -21,5 +22,5 @@ export function arena(index){
   add(scene,new T.DirectionalLight([0x63dfff,0x63dfff,0x63dfff,0xffbe86,0xd5e8ff,0xeaf3ff,0xffdfb0][index],[2.2,1.8,1.2,1.95,2.3,2.7,1.8][index]),4.8,2,-2.46)
   // Мягкий свет от зрителя, чтобы лица читались с дивана.
   add(scene,new T.DirectionalLight(0xfff1e2,[1.15,1,1,.92,.72,.85,.8][index]),.6,2.6,8)
-  return {scene,tick,jolt:tick.jolt}
+  return {scene,tick,jolt:tick.jolt,edge:edges(index,scene,tick)}
 }

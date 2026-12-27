@@ -1,7 +1,8 @@
 // Добивания бойцов: подпись победителя (Fatal) и своё у каждого, кого добивают (Doom). Арена со своей сценой тоже здесь (arena и её номер), остальные арены стоят в scene.js.
 // Все вещи живут в местах того, кого добивают: ноль у его ног, +X смотрит на победителя, поэтому с обеих сторон всё одинаково.
 // Позы пишем в move.act: они ложатся поверх стойки, см. fighters.js.
-import {T,pi,clamp,smooth,group,add,box,ball,tube,hoop,lit,paint,link,mesh,texture,shadow,batch} from './model.js'
+import {T,pi,clamp,smooth,group,add,box,ball,tube,hoop,lit,paint,link,mesh,texture,shadow,batch,roll} from './model.js'
+import {rod,thrown} from './hvat.js'
 import {toilet,brush} from './stunts.js'
 import {hose} from './splash.js'
 import {align} from './sculpt.js'
@@ -17,6 +18,10 @@ const {lerp}=T.MathUtils,ramp=(t,a,b)=>smooth((t-a)/(b-a)),rnd=(a,b)=>a+Math.ran
 const drop=(t,at=.32)=>7*(1-clamp(t/at))**2*Number(t<at)+.12*Math.exp(-Math.max(0,t-at)*9)*Math.abs(Math.sin((t-at)*26))*Number(t>at) // упало сверху и подпрыгнуло
 const calmPose=(k=1)=>({k,R:[.36,-.02,.46],L:[.42,.0,-.34],nod:.02}) // стоит и смотрит, руки опущены
 const twitch=(t,f,k=1)=>Math.sin(t*f)*k
+// Рука держится за то, что стоит на месте: стойку, столб, край тележки. Кулак подводим, пока вещь не пройдёт ровно сквозь него: gap прибавляют к месту вещи.
+const latch=()=>{const gap=new T.Vector3(),seen=new T.Vector3();return {gap,free(){gap.set(0,0,0)},on(grip,x,y,z,local){local(grip.at(seen));gap.x+=(x-seen.x)*.4;gap.y+=(y-seen.y)*.4;gap.z+=(z-seen.z)*.4;if(gap.length()>.35)gap.setLength(.35)}}}
+// Вторая рука на той же вещи: вещь наклонена вперёд на tilt, рука дальше первой на fwd вдоль вещи и выше на up. Места в координатах бойца, x вперёд.
+const beside=(p,tilt,fwd,up,z=p[2])=>[p[0]+fwd*Math.cos(tilt)+up*Math.sin(tilt),p[1]-fwd*Math.sin(tilt)+up*Math.cos(tilt),z]
 
 /* ---------- Павел DHL: «Сука, шея!» ---------- */
 // Победитель выкатывает вентилятор с него ростом. Жест с видео Вовы: большим пальцем в шею, рука в сторону, снова в шею.
@@ -123,7 +128,7 @@ function planting(root){
   const bloom=group(stem,0,1.1,0);for(let j=0;j<9;j++){const a=j*2*pi/9;ball(bloom,j%2?0xff5f9a:0xff86b4,Math.cos(a)*.42,Math.sin(a)*.42,0,.25,.25,.11)}ball(bloom,0xffc62e,0,0,.07,.27,.27,.15)
   for(const s of [-1,1])ball(bloom,0x5a2f1a,s*.09,.06,.21,.032);const grin=hoop(bloom,0x5a2f1a,0,-.03,.2,.1,.018);grin.scale.y=.6
   const tin=paint(0x2f8fe0,.3,.25);tube(can,tin,0,0,0,.36,.62,.4);link(can,tin,[-.3,-.16,0],[-.95,.3,0],.07);const rose=tube(can,0xffd23f,-1.0,.34,0,.19,.12,.09);rose.rotation.z=.95;const grip=hoop(can,0xffd23f,.3,.12,0,.27,.045);grip.scale.set(.9,1.1,1)
-  const water=group(all);hose(water,[0x3fb4ff,0xbfeaff],16,8);const FROM=new T.Vector3(),TO=new T.Vector3(),mid=new T.Vector3()
+  const water=group(all);hose(water,[0x3fb4ff,0xbfeaff],16,8);const FROM=new T.Vector3(),TO=new T.Vector3()
   const pouring=t=>ramp(t,1.55,1.75)*(1-ramp(t,2.75,2.95))
   let thud=false,plop=false
   return {root:all,wide:.55,update({t,me,foe,hip,fx,x,D,dt,calm}){
@@ -140,17 +145,18 @@ function planting(root){
     if(!thud&&t>.2){thud=true;fx.puff(x,.3,20,1.3)}
     if(!plop&&inside){plop=true;fx.debris(x,RIM+.1,.2,26,[0x4a3122,0x6b4a30,0x2f2018],[.12,.1,.12],.6);fx.jolt(.5)}
     // Подошла, полила, отошла.
-    const near=D-2.85,go=ramp(t,.85,1.4)-ramp(t,3.3,4),walk=t>.85&&t<1.4?1:t>3.3&&t<4?-1:0,up=ramp(t,1.0,1.4)*(1-ramp(t,3.0,3.3))
-    foe.x=near*go;foe.act={walk,gait:near*go*3.2,h:.06*up,lean:.04*up,nod:.16*up,R:[lerp(.36,.8,up),lerp(0,1.12,up),lerp(.46,.34,up)],L:[lerp(.42,.84,up),lerp(0,1.12,up),lerp(-.34,-.3,up)]}
+    const near=D-3.05,go=ramp(t,.85,1.4)-ramp(t,3.3,4),walk=t>.85&&t<1.4?1:t>3.3&&t<4?-1:0,up=ramp(t,.62,.95)*(1-ramp(t,3.0,3.3)),p=pouring(t),tilt=.52*p
+    // Лейка: ближняя рука на ручке, дальняя ладонь под дном. Льёт — наклоняется вся вместе с руками.
+    const top=[lerp(.44,.68,p),lerp(.84,1.22,p),.28],under=beside(top,tilt,.56,-.55,.05),way=[Math.sin(tilt),Math.cos(tilt),0]
+    foe.x=near*go;foe.act={walk,gait:near*go*3.2,h:.06*up,lean:.04*up,nod:.16*up,R:[.36,0,.46].map((v,k)=>lerp(v,top[k],up)),L:[.42,0,-.34].map((v,k)=>lerp(v,under[k],up)),hold:t>.7&&t<2.42?{R:{r:.052,up:way,bend:.97},L:{pose:'cup',palm:way}}:null}
     can.visible=t>.75&&t<2.42
     stem.visible=grown>.01;stalk.scale.set(1,grown+.001,1);bloom.position.y=1.12*grown;bloom.scale.setScalar(Math.max(.001,ramp(t,2.9,3.35)*(1+.25*Math.exp(-Math.max(0,t-3.35)*7)*Math.sin((t-3.35)*22))));bloom.rotation.z=calm?0:.14*twitch(t,2.4)
     if(dt&&t>3.35&&t<3.42)fx.debris(x,4,.4,16,petals,[.13,.09,.02],.8)
   // На крупном плане макушки лейка мешает, поэтому её уже нет.
-  },after({t,head,hands,local}){
+  },after({t,head,own,local}){
     stem.position.copy(head);stem.position.y+=.46
-    const p=pouring(t),size=smooth((t-.75)/.2)*(1-ramp(t,3.1,3.35))
-    mid.lerpVectors(hands.R,hands.L,.5);can.position.set(mid.x-.2,mid.y+.5,.12);can.rotation.z=.75*p;can.scale.setScalar(1.25*size+.001)
-    can.updateMatrixWorld(true);local(FROM.set(-1.06,.38,0).applyMatrix4(can.matrixWorld));TO.set(.72,RIM,.5)
+    const p=pouring(t);can.scale.setScalar(1.15*smooth((t-.75)/.2)+.001);if(can.visible)own.grips.R.put(can,{at:[.543,.12,0],axis:[0,1,0],front:[-1,0,0]})
+    can.updateMatrixWorld(true);local(FROM.set(-1.06,.38,0).applyMatrix4(can.matrixWorld));TO.set(.55,RIM,.42)
     water.visible=p>.9&&can.visible;if(water.visible)water.userData.pour(FROM,TO,.12,0,1,u=>.13+.13*u,t)
   },cam:t=>{const up=ramp(t,2.4,3.2);return [1.1,2.5,lerp(9.6,11.2,up),1.1,lerp(2.35,3.0,up)]}}
 }
@@ -167,7 +173,7 @@ function friends(root,world,i,color){
   for(const {rig} of crew)rig.root.traverse(o=>{if(o.isMesh&&!o.material.transparent)o.castShadow=true})
   // Клетчатая сумка челнока, мухи, бутылка водки и розочка от неё, звёзды вокруг головы.
   const bag=group(all),check=new T.MeshStandardMaterial({roughness:.8,map:texture((c,w,h)=>{c.fillStyle='#f3f1ea';c.fillRect(0,0,w,h);for(let k=0;k<8;k++){c.fillStyle=k%2?'#c8283acc':'#2b4fa8cc';c.fillRect(k*w/8,0,w/18,h);c.fillRect(0,k*h/8,w,h/18)}},256,256)})
-  box(bag,check,0,.36,0,.95,.68,.42,.07);for(const z of [-.12,.12]){const o=hoop(bag,0x2b4fa8,0,.7,z,.2,.025);o.scale.y=1.3}box(bag,0x2b2b33,0,.705,0,.9,.02,.04)
+  box(bag,check,0,.36,0,.95,.68,.42,.07);for(const z of [-.12,.12]){const o=hoop(bag,0x2b4fa8,0,0,0,.2,.025);o.scale.y=1.3;const strap=group(bag,0,.7,z);strap.rotation.x=z<0?.43:-.43;strap.add(o)}box(bag,0x2b2b33,0,.705,0,.9,.02,.04) // ручки сходятся наверху, в одном кулаке
   const flies=Array.from({length:8},(_,j)=>({o:ball(all,0x14141a,0,0,0,.022),j}))
   const bottle=group(all),tail=group(all),clear=new T.MeshStandardMaterial({color:0xd6f1fb,roughness:.05,metalness:.15,transparent:true,opacity:.75});vodka(bottle);bottle.scale.setScalar(1.5);if(i)bottle.traverse(o=>{if(o.geometry?.type==='PlaneGeometry')o.scale.x=-1}) // сцена отражена, надпись нет
   tube(tail,clear,0,.62,0,.08,.4,.1);for(let k=0;k<7;k++){const a=k*.9,o=mesh(tail,new T.ConeGeometry(.045,.16+.1*(k%3)/2,5),clear,Math.cos(a)*.1,.36,Math.sin(a)*.1);o.rotation.set(Math.sin(a)*.4,0,pi-Math.cos(a)*.4)}
@@ -203,8 +209,11 @@ function friends(root,world,i,color){
       at.set(px,0,pz);const face=lerp(lerp(-.95,RY+(n?-.3:.25),ramp(came,.6,1)),-(pi-TRAVEL),turn),walk=came<1&&t>.75||t>HAUL
       const pit=[back[0]-e*side[0]*.24,back[1]-.06,back[2]-e*side[1]*.24],grip=ramp(t,GRAB-.16,GRAB),near=facing(pit[0]-px,pit[1]-rig.hip,pit[2]-pz,face),inner=near[2]>0?'R':'L',outer=inner==='R'?'L':'R',z=outer==='R'?1:-1
       const swing=.2*Math.sin(t*9+n*pi)*Number(walk),reach=facing(pit[0]+front[0]*.3-px,pit[1]-.12-rig.hip,pit[2]+front[1]*.3-pz,face),strain=gut+left+right+bonk
+      // Лида несёт сумку: сначала в ближней руке, на обратном пути в свободной. Пока держит Янчика, сумка стоит на полу.
+      const load=t<GRAB?'R':outer,carry=n?0:t<GRAB?1-ramp(t,GRAB-.42,GRAB-.24):ramp(t,HAUL-.12,HAUL+.1);Object.assign(crew[n],{load,face})
       const act={h:-.05-.12*haul,lean:-.1*Number(walk)-.12*haul+.05*strain,yaw:0,roll:.05*Math.sin(t*9+n)*Number(walk),look:(near[2]>0?.3:-.3)*grip*(1-turn)*-1,nod:.02+.05*strain+(t>3.2&&t<HAUL?.05*Math.abs(twitch(t,8,1)):0),shut:1,yell:strain>.35||t>1.1&&t<1.7,
         [inner]:mix([.42,.12+swing,inner==='R'?.44:-.44],near,grip),[outer]:mix([.4,.1-swing,z*.48],reach,grip*(1-turn)),grasp:grip>.5?'grip':'relax'}
+      if(carry>0){act[load]=mix(act[load],[.2,-.12+.02*twitch(t,18),load==='R'?.5:-.5],carry);act.hold={[load]:{r:.045,up:[1,0,0]}}}
       rig.root.visible=t>.7&&t<AWAY;if(!rig.root.visible)continue
       body.walk=walk?1:0;body.gait=(t>HAUL?far*2.6:slow*13)+n*pi
       rig.update(body,g,x+s*px,{x:0,y:0,z:pz,rx:0,ry:face,rz:0,scale:1,flat:0,act},aimAt('ira',3));rig.root.updateMatrixWorld(true)
@@ -219,10 +228,12 @@ function friends(root,world,i,color){
     for(const [a,h,k] of BLOWS){const z=h==='R'?1:-1,wind=ramp(t,a-.26,a-.09)*(1-ramp(t,a-.09,a-.01)),out=ramp(t,a-.09,a)*(1-ramp(t,a+(k==='up'?.2:.07),a+(k==='up'?.4:.24)));if(wind+out<=0)continue
       const goal=k==='gut'?to(.28,me.y+hip+.28,.4):k==='up'?to(HOLD.x+.3+.12*ramp(t,a,a+.14),HOLD.y-.3+.95*ramp(t,a-.02,a+.14),HOLD.z+.1):to(HIM.x+.26,HIM.y,HIM.z+z*-.1),from=k==='up'?[.25,-.1,z*.5]:[-.3,k==='gut'?.35:.85,z*.72];const p=mix(mix(h==='R'?R:L,from,wind),goal,out);if(h==='R')R=p;else L=p;lean+=.1*wind-.24*out;yaw+=z*(-.3*wind+.35*out)}
     const show=ramp(t,6.5,6.8)*(1-ramp(t,7.15,7.3)),cock=ramp(t,7.15,7.42)*(1-ramp(t,7.5,SMASH)),down=ramp(t,7.5,SMASH)*(1-ramp(t,7.9,8.3))
-    R=mix(R,[.6,1.22,.3],show);R=mix(R,[-.12,1.5,.42],cock);R=mix(R,to(HIM.x+.62,HIM.y+.42,HIM.z+.06),down);lean+=.14*cock-.24*down;yaw+=-.3*cock+.25*down
+    // Бутылка в кулаке горлышком вниз. Y — куда смотрит донышко: сначала вверх, в замахе назад, в ударе на голову.
+    const turn=lerp(lerp(pi*.6,pi*.3,ramp(t,7.15,7.42)),pi*1.02,ramp(t,7.5,SMASH));Y.set(Math.cos(turn),Math.sin(turn),.05).normalize();const glassUp=[-Y.x*Math.cos(face)+Y.z*Math.sin(face),Y.y,Y.x*Math.sin(face)+Y.z*Math.cos(face)]
+    R=mix(R,[.62,.95,.34],show);R=mix(R,[-.12,1.5,.42],cock);R=mix(R,to(HIM.x+.62,HIM.y+.42,HIM.z+.06),down);lean+=.14*cock-.24*down;yaw+=-.3*cock+.25*down
     if(t>8.3){R=[.36,-.02,.46];L=[.42,0,-.34]}
     const step=t>2.9&&t<3.5||t>6.35&&t<6.7||t>8&&t<8.5
-    foe.act={walk:step?1:0,gait:Xf*3,R,L,lean,yaw,h:-.05*Number(t>3.5&&t<6.3),nod:t<.95?.04:.02,look:0,roll:0,shut:1,yell:t<.9||BLOWS.some(([a])=>t>a-.12&&t<a+.14)||cock+down>.3||show>.5,grasp:t>6.4&&t<8.3?'grip':t>3?'fist':null}
+    foe.act={walk:step?1:0,gait:Xf*3,R,L,lean,yaw,h:-.05*Number(t>3.5&&t<6.3),nod:t<.95?.04:.02,look:0,roll:0,shut:1,yell:t<.9||BLOWS.some(([a])=>t>a-.12&&t<a+.14)||cock+down>.3||show>.5,grasp:t>3?'fist':null,hold:t>6.42&&t<8.4?{R:{r:.08,up:glassUp,bend:.95}}:null}
     /* кровь, осколки, шаги */
     const S=(n,p,dx,dy,spread,vmax,size)=>{for(let j=0;j<n*(calm?.4:1);j++)spill(p,dx*rnd(.4,1)*vmax+rnd(-spread,spread),dy*rnd(.3,1)*vmax+rnd(0,spread),rnd(-.3,1)*spread+.4,rnd(size*.4,size))}
     while(beats<BLOWS.length&&t>BLOWS[beats][0]){const [,h,k]=BLOWS[beats++];fx.jolt(k==='up'?1:k==='gut'?.6:.55);v.copy(HIM);v.z+=.25;w.set(x+s*(k==='gut'?.2:HIM.x+.2),k==='gut'?hip+.5:HIM.y,.8);fx.flash(w,k==='up'?2.4:1.3,0xffe0c0);if(k!=='gut')v.y-=.15
@@ -235,32 +246,34 @@ function friends(root,world,i,color){
   },after(c){
     const {t,rig,own,local,hands,s}=c;local(rig.head.getWorldPosition(HIM))
     // Сумку Лида несёт в свободной руке, пока держит, сумка стоит рядом.
-    const lida=crew[0],walks=t<GRAB-.3||t>HAUL-.1;bag.visible=t>.7&&t<AWAY;local(w.copy(lida.rig.spots.R()));bag.position.set(walks?w.x:-1.75,walks?Math.max(0,w.y-.95):0,walks?w.z+.1:1.05);bag.rotation.set(0,walks?.5:.35,walks?.1*twitch(t,9):0)
+    const {rig:lida,load,face}=crew[0],stands=ramp(t,GRAB-.42,GRAB-.24)*(1-ramp(t,HAUL-.12,HAUL+.1));bag.visible=t>.7&&t<AWAY;local(lida.grips[load].at(w))
+    bag.position.set(lerp(w.x,-1.75,stands),lerp(Math.max(0,w.y-.93),0,stands),lerp(w.z,1.05,stands));bag.rotation.set(0,lerp(face,.35,stands),.06*twitch(t,9)*(1-stands))
     flies.forEach(({o,j})=>{const {rig:b}=crew[j%2];o.visible=t>.7&&t<AWAY;if(!o.visible)return;local(w.copy(b.spots.head()));o.position.set(w.x+.62*Math.sin(t*(3+j*.4)+j*2),w.y+.42+.22*Math.sin(t*(5+j*.3)+j),w.z+.5*Math.cos(t*(3.4+j*.3)+j*1.7))})
     // Бутылка: горлышком в кулаке, донышком вверх, на ударе вытянута к голове.
-    const has=t>6.5&&t<SMASH,broken=t>=SMASH&&t<8.45,down=ramp(t,7.5,SMASH),swing=ramp(t,7.15,7.42);bottle.visible=has;tail.visible=broken
-    const turn=lerp(lerp(-pi/2,pi*.36,swing),pi*1.02,down);Y.set(Math.cos(turn),Math.sin(turn),.05).normalize();for(const o of [bottle,tail]){o.quaternion.setFromUnitVectors(UP,w.copy(Y).negate());o.position.copy(hands.R).addScaledVector(Y,o===tail?.55:.62)}
+    bottle.visible=t>6.5&&t<SMASH;tail.visible=t>=SMASH&&t<8.4;if(bottle.visible){bottle.scale.setScalar(1.5*ramp(t,6.5,6.66)+.001);own.grips.R.put(bottle,{at:[0,.45,0],axis:[0,-1,0]})}if(tail.visible)own.grips.R.put(tail,{at:[0,.6,0],axis:[0,-1,0]})
     stars.forEach(({o,j})=>{const a=t*3.4+j*pi/3,k=ramp(t,LIMP+.05,LIMP+.25);o.visible=k>0&&t<AWAY;o.scale.setScalar(k*(.8+.2*twitch(t,6,j%2?1:-1))+.001);o.position.set(HIM.x+.72*Math.cos(a),HIM.y+.62+.08*Math.sin(a*2),HIM.z+.5*Math.sin(a));o.rotation.y=a*.6})
     if(!marks.length){let face=null;rig.root.traverse(o=>{if(o.userData.face)face=o});if(face)[[.05,-.17,.028,4.2],[.06,-.23,.03,4.24],[.055,-.3,.026,4.55],[-.2,-.05,.04,4.53],[.2,.08,.045,5.32],[.23,-.02,.032,5.5],[-.1,-.36,.03,5.5],[.02,-.42,.036,6.12],[-.06,-.46,.028,6.14],[.12,.3,.06,SMASH+.02],[.1,.2,.045,SMASH+.08],[.09,.1,.034,SMASH+.2],[-.08,.32,.045,SMASH+.05]].forEach(([a,b,r,at])=>{const o=ball(face,blood,...face.userData.face(a,b,.002),r,r*1.35,.012);o.rotation.y=a*1.7;o.userData.at=at;marks.push(o)})}
     for(const o of marks)o.visible=t>o.userData.at
   }}
 }
 /* ---------- Альбина: зелёная лужа ---------- */
-const TOXIC=0x58ff2a
+const TOXIC=0x58ff2a,drumSize=t=>smooth(t/.2)*.92+.001
 function acid(root,world,i){
   const all=group(root),drum=group(all),pool=group(all),stream=group(all),yellow=paint(0xffc71f,.4,.1)
-  tube(drum,yellow,0,0,0,.52,1.3);for(const y of [-.62,-.2,.2,.62]){const o=hoop(drum,0x2a2c34,0,y,0,.525,.035);o.rotation.x=pi/2}tube(drum,lit(TOXIC),0,.655,0,.46,.01)
+  tube(drum,yellow,0,0,0,.52,1.3); // держит её между ладонями за бока, чуть ниже середины
+  for(const y of [-.62,-.2,.2,.62]){const o=hoop(drum,0x2a2c34,0,y,0,.525,.035);o.rotation.x=pi/2}tube(drum,lit(TOXIC),0,.655,0,.46,.01)
   // Знак смотрит на зрителя: бочка не крутится вокруг себя, поэтому хватает одной таблички.
-  const plate=mesh(drum,new T.PlaneGeometry(.78,.62),new T.MeshBasicMaterial({map:texture((c,w,h)=>{c.fillStyle='#15161c';c.fillRect(0,0,w,h);c.fillStyle='#ffc71f';c.beginPath();c.moveTo(w/2,14);c.lineTo(w*.74,h*.56);c.lineTo(w*.26,h*.56);c.fill();c.fillStyle='#15161c';c.font='900 100px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('!',w/2,h*.38);c.fillStyle='#8dff5a';c.font='900 92px Arial';c.fillText('ХИМИЯ',w/2,h*.79,w-30)},384,300)}),0,0,.54);plate.scale.x=i?-1:1 // у второго игрока вся сцена зеркальная, а надпись нет
+  const plate=mesh(drum,new T.PlaneGeometry(.78,.62),new T.MeshBasicMaterial({map:texture((c,w,h)=>{c.fillStyle='#15161c';c.fillRect(0,0,w,h);c.fillStyle='#ffc71f';c.beginPath();c.moveTo(w/2,14);c.lineTo(w*.74,h*.56);c.lineTo(w*.26,h*.56);c.fill();c.fillStyle='#15161c';c.font='900 100px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('!',w/2,h*.38);c.fillStyle='#8dff5a';c.font='900 92px Arial';c.fillText('ХИМИЯ',w/2,h*.79,w-30)},384,300)}),0,.2,.565);roll(plate,.565);plate.scale.x=i?-1:1 // у второго игрока вся сцена зеркальная, а надпись нет
   hose(stream,[0x2fc40c,0x7dff3a],18,10)
   const goo=new T.MeshStandardMaterial({color:TOXIC,emissive:0x2fae10,emissiveIntensity:.55,roughness:.08,metalness:.05})
+  stream.traverse(o=>{if(o.isMesh)o.material=goo})
   const edge=new T.Shape();for(let k=0;k<=48;k++){const a=k*pi/24,r=1+.13*Math.sin(a*3+1)+.09*Math.sin(a*5)+.05*Math.sin(a*8+2);edge[k?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r)}
   const flat=mesh(pool,new T.ExtrudeGeometry(edge,{depth:.05,bevelSize:.06,bevelThickness:.05,bevelSegments:4,curveSegments:4}),goo,0,.02,0);flat.rotation.x=-pi/2
   const drops=[[1.5,.5,.2],[-1.45,.62,.16],[1.2,1.0,.13],[-1.0,-.9,.15]].map(([x,z,r])=>ball(pool,goo,x,.05,z*.8,r,.07,r*.8))
   const bubbles=Array.from({length:9},(_,j)=>ball(pool,goo,Math.cos(j*2.4)*.75,.08,Math.sin(j*2.4)*.5,.12))
   // Из лужи смотрят глаза.
   const eyes=[-1,1].map(s=>{const g=group(pool,s*.24,.2,.28);ball(g,0xffffff,0,0,0,.21);ball(g,0x15161c,.03,.03,.165,.085,.095,.06);const lid=ball(g,goo,0,.01,-.004,.225);return {g,lid,s}})
-  const FROM=new T.Vector3(),TO=new T.Vector3(),tip=t=>ramp(t,.95,1.2)*(1-ramp(t,2.3,2.5)),mid=new T.Vector3()
+  const FROM=new T.Vector3(),TO=new T.Vector3(),tip=t=>ramp(t,.95,1.2)*(1-ramp(t,2.3,2.5)),LOW=-.41,fling=thrown(),off=new T.Vector3()
   let tall=2
   return {root:all,update({t,me,foe,hip,fx,x,s,D,dt,calm}){
     const wet=ramp(t,1.2,2.0),melt=ramp(t,2.05,3.2),shake=(calm?.3:1)*twitch(t,48,.03)*wet*(1-melt)
@@ -268,17 +281,18 @@ function acid(root,world,i){
     if(t<.8)me.act={...calmPose(),nod:.02+.3*ramp(t,.4,.7)}
     me.tint=[.22,1.05,.08,.92*wet];me.flat=.97*melt;me.scale=1-ramp(t,2.95,3.2);tall=(1-melt)*(hip+1.7)
     // Бочку держит обеими руками за бока, перед собой: лицо остаётся открытым.
-    const near=D-2.75,go=ramp(t,.25,.8)-ramp(t,3.1,3.9),up=ramp(t,.02,.14)*(1-ramp(t,2.72,2.95)),high=ramp(t,.7,1.0),p=tip(t),reach=lerp(.95,1.12,high),lift=lerp(.12,1.12,high)
-    foe.x=near*go;foe.act={walk:t>.25&&t<.8?1:t>3.1&&t<3.9?-1:0,gait:near*go*2.9,lean:-.1*p+.05*up,nod:.04*up,grasp:t<3.2?'open':null,R:[lerp(.36,reach,up),lerp(0,lift,up),lerp(.46,.54,up)],L:[lerp(.42,reach,up),lerp(0,lift,up),lerp(-.34,-.54,up)]}
+    const near=D-2.75,go=ramp(t,.25,.8)-ramp(t,3.1,3.9),up=ramp(t,.02,.14)*(1-ramp(t,2.72,2.95)),high=ramp(t,.7,1.0),p=tip(t),reach=lerp(.86,.92,high),lift=lerp(.02,1.42,high),turn=1.15-1.75*p,side=z=>({pose:'cup',palm:[0,0,-z],face:[Math.cos(turn),Math.sin(turn),0]})
+    foe.x=near*go;foe.act={walk:t>.25&&t<.8?1:t>3.1&&t<3.9?-1:0,gait:near*go*2.9,lean:-.1*p+.05*up,nod:.04*up,grasp:t<3.2?'open':null,R:[lerp(.36,reach,up),lerp(0,lift,up),lerp(.46,.54,up)],L:[lerp(.42,reach,up),lerp(0,lift,up),lerp(-.34,-.54,up)],hold:t<2.7?{R:side(1),L:side(-1),wide:1.03*drumSize(t)}:null}
     pool.scale.set(.1+1.25*melt,1,.1+.95*melt);pool.visible=melt>.02
     bubbles.forEach((b,j)=>{const u=(t*1.1+j*.31)%1;b.scale.setScalar(.17*Math.sin(u*pi)*melt+.001);b.position.y=.05+.12*u})
     for(const {g,lid,s:e} of eyes){const k=ramp(t,3.2,3.5);g.scale.set(k/(.1+1.25*melt)*1.25+.001,k*1.25+.001,k/(.1+.95*melt)*1.25+.001);g.position.y=.05+.2*k;lid.visible=(t+.0*e)%1.1>.94;g.rotation.y=.35*twitch(t,2.6)}
     if(dt&&wet>.1&&t<4.6&&Math.random()<(calm?.25:.7))fx.dust.spawn(x+rnd(-.8,.8),rnd(.2,.5+tall*.7),rnd(-.2,.5),rnd(-.2,.2),rnd(.9,1.9),0,0x8dff4a,rnd(.24,.46),rnd(.6,1.1),{drag:.6,alpha:.42,grow:1.4})
-  },after({t,hands,head,local,foeAt}){
-    const fly=clamp((t-2.7)/.7),p=tip(t);if(t<2.7)mid.lerpVectors(hands.R,hands.L,.5)
-    drum.visible=t<3.38;drum.position.set(mid.x+4.2*fly,mid.y+2.4*fly*(1-fly)*2-1.6*fly*fly,mid.z-2.6*ramp(fly,0,.3));drum.rotation.z=2.05*p-fly*7;drum.scale.setScalar(smooth(t/.2)*.92+.001)
-    drum.updateMatrixWorld(true);local(FROM.set(-.44,.66,0).applyMatrix4(drum.matrixWorld));TO.set(head.x+.05,Math.max(.1,Math.min(head.y+.2,tall)),head.z+.1)
-    stream.visible=p>.75;if(stream.visible)stream.userData.pour(FROM,TO,.06,0,1,u=>.17+.13*u,t)
+  },after({t,own,head,local}){
+    const fly=clamp((t-2.7)/.7),p=tip(t),tilt=1.75*p,{grips}=own;drum.visible=t<3.38;drum.scale.setScalar(drumSize(t))
+    // Наклоняется вокруг ладоней, потом она отбрасывает пустую бочку назад.
+    fling.go(drum,()=>{local(grips.R.at(FROM)).add(local(grips.L.at(TO))).multiplyScalar(.5);drum.rotation.set(0,0,tilt);drum.position.set(FROM.x+LOW*.92*Math.sin(tilt),FROM.y-LOW*.92*Math.cos(tilt),FROM.z)},fly,off.set(fling.p.x+4.2,.6,fling.p.z-2.6),1.5,-7*fly)
+    drum.updateMatrixWorld(true);local(FROM.set(-.44,.66,0).applyMatrix4(drum.matrixWorld));TO.set(head.x+.05,Math.max(.1,Math.min(head.y+.2,tall,FROM.y-.4)),head.z+.12)
+    stream.visible=p>.75;if(stream.visible)stream.userData.pour(FROM,TO,.14,0,1,u=>.16+.12*u,t)
   },cam:t=>{const down=ramp(t,2.7,3.4);return [lerp(1.15,.5,down),lerp(2.3,2.5,down),lerp(9.6,7.9,down),lerp(1.15,.35,down),lerp(2.3,1.35,down)]}}
 }
 
@@ -433,7 +447,8 @@ function hoover(root){
   const tag=mesh(vac,new T.PlaneGeometry(.86,.52),new T.MeshBasicMaterial({map:texture((c,w,h)=>{c.fillStyle='#ffd21f';c.fillRect(0,0,w,h);c.strokeStyle='#17181f';c.lineWidth=14;c.strokeRect(12,12,w-24,h-24);c.fillStyle='#d3202f';c.font='900 170px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('−90%',w/2,h*.54,w-60)},448,272)}),.2,.12,.525);tag.rotation.z=.08
   tube(pipe,chrome,0,0,0,.07,2.0,.07);box(pipe,dark,0,-1.08,.1,.86,.18,.36,.06);box(pipe,red,0,-.97,.05,.5,.1,.24,.04);tube(pipe,dark,0,1.0,0,.1,.34,.1)
   wheel(runaway,0,0,0)
-  const hold=new T.Vector3(),mid=new T.Vector3(),stay=new T.Vector3();let hits=0
+  // Пылесос стоит на поднятых ладонях: BOTTOM — до его дна. Труба держится за свой шланг.
+  const stay=new T.Vector3(),BOTTOM=.4,hang=()=>{pipe.position.set(-.22,-.34,.8).multiplyScalar(vac.scale.x).applyEuler(vac.rotation).add(vac.position);pipe.rotation.set(0,0,vac.rotation.z-pi/2)};let hits=0
   return {root:all,update({t,me,foe,hip,fx,x,s,D,calm}){
     if(t<HIT)hits=0
     tag.scale.x=s
@@ -447,9 +462,9 @@ function hoover(root){
     // Победитель: пылесос над головой, бросок, подошёл и высказывается. Рот и рука идут за голосом.
     const X=t<2.5?lerp(D,Math.min(D,3.1),ramp(t,.1,.7)):lerp(Math.min(D,3.1),1.95,ramp(t,2.7,3.25)),lift=ramp(t,.1,.45)*(1-ramp(t,HIT-.02,HIT+.3)),cast=ramp(t,1.08,1.28),say=ramp(t,3.0,3.3),point=ramp(t,START+4.1,START+4.4)*(1-ramp(t,START+7.8,START+8.05)),shrug=ramp(t,START+8.0,START+8.25)*(1-ramp(t,START+9.5,START+9.7)),boot=ramp(t,KICK-.3,KICK-.1)*(1-ramp(t,KICK+.12,KICK+.4)),on=1-ramp(t,START+10.4,START+10.7)
     foe.x=D-X;const beat=talk*(calm?.5:1),R=[.36,-.02,.46],L=[.42,0,-.34],mixTo=(a,b,k)=>a.forEach((v,j)=>a[j]=lerp(v,b[j],k))
-    mixTo(R,[lerp(.1,.95,cast),lerp(1.5,.75,cast),.42],lift);mixTo(L,[lerp(.1,.95,cast),lerp(1.5,.75,cast),-.42],lift)
+    const push=[Math.sin(1.25*cast),Math.cos(1.25*cast),0],px=lerp(.08,1.12,Math.sin(cast*pi/2))+.75*Math.sin(pi*lift)*Number(t<1),py=lerp(1.84,1.05,1-Math.cos(cast*pi/2));mixTo(R,[px,py,.46],lift);mixTo(L,[px,py,-.46],lift)
     mixTo(R,[.8,.2+.5*beat,.62],say*on);mixTo(L,[.12,.02,-.6],say*on);mixTo(R,[.98,.02+.2*beat,.3],point);mixTo(R,[.42,.62+.12*beat,.95],shrug);mixTo(L,[.42,.62+.12*beat,-.95],shrug)
-    foe.act={walk:X<D&&(t<.7||t>2.7&&t<3.25)?1:0,gait:foe.x*3,R,L,lean:lerp(.16*lift*(1-cast)-.3*cast*lift,-.16-.05*beat,say*on)+.12*shrug,nod:lerp(.1*lift,-.24+.14*beat,say*on),look:.12*shrug*twitch(t,7),yaw:0,h:-.05*lift,roll:0,yell:talk>.5}
+    foe.act={walk:X<D&&(t<.7||t>2.7&&t<3.25)?1:0,gait:foe.x*3,R,L,lean:lerp(.16*lift*(1-cast)-.3*cast*lift,-.16-.05*beat,say*on)+.12*shrug,nod:lerp(.1*lift,-.24+.14*beat,say*on),look:.12*shrug*twitch(t,7),yaw:0,h:-.05*lift,roll:0,yell:talk>.5,hold:t>.08&&t<1.32?{R:{pose:'tray',palm:push},L:{pose:'tray',palm:push}}:null}
     if(boot>0)foe.act.rf=[lerp(.2,lerp(-.3,1.0,ramp(t,KICK-.08,KICK)),boot),lerp(0,.55,boot),.2]
     // Пылесос: летит, вместе с ней падает и остаётся на ней.
     if(t>=1.28){
@@ -457,18 +472,18 @@ function hoover(root){
       if(u<1){vac.position.set(lerp(stay.x,.7,u),lerp(stay.y,chest,u)+.3*u*(1-u),lerp(stay.z,.1,u));vac.rotation.set(0,0,.35*u)}
       else{const q=smooth(down),hop=t>land?.42*Math.exp(-(t-land)*4.2)*Math.abs(Math.sin((t-land)*7.2)):0,jab=t>KICK?Math.exp(-(t-KICK)*8)*Math.sin((t-KICK)*30):0;vac.position.set(lerp(.7,-.35,q)-.12*jab,lerp(chest,1.2,q)+hop+.05*Math.abs(jab),lerp(.1,.05,q));vac.rotation.set(.1*q,.18*q,lerp(.35,-.1,q)+.35*hop*(calm?.3:1)+.12*jab)}
     }
-    vac.visible=t>.05;vac.scale.setScalar(1.12*ramp(t,.05,.3)+.001)
+    vac.visible=t>.05;vac.scale.setScalar(1.12*ramp(t,.05,.3)+.001);pipe.scale.setScalar(vac.scale.x)
     // Труба отлетает вверх и вторым грохотом бьёт по голове.
     const HEAD=[-(hip+.62),1.12,.35],w=clamp((t-HIT)/(CLANG-HIT)),r=clamp((t-CLANG)/.4)
-    pipe.visible=vac.visible;pipe.scale.setScalar(vac.scale.x)
-    if(t<HIT){pipe.position.copy(vac.position);pipe.position.y-=.3;pipe.position.z+=.8;pipe.rotation.set(0,0,pi/2+vac.rotation.z)}
-    else if(w<1){pipe.position.set(lerp(.7,HEAD[0]+.3,w),lerp(hip+.4,HEAD[1],w)+4*w*(1-w)*2.1,lerp(.8,HEAD[2],w));pipe.rotation.set(0,0,pi/2+pi*4*w+.1)}
+    pipe.visible=vac.visible
+    if(t<HIT)hang()
+    else if(w<1){pipe.position.set(lerp(.55,HEAD[0]+.3,w),lerp(hip+.0,HEAD[1],w)+4*w*(1-w)*2.3,lerp(.95,HEAD[2],w));pipe.rotation.set(0,0,-pi/2+.35*(1-w)+pi*5*w+.1*w)}
     else{pipe.position.set(HEAD[0]+.3+.1*r,lerp(HEAD[1]+.7*r*(1-r)*2,.14,r*r),lerp(HEAD[2],1.25,r));pipe.rotation.set(.0,.25*r,pi/2+.1*(1-r))}
     // Колесо отвалилось и укатилось.
     const roll=t-land;front.visible=roll<0;runaway.visible=roll>0&&roll<2.6;runaway.position.set(-.6-2.1*roll,.42+.5*Math.exp(-roll*3)*Math.abs(Math.sin(roll*8)),.9+.35*roll);runaway.rotation.z=roll*5.4
     const marks=[HIT,land,CLANG,KICK];while(hits<4&&t>marks[hits]){const k=hits++;fx.jolt([1,.8,.6,.3][k]);if(k<2)fx.puff(x-s*.2*k,.4,k?26:14,1.3);fx.debris(k===2?x-s*(hip+.6):x,k===0?hip+.5:1.1,.5,[22,16,14,8][k],[0xd3202f,0xd7dde8,0x8d8a86],[.13,.1,.08],.7)}
-  },after({t,hands}){
-    if(t<1.28){mid.lerpVectors(hands.R,hands.L,.5);hold.set(mid.x,mid.y+.5,mid.z);vac.position.copy(hold);vac.rotation.set(0,0,.06*Math.sin(t*9));stay.copy(hold);pipe.position.set(hold.x,hold.y-.3,hold.z+.8);pipe.rotation.set(0,0,pi/2)}
+  },after({t,own,local}){
+    if(t<1.28){const {grips}=own;local(grips.R.at(vac.position));vac.position.add(local(grips.L.at(stay))).multiplyScalar(.5);vac.rotation.set(0,0,.05*Math.sin(t*9)*Number(t<1.05));vac.position.y+=BOTTOM*vac.scale.x+.02;stay.copy(vac.position);hang()}
   },cam:t=>{const near=ramp(t,2.75,3.5),out=ramp(t,START+10.3,START+10.75);return [lerp(.9,.3,near),lerp(2.5,2.35,near),lerp(lerp(10.2,8.3,near),9.2,out),lerp(.95,-.05,near),lerp(2.35,1.65,near)]}}
 }
 
@@ -479,48 +494,50 @@ function balance(root){
   // Пожарный гидрант, рукав, латунный ствол.
   tube(plug,red,0,.72,0,.34,1.3,.38,28);ball(plug,red,0,1.38,0,.37,.3,.37);tube(plug,red,0,.08,0,.5,.16,.5,28);tube(plug,brass,0,1.72,0,.1,.16,.12,6);for(const s of [-1,1]){const cap=tube(plug,brass,s*.4,.95,0,.17,.22,.17,20);cap.rotation.z=pi/2}const mouthPiece=tube(plug,brass,0,.86,.4,.21,.26,.21,20);mouthPiece.rotation.x=pi/2
   const canvas=paint(0xf0523a,.7,.02),LINKS=44,line=Array.from({length:LINKS},()=>ball(all,canvas,0,0,0,.13)),curve=new T.CatmullRomCurve3(Array.from({length:5},()=>new T.Vector3()))
-  tube(nozzle,brass,0,.1,0,.1,.62,.16,24);tube(nozzle,red,0,-.26,0,.17,.2,.17,24);hoop(nozzle,brass,0,.4,0,.1,.03).rotation.x=pi/2
+  tube(nozzle,brass,0,.1,0,.1,.62,.13,24);tube(nozzle,red,0,-.32,0,.12,.36,.12,24);hoop(nozzle,brass,0,-.13,0,.125,.03).rotation.x=pi/2;hoop(nozzle,brass,0,.4,0,.1,.03).rotation.x=pi/2 // за красный хвост держит ближняя рука, за латунь дальняя
   hose(jet,[0x9fe2ff,0x3fb4ff],14,10)
   // Бутылка воды, из которой она пьёт.
-  const glassy=new T.MeshStandardMaterial({color:0x8fd8ff,transparent:true,opacity:.72,roughness:.1,emissive:0x2f8fd0,emissiveIntensity:.25});tube(bottle,glassy,0,0,0,.17,.62,.17,20);tube(bottle,glassy,0,.4,0,.07,.2,.17,20);tube(bottle,0x2f7fe0,0,.54,0,.08,.1,.08,16);tube(bottle,0xffffff,0,.0,0,.175,.22,.175,20)
+  const glassy=new T.MeshStandardMaterial({color:0x8fd8ff,transparent:true,opacity:.72,roughness:.1,emissive:0x2f8fd0,emissiveIntensity:.25});tube(bottle,glassy,0,0,0,.17,.62,.17,20);tube(bottle,glassy,0,.4,0,.07,.2,.17,20);const cork=tube(bottle,0x2f7fe0,0,.54,0,.08,.1,.08,16);tube(bottle,0xffffff,0,-.12,0,.175,.2,.175,20)
   // Живот раздувается шаром в цвет комбинезона, внутри просвечивает вода.
   const skin=new T.MeshStandardMaterial({color:0xeaf3fb,roughness:.35,emissive:0x2f9ae8,emissiveIntensity:0}),ballon=ball(belly,skin,0,0,0,1);const seams=[0,pi/2].map(a=>{const o=hoop(belly,white,0,0,0,1.0,.014);o.rotation.y=a;return o}),belt=hoop(belly,0x2a2f3a,0,-.1,0,.998,.03);belt.rotation.x=pi/2
   const water=new T.MeshStandardMaterial({color:0x4fb8f5,emissive:0x1d6fc0,emissiveIntensity:.35,roughness:.05,metalness:.1,transparent:true,opacity:.86}),edge=new T.Shape();for(let k=0;k<=48;k++){const a=k*pi/24,r=1+.11*Math.sin(a*3+2)+.08*Math.sin(a*5)+.05*Math.sin(a*7+1);edge[k?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r)}
   const flat=mesh(pool,new T.ExtrudeGeometry(edge,{depth:.04,bevelSize:.05,bevelThickness:.04,bevelSegments:3,curveSegments:4}),water,0,.02,0);flat.rotation.x=-pi/2
   // Волна, которая расходится по арене.
   const waves=[0,1].map(()=>{const o=hoop(all,water.clone(),0,.1,0,1,.13);o.rotation.x=pi/2;return o})
-  const FROM=new T.Vector3(),TO=new T.Vector3(),mid=new T.Vector3(),dir=new T.Vector3(),UP=new T.Vector3(0,1,0),src=new T.Vector3();let popped=false,r=0
-  return {root:all,update({t,me,foe,hip,fx,x,s,D,dt,calm}){
+  const FROM=new T.Vector3(),TO=new T.Vector3(),mid=new T.Vector3(),dir=new T.Vector3(),UP=new T.Vector3(0,1,0),src=new T.Vector3(),LIPS=new T.Vector3(.45,2.3,.2),lost=thrown(),dropped=thrown(),LYING=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),pi/2),LAID=new T.Quaternion().setFromUnitVectors(UP,new T.Vector3(-1,0,.2).normalize());let popped=false,r=0
+  return {root:all,update({t,g,me,foe,hip,fx,x,s,D,dt,calm}){
     if(t<POP)popped=false
     const full=ramp(t,OPEN+.1,POP-.15),drink=ramp(t,.55,.8)*(1-ramp(t,1.75,1.9)),drunk=(1-ramp(t,1.8,2.1))*(calm?.4:1),strain=ramp(t,3.6,4.3)*(1-Number(t>POP)),shake=strain*twitch(t,60,.03)*(calm?.3:1)
     r=.42+1.05*full+.06*full*twitch(t,16)+.05*strain*twitch(t,31);belly.visible=t>OPEN&&t<POP
     // Шар стоит на полу, голова всегда сверху.
     const rise=full>0?Math.max(0,2*r-hip-1.02):0;me.x=.12*twitch(t,2.6)*drunk;me.y=rise;me.ry=-.75*ramp(t,.2,.5);me.scale=t>POP?0:1
     belly.position.set(shake,Math.max(r,lerp(hip+.25,r,full))+shake,0);belly.scale.setScalar(r);skin.emissiveIntensity=.35*full;belly.rotation.y=me.ry
+    // Бутылка в кулаке, горлышко у губ. neck — куда оно смотрит, губы берём с прошлого кадра.
+    const sip=lerp(pi*.47,pi+.32,drink),neck=[Math.cos(sip),Math.sin(sip),.22*drink],mouth=facing(LIPS.x-me.x,LIPS.y-hip,LIPS.z,me.ry)
     me.act={yaw:0,h:.0,look:.15*twitch(t,2)*drunk,nod:lerp(.05,.42,Math.max(drink,ramp(t,2.0,2.2)*(1-full*.5)))+.06*twitch(t,14)*drink,roll:.16*twitch(t,2.6)*drunk+shake,lean:.05*drunk*twitch(t,3.1),
-      R:[lerp(lerp(.4,.42,drink),.2,full),lerp(lerp(.1,1.32,drink),.95,full)+.1*full*twitch(t,24),lerp(lerp(.5,.16,drink),1.0,full)],L:[lerp(.35,.2,full),lerp(.2+.12*twitch(t,3)*drunk,.95,full)-.1*full*twitch(t,24),lerp(-.6,-1.0,full)],
+      L:[lerp(lerp(.55,mouth[0]-.38*neck[0],drink),.2,full),lerp(lerp(.32,mouth[1]-.38*neck[1],drink),.95,full)+.1*full*twitch(t,24),lerp(lerp(-.45,mouth[2]-.38*neck[2],drink),-1.0,full)],hold:t<1.9?{L:{r:.175,up:neck,bend:.97}}:null,R:[lerp(.35,.2,full),lerp(.12+.12*twitch(t,3)*drunk,.95,full)-.1*full*twitch(t,24),lerp(.6,1.0,full)],
       yell:t>OPEN-.15,shut:full>.05?1:.4}
     if(full>.05){const kick=.1*full*twitch(t,20);me.act.rf=[.1,Math.max(0,kick)-rise,.5];me.act.lf=[.1,Math.max(0,-kick)-rise,-.5]}
     // Победитель подходит со стволом, открывает и отступает, пока она растёт.
-    const X=t<1.1?D:lerp(lerp(D,2.35,ramp(t,1.1,1.75)),2.95,ramp(t,2.6,4.2)),grip=ramp(t,.9,1.2)*(1-ramp(t,POP+.35,POP+.7)),kick=ramp(t,OPEN,OPEN+.15)*(1-ramp(t,POP-.05,POP+.1)),wet=ramp(t,POP,POP+.12)
-    foe.x=D-X;foe.act={...calmPose(),walk:t>1.1&&t<1.75&&D>2.4?1:0,gait:foe.x*3,lean:-.14*grip*(1-wet)+.05*kick+.25*wet*(1-ramp(t,POP+.4,POP+.8)),R:[lerp(.36,.78,grip),lerp(-.02,.72+.03*kick*twitch(t,44),grip),lerp(.46,.2,grip)],L:[lerp(.42,.5,grip),lerp(0,.5,grip),lerp(-.34,-.24,grip)],nod:.02,shut:t>POP&&t<POP+.6?.1:1}
+    const X=t<1.1?D:lerp(lerp(D,2.35,ramp(t,1.1,1.75)),2.95,ramp(t,2.6,4.2)),grip=ramp(t,.62,.92)*(1-ramp(t,POP+.42,POP+.75)),kick=ramp(t,OPEN,OPEN+.15)*(1-ramp(t,POP-.05,POP+.1)),wet=ramp(t,POP,POP+.12)
+    // Ствол целит в губы: ближняя рука сзади у бедра, дальняя впереди.
+    const R=[.3-.05*kick*Math.abs(twitch(t,44)),.42+.02*kick*twitch(t,44),.34],gun=t>POP?dir.set(1,-.3*ramp(t,POP,POP+.4),-.12):dir.set(X-LIPS.x-R[0],LIPS.y-statures[g.winner.hero]-.02-R[1],LIPS.z-R[2]);gun.normalize();const way=gun.toArray(),L=R.map((v,k)=>v+.62*way[k])
+    foe.x=D-X;foe.act={...calmPose(),walk:t>1.1&&t<1.75&&D>2.4?1:0,gait:foe.x*3,lean:-.14*grip*(1-wet)+.05*kick+.25*wet*(1-ramp(t,POP+.4,POP+.8)),R:[.36,-.02,.46].map((v,k)=>lerp(v,R[k],grip)),L:[.42,0,-.34].map((v,k)=>lerp(v,L[k],grip)),hold:t>.62&&t<POP+.42?{R:{r:.15,up:way},L:{r:.14,up:way}}:null,nod:.02,shut:t>POP&&t<POP+.6?.1:1}
     foe.tint=[.45,.85,1.25,.45*wet*(1-ramp(t,POP+.7,POP+1.1))]
     plug.position.set(Math.min(D,4.1)+.35,drop(t),-1.35);plug.rotation.z=(calm?.3:1)*.02*kick*twitch(t,50)
     const spread=ramp(t,POP,POP+.7);pool.visible=t>POP;pool.scale.set(.4+2.0*spread,1,.3+1.25*spread)
     waves.forEach((o,j)=>{const u=clamp((t-POP-j*.12)/.75);o.visible=u>0&&u<1;o.scale.set(.6+7*u,(.6+7*u)*.6,1+5*Math.sin(u*pi));o.material.opacity=.8*(1-u)})
     if(!popped&&t>POP){popped=true;fx.jolt(1);const c=[0x3fa9f5,0x9fe2ff,0xe6f8ff];for(const [dx,y,n] of [[0,1.7,14],[-.7,1.2,8],[.7,1.2,8]])fx.debris(x+dx,y,.5,n,c,[.13,.16,.1],1.35);for(let k=0;k<(calm?40:150);k++){const a=Math.random()*2*pi,v=rnd(3,10);fx.dust.spawn(x+Math.cos(a)*.6,1.6+Math.sin(a)*.6,rnd(0,.8),Math.cos(a)*v,Math.sin(a)*v+2.4,rnd(0,4),c[k%3],rnd(.16,.5),rnd(.6,1.2),{drag:1,alpha:.95,fall:9})}fx.ring({x,y:1.6,z:.4},5.4,0xbfeaff,.45)}
     if(dt&&full>.05&&t<POP&&Math.random()<.6)fx.dust.spawn(x+s*.35,hip+1.2+rise,.5,s*rnd(.5,2.6),rnd(0,2),rnd(.2,1.4),0x9fe2ff,rnd(.07,.14),.6,{drag:.5,alpha:.95,fall:8})
-  },after({t,hands,head,local,rig,hip}){
+  },after({t,own,local,rig,hip}){
+    local(TO.copy(rig.spots.lips()));if(t<POP)LIPS.copy(TO);if(t>POP-.02)TO.set(0,hip+1.4,.4)
     // Бутылка в руке, потом её выбивает, и она остаётся лежать.
-    const fly=clamp((t-1.9)/.6);if(t<1.9){local(src.copy(rig.spots.R()));local(TO.copy(rig.spots.lips()));const sip=ramp(t,.55,.8);bottle.position.copy(src);bottle.position.y+=.12;bottle.position.z+=.12;bottle.rotation.z=lerp(.15,1.95,sip)*1;bottle.rotation.x=0}
-    else{bottle.position.set(lerp(src.x,-1.75,fly),lerp(src.y,.19,fly)+4*fly*(1-fly)*.8,lerp(src.z,1.35,fly));bottle.rotation.set(0,.5*fly,lerp(1.95,pi/2+4*pi,fly))}
-    mid.lerpVectors(hands.R,hands.L,.35);local(TO.copy(rig.spots.lips()));if(t>POP-.02)TO.set(0,hip+1.4,.4)
-    dir.copy(TO).sub(mid).normalize();if(t>POP)dir.set(-1,-.25*ramp(t,POP,POP+.5),.1).normalize()
-    const laid=ramp(t,POP+.4,POP+.75);if(laid){mid.lerp(src.set(plug.position.x-1.5,.18,1.2),laid);dir.lerp(src.set(-1,0,.2),laid).normalize()} // отработал и бросил на пол
-    const held=t>.7;nozzle.visible=held;nozzle.position.copy(mid).addScaledVector(dir,.25);nozzle.quaternion.setFromUnitVectors(UP,dir);nozzle.scale.setScalar(1.25*ramp(t,.7,.95)+.001)
-    FROM.copy(mid).addScaledVector(dir,.7);jet.visible=t>OPEN&&t<POP;if(jet.visible){TO.addScaledVector(dir,.1);jet.children[0].userData?.pour?.(FROM,TO,.04,0,1,u=>.12+.07*u,t);jet.userData.pour?.(FROM,TO,.04,0,1,u=>.12+.07*u,t)}
+    const fly=clamp((t-1.9)/.6);cork.visible=t<.5;lost.go(bottle,()=>rig.grips.L.put(bottle,.12),fly,src.set(-1.75,.19,1.35),.8,4*pi*fly);if(fly)bottle.quaternion.slerp(LYING,fly)
+    // Ствол в обеих руках. Отработал и бросил на пол.
+    const laid=ramp(t,POP+.42,POP+.75),held=t>.62;nozzle.visible=held;nozzle.scale.setScalar(1.25*ramp(t,.62,.9)+.001);dropped.go(nozzle,()=>rod(own.grips,nozzle,-.3),laid,src.set(plug.position.x-1.5,.18,1.2),.12);if(laid)nozzle.quaternion.slerp(LAID,laid)
+    dir.copy(UP).applyQuaternion(nozzle.quaternion);mid.copy(nozzle.position).addScaledVector(dir,-.48*nozzle.scale.x);FROM.copy(nozzle.position).addScaledVector(dir,.42*nozzle.scale.x);jet.visible=t>OPEN&&t<POP;if(jet.visible){TO.addScaledVector(dir,.1);jet.children[0].userData?.pour?.(FROM,TO,.04,0,1,u=>.12+.07*u,t);jet.userData.pour?.(FROM,TO,.04,0,1,u=>.12+.07*u,t)}
     // Рукав от гидранта, по нему бегут толчки воды.
-    const P=curve.points,h=plug.position;P[0].set(h.x,h.y+.86,h.z+.5);P[1].set(h.x+.1,.2,h.z+1.3);P[2].set((h.x+mid.x)/2+.5,.14,1.15);P[3].set(mid.x+.75,.75,.75);P[4].copy(mid).addScaledVector(dir,-.1)
+    const P=curve.points,h=plug.position;P[0].set(h.x,h.y+.86,h.z+.5);P[1].set(h.x+.1,.2,h.z+1.3);P[2].set((h.x+mid.x)/2+.5,.14,1.15);P[3].copy(mid).addScaledVector(dir,-.5);P[3].y=Math.max(.14,P[3].y-.3);P[4].copy(mid)
     line.forEach((b,k)=>{const u=k/(LINKS-1);b.visible=held;curve.getPoint(u,b.position);const w=t>OPEN&&t<POP?.05*Math.max(0,Math.sin(u*16-t*22)):0;b.scale.setScalar((.115+w)*(t<OPEN?.85:1))})
   },cam:t=>{const near=ramp(t,.35,.7)*(1-ramp(t,1.1,1.6)),out=ramp(t,3.2,4.3),down=ramp(t,POP+.3,POP+.9);return [lerp(1.35,.5,near),2.4,lerp(lerp(9.8,7.6,near),11.2,out),lerp(1.35,.3,near),lerp(lerp(lerp(2.15,2.2,near),2.35,out),1.9,down)]}}
 }
@@ -537,7 +554,7 @@ function halves(root){
   return {sides,get ready(){return made.length>0},clear(){for(const o of made){o.geometry.dispose();o.removeFromParent()}made=[]},
     // Разрез на высоте cut: каждый треугольник целиком достаётся верху (0) или низу (1), край выходит рваный.
     take(rig,home,cut){
-      this.clear();m.copy(home.matrixWorld).invert()
+      this.clear();home.updateWorldMatrix(true,false);rig.root.updateWorldMatrix(true,true);m.copy(home.matrixWorld).invert()
       const walk=o=>{
         if(!o.visible||rig.spare.includes(o))return
         if(copied(o)){
@@ -554,7 +571,7 @@ function halves(root){
 }
 function crab(root,world){
   const all=group(root),beast=group(all),flesh=new T.MeshStandardMaterial({color:0xf0bd98,roughness:.6}),shellCol=new T.MeshStandardMaterial({color:0xf0bd98,roughness:.6}),pale=paint(0xffc9a0,.5,.02),white=paint(0xffffff,.25,.02),ink=paint(0x17131c,.3,.05)
-  const PINK=new T.Color(0xf0bd98),RED=new T.Color(0xff5a12),split=halves(root),TEARS=[.62,1.0],OUT=1.42,THROW=2.1,LAND=4.72,GRAB=5.45,RIP=6.85,CUT=[0,1.38,2.27,3.72,4.5,5.25,6.1,7.6,8.55],END=8.55
+  const PINK=new T.Color(0xf0bd98),RED=new T.Color(0xff5a12),split=halves(root),TEARS=[.62,1.0],OUT=1.42,THROW=2.1,GONE=THROW+.03,LAND=4.72,GRAB=5.45,RIP=6.85,CUT=[0,1.38,2.27,3.72,4.5,5.25,6.1,7.6,8.55],END=8.55
   // Гладкий упругий шар сплющится в панцирь.
   const body=group(beast),dome=mesh(body,new T.SphereGeometry(1,40,28),shellCol,0,0,0),under=ball(body,pale,0,-.2,.04,.93,.42,.8)
   // Хвост загнут вверх за спиной, поэтому виден спереди: пять колец и веер.
@@ -591,7 +608,8 @@ function crab(root,world){
     const mix=(a,b,k)=>a.map((v,j)=>lerp(v,b[j],k));let R=[.36,-.02,.46],L=[.42,0,-.34]
     R=mix(R,[.5,.5,.14],grab);L=mix(L,[.5,.5,-.14],grab);R=mix(R,[.1,.85,1.02],yank);L=mix(L,[.1,.85,-1.02],yank);L=mix(L,[.1,.05,-.62],ramp(t,1.4,1.6))
     R=mix(R,[.05,1.72,.5],show);R=mix(R,[-.5,1.3,.4],wind);R=mix(R,[1.05,.9,.2],fling);R=mix(R,[.1,.05,.62],proud)
-    foe.ry=1.45*back-.35*proud-.3*cold;foe.act={yaw:0,look:0,nod:.02+.1*show-.04*cold+.1*cold*ramp(t,8.0,8.2),lean:.14*yank-.1*grab*back*(1-yank)*(1-show)-.22*fling,h:-.05*grab*back*(1-yank)*(1-show),roll:.06*cold*ramp(t,7.95,8.2),R,L,yell:fling>.3,shut:n===7?t>7.72&&t<7.86?.1:.68:1}
+    foe.ry=1.45*back-.35*proud-.3*cold;foe.act={yaw:0,look:0,nod:.02+.1*show-.04*cold+.1*cold*ramp(t,8.0,8.2),lean:.14*yank-.1*grab*back*(1-yank)*(1-show)-.22*fling,h:-.05*grab*back*(1-yank)*(1-show),roll:.06*cold*ramp(t,7.95,8.2),R,L,yell:fling>.3,shut:n===7?t>7.72&&t<7.86?.1:.68:1,grasp:grab>.6&&t<1.3?'fist':null,
+      hold:t>OUT-.12&&t<GONE?{R:{pose:'cup',palm:[-.5*wind+1.1*fling,1,.05]}}:t>=GONE&&t<THROW+.5?{R:{pose:'open',palm:[.7,-.6,.1]}}:null}
     while(torn1<2&&t>TEARS[torn1]){torn1++;for(const z of [-.5,.9])fx.debris(x+s*far,2+.2*torn1,z,16,cloth,[.24,.17,.02],1.4);fx.jolt(.45)}
     /* соперник: на него падает тень, его хватают, тянут и рвут */
     const fear=ramp(t,CUT[3]-.05,CUT[3]+.2),hurt=ramp(t,GRAB,GRAB+.06),pull=ramp(t,CUT[6]+.05,RIP);me.ry=-.75*ramp(t,CUT[3]-.02,CUT[3]);me.flat=-.34*pull*(1+.07*twitch(t,60)*amp)
@@ -601,8 +619,8 @@ function crab(root,world){
     if(took)me.scale=0
     if(!landed&&t>LAND){landed=true;fx.jolt(1);fx.puff(x,.2,30,1.8);fx.debris(x,.3,-.6,26,[0x6d727d,0x4a4e58,0x9aa0ad],[.22,.16,.14],1.5)}
     /* рак: кружок растёт в полёте, глыбой падает за спину соперника */
-    const MID=[far*.5,2.75,1.5],BASE=[0,1.5,-1.05],BIG=1.62,rise=ramp(t,THROW,THROW+.32),leap=clamp((t-4.3)/(LAND-4.3)),grown=ramp(t,2.75,3.3),clap=t>LAND?.24*Math.exp(-(t-LAND)*7)*Math.cos((t-LAND)*24):0,rage=ramp(t,END,END+.35),heave=n===6?pull*(1-ramp(u,RIP,RIP+.1)):0
-    if(t>=THROW){
+    const MID=[far*.5,2.75,1.5],BASE=[0,1.5,-1.05],BIG=1.62,rise=1-(1-clamp((t-GONE)/.3))**2,leap=clamp((t-4.3)/(LAND-4.3)),grown=ramp(t,2.75,3.3),clap=t>LAND?.24*Math.exp(-(t-LAND)*7)*Math.cos((t-LAND)*24):0,rage=ramp(t,END,END+.35),heave=n===6?pull*(1-ramp(u,RIP,RIP+.1)):0
+    if(t>=GONE){
       const j=smooth(leap);beast.position.set(lerp(lerp(hold.x,MID[0],rise),BASE[0],j)+.05*heave*twitch(t,47)*amp,t<4.3?lerp(hold.y,MID[1],rise)+.06*twitch(t,7):lerp(7.5,BASE[1],leap*leap)+.25*rage,lerp(lerp(hold.z,MID[2],rise),BASE[2],j))
       const size=t<4.3?lerp(.34,.85,ramp(t,THROW,2.9)):BIG*(1+.05*rage);beast.scale.set(size*(1+clap*.5),size*(1-clap),size);beast.rotation.set(-.1*rage,t<4.3?-.5+.75*ramp(t,CUT[2],CUT[3]):0,(1-rise)*-3.2+(t<4.3?.1*twitch(t,9)*grown*amp:.05*rage*twitch(t,4)))
     }
@@ -646,7 +664,7 @@ function crab(root,world){
     }
     const wet=ramp(t,GRAB+.4,RIP),big=ramp(t,RIP+.3,END+1.6);pool.forEach((o,j)=>{const z=(j?.42+.12*j:1)*(.4*wet+1.05*big)+.001;o.visible=t>GRAB+.4;o.position.set([0,-1.25,1.2,.5,-.55][j]*(.4+.6*big),.012+j*.001,.35+[0,.35,.25,.75,.8][j]*(.4+.6*big));o.scale.set(z*1.3,z*.75,1)})
   },after({t,hands,rig,own,local,hip,me,s}){
-    if(t<THROW){hold.copy(hands.R);hold.y+=.2;const k=ramp(t,OUT-.02,OUT+.12);beast.position.copy(hold);beast.scale.setScalar(.34*k+.001);beast.rotation.set(0,0,.12*twitch(t,9)*k)}
+    if(t<GONE){const k=ramp(t,OUT-.02,OUT+.12);own.grips.R.at(q3);local(hold.copy(q3).addScaledVector(own.grips.R.axis(w),.34*k));beast.position.copy(hold);beast.scale.setScalar(.34*k+.001);beast.rotation.set(0,0,.12*twitch(t,9)*k)}
     if(!took&&t>=RIP-.02){took=true;split.take(rig,root,hip*(1-.94*me.flat)+.2)}
     if(!took&&rig.head)local(rig.head.getWorldPosition(FACE))
     if(took&&me.scale===0)base=local(w.copy(rig.spots.head())).y-me.y
@@ -702,7 +720,7 @@ function concert(root){
   // Мультяшная кровь: струйка из каждого уха, капли и лужица.
   const ears=group(all),trails=[-1,1].map(q=>{const g=group(ears,q*.5,-.1,.22);ball(g,red,0,0,0,.085,.085,.085);const run=ball(g,red,-q*.012,0,.03,.07,1,.06),bead=ball(g,red,-q*.02,0,.05,.1,.125,.09);return {g,q,run,bead}})
   const drops=Array.from({length:34},()=>({o:ball(all,red,0,0,0,.08,.11,.08),at:-9,p:new T.Vector3(),v:new T.Vector3()})),pool=[0,1,2].map(k=>{const o=ball(all,red,0,.012,0,1,.02,.7);o.castShadow=false;return o})
-  const BLEED=hits[1],ear=new T.Vector3();let next=0,shed=0,count=0,far=3.6,high=2.2,landed=false,lying=[0,0]
+  const BLEED=hits[1],ear=new T.Vector3(),pole1=latch();let next=0,shed=0,count=0,far=3.6,high=2.2,landed=false,lying=[0,0]
   const shake=(t,k=7)=>hits.reduce((n,a)=>t>=a?Math.max(n,Math.exp(-(t-a)*k)):n,0)
   const emit=(t,q,burst)=>{const d=drops[next++%drops.length];d.at=t;ear.set(q*.54,-.12,.12);ears.localToWorld(ear);all.worldToLocal(ear);d.p.copy(ear);d.v.set(rnd(-.3,.3)-q*(burst?rnd(1.2,2.4):.15),burst?rnd(.8,2.4):0,rnd(.1,.6))}
   return {root:all,hide(){ears.visible=false;all.add(ears)},update({t,me,foe,hip,fx,x,s,D,calm}){
@@ -710,11 +728,13 @@ function concert(root){
     const amp=calm?.4:1,hit=shake(t),down=clamp((t-fall)/.42),q=down**2,sing=Number(SUNG[Math.floor((t-SONG)/.08)]??0)/9,on=ramp(t,SONG-.15,SONG+.2)*(1-ramp(t,fall+.45,fall+.75)),ache=ramp(t,hits[0],hits[0]+.2)
     far=Math.max(D,3.7);high=hip+1.3
     // Вовико: ждёт микрофон, берёт стойку, стучит по нему и поёт вполоборота к зрителю.
-    foe.x=D-far;const face=.75*ramp(t,.15,.5)*(1-ramp(t,7.6,7.9)),grab=ramp(t,.8,1.02)*(1-ramp(t,fall+.45,fall+.8)),up=ramp(t,hits[0]-.1,hits[0]+.05)*on,swing=(calm?.4:1)*Math.sin((t-hits[0])*7.3)
+    foe.x=D-far;const face=.75*ramp(t,.15,.5)*(1-ramp(t,7.6,7.9)),grab=ramp(t,.8,1.02)*(1-ramp(t,fall+.45,fall+.8)),up=ramp(t,hits[0]-.1,hits[0]+.05)*on,swing=(calm?.4:1)*Math.sin((t-hits[0])*7.3),mx=far-.98,mz=.42
+    // Стойка в дальней руке, ближняя поёт вместе с ним. post — место хвата на стойке в его координатах.
+    const {gap}=pole1,px=mx+gap.x-far,pz=mz+gap.z,post=[-px*Math.cos(face)+pz*Math.sin(face),-.02+gap.y,px*Math.sin(face)+pz*Math.cos(face)];if(grab<.02)pole1.free()
     foe.ry=-face;foe.act={yaw:0,h:-.06*hit*on+.03*sing,lean:-.12*grab-.1*sing*on+.1*hit*up,roll:.07*swing*up,look:0,nod:.03-.14*sing*on+.05*hit,yell:on>.3&&sing>.42,shut:sing>.6?.35:1,
-      R:[lerp(.36,.82,grab),lerp(-.02,.42,grab),lerp(.46,-.05,grab)],L:[lerp(.42,.5+.25*sing,up),lerp(0,1.05+.35*sing+.15*swing,up),lerp(-.34,-.85,up)]}
+      L:[.42,0,-.34].map((v,k)=>lerp(v,post[k],grab)),R:[lerp(.36,-.05+.2*sing,up),lerp(-.02,.95+.35*sing+.15*swing,up),lerp(.46,.98,up)],hold:grab>.4?{L:{r:.052,up:[0,1,0]}}:null}
     // Микрофон выезжает из люка.
-    const rise=1-Math.pow(1-clamp((t-.18)/.62),3),mx=far-1.02,mz=.42,tall=2.1,sink=-(1-rise)*3.2
+    const rise=1-Math.pow(1-clamp((t-.18)/.62),3),tall=2.1,sink=-(1-rise)*3.2
     hatch.position.set(mx,.012,mz);hatch.scale.setScalar(ramp(t,.05,.2)*(1-ramp(t,.85,1.05))+.001);base.position.set(mx,sink,mz);mic.g.position.set(mx,tall+sink+.02*hit,mz);mic.g.rotation.set(.12,-.35,.05*swing*up)
     pole.position.set(mx,(tall-.85)/2+sink,mz);pole.scale.y=tall-.85
     beam.position.set(far,3.5,.1);beam.material.opacity=.035*ramp(t,.9,1.3)*(1-ramp(t,7.5,7.9))*(1+.5*hit)
@@ -728,7 +748,8 @@ function concert(root){
     if(q>0){me.act.rf=[.12+.2*Math.max(0,kick),0,.3];me.act.lf=[.12+.2*Math.max(0,-kick),0,-.3]}
     while(count<hits.length&&t>hits[count]){fx.jolt(count===6?.4:.55);if(count)for(const e of [-1,1])for(let j=0;j<3;j++)emit(t,e,true);count++}
     if(!landed&&t>fall+.42){landed=true;fx.puff(x-s*1.4,.2,18,1.2);fx.jolt(.7)}
-  },after({t,rig,hip}){
+  },after({t,rig,own,local,hip}){
+    if(t>1.02&&t<fall+.45)pole1.on(own.grips.L,far-.98,1.17,.42,local)
     if(ears.parent!==rig.head)rig.head.add(ears);const flow=ramp(t,BLEED,BLEED+.7);ears.visible=t>BLEED
     if(t>BLEED&&t<fall+1.2)while(shed<(t-BLEED-.35)*9)emit(t,shed++%2?1:-1,false)
     const run=.5*flow;for(const {run:a,bead:b} of trails){a.position.y=-run/2;a.scale.y=run/2+.03;b.position.y=-run-.03*Math.abs(twitch(t,6))}
@@ -744,7 +765,7 @@ function concert(root){
 function liquor(root){
   // Ноль у горлышка, бутылка растёт вверх по Y: перевёрнутая, она стоит дном к небу.
   const g=group(root),glass=new T.MeshStandardMaterial({color:0x1d5a2c,roughness:.12,metalness:.1,transparent:true,opacity:.72}),cream=paint(0xf3e6c4,.7,0),brown=paint(0x3a1608,.2,.05)
-  const drink=box(g,brown,0,.86,0,.44,.74,.3,.03);box(g,glass,0,.86,0,.52,.82,.38,.07);tube(g,glass,0,.38,0,.17,.2,.1);tube(g,glass,0,.17,0,.09,.3,.085);const rim=hoop(g,paint(0x1a4224,.3,.1),0,.03,0,.09,.03);rim.rotation.x=pi/2
+  const drink=box(g,brown,0,.86,0,.38,.74,.26,.03);box(g,glass,0,.86,0,.46,.82,.34,.07);tube(g,glass,0,.38,0,.17,.2,.1);tube(g,glass,0,.17,0,.09,.3,.085);const rim=hoop(g,paint(0x1a4224,.3,.1),0,.03,0,.09,.03);rim.rotation.x=pi/2
   const label=texture((c,w,h)=>{
     c.fillStyle='#e8762b';c.fillRect(0,0,w,h);c.fillStyle='#f6e8c3';c.fillRect(14,14,w-28,h-28);c.fillStyle='#1f4a2a';c.beginPath();c.arc(w/2,h*.36,h*.24,0,7);c.fill()
     // Голова оленя с рогами.
@@ -752,40 +773,42 @@ function liquor(root){
     for(const q of [-1,1]){const x=w/2;c.beginPath();c.moveTo(x+q*10,h*.37);c.quadraticCurveTo(x+q*62,h*.33,x+q*52,h*.18);c.moveTo(x+q*40,h*.32);c.lineTo(x+q*26,h*.2);c.moveTo(x+q*55,h*.27);c.lineTo(x+q*76,h*.2);c.stroke()}
     c.fillStyle='#1f4a2a';c.font='900 64px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('ЕГЕРМЕЙСТЕР',w/2,h*.78,w-50)
   },384,420)
-  const paper=[-1,1].map(q=>{const o=mesh(g,new T.PlaneGeometry(.47,.52),new T.MeshStandardMaterial({map:label,roughness:.7}),0,.88,q*.197);o.rotation.set(0,q<0?pi:0,pi);return o}) // вверх ногами, пока бутылка перевёрнута
+  const paper=[-1,1].map(q=>{const o=mesh(g,new T.PlaneGeometry(.41,.5),new T.MeshStandardMaterial({map:label,roughness:.7}),0,.88,q*.177);o.rotation.set(0,q<0?pi:0,pi);return o}) // вверх ногами, пока бутылка перевёрнута
   return {g,drink,paper}
 }
 function toast(root){
   const all=group(root),bottle=liquor(all),CUT=3.3,SIDE=5.5,BACK=7.3,FULL=.62,DRY=2.55,RETCH=[[4.75,5.15],[5.6,6.05],[6.45,7.25]],POST=[3.7,2.4,-3.75],SICK=[3.28,-3.1],SIT=[-.15,-2.0]
   const slime=[paint(0xa9bf3c,.3,.02),paint(0xc9c65a,.3,.02),paint(0xd98a35,.5,0)],flow=Array.from({length:30},(_,k)=>ball(all,slime[k%7===3?2:k%2],0,0,0,.1)),mess=Array.from({length:11},(_,k)=>ball(all,slime[k%5===2?2:k%2],0,0,0,1))
-  const lips=new T.Vector3(.1,1.9,.2),palm=new T.Vector3(),out=new T.Vector3(),fall=new T.Vector3();let spilt=0,put=false
+  // Егермейстера держит за плечо бутылки, HAND — сколько от горлышка до кулака. tilt — куда бутылка повёрнута: стоит, в рот, снова стоит.
+  const lips=new T.Vector3(.1,1.9,.2),fall=new T.Vector3(),pole=latch(),HAND=.4,tilt=t=>lerp(lerp(-pi,-.85,ramp(t,.32,FULL)),-pi*1.02,ramp(t,DRY,DRY+.3));let spilt=0
   const vomit=t=>RETCH.reduce((n,[a,b])=>Math.max(n,ramp(t,a-.12,a)*(1-ramp(t,b,b+.18))),0)
   return {root:all,stay:true,update({t,me,foe,hip,fx,x,s,D,i,calm,g}){
-    if(t<.3){spilt=0;put=false}
+    if(t<.3){spilt=0;pole.free()}
     const amp=calm?.4:1,tall=statures[g.fighters[1-i].hero],at=X=>(X-x)*s
     // Куда смотреть, чтобы видеть точку улицы: у бойца справа всё отражено.
     const face=(own,dx,dz)=>Math.atan2(-dz,own?-dx:dx)
     if(t<CUT){
       // Крупно: подошёл, запрокинул голову, вылил до дна.
-      const near=ramp(t,.05,.5),pour=ramp(t,FULL-.15,FULL+.12)*(1-ramp(t,DRY,DRY+.25)),grab=ramp(t,.3,.6)*(1-ramp(t,DRY+.05,DRY+.3)),sick=ramp(t,DRY+.1,DRY+.35),gulp=pour*twitch(t,15)*amp,low=-(hip-.86)*ramp(t,0,.35)
+      const near=ramp(t,.05,.5),pour=ramp(t,FULL-.15,FULL+.12)*(1-ramp(t,DRY,DRY+.25)),grab=ramp(t,.3,.6)*(1-ramp(t,DRY+.05,DRY+.3)),sick=ramp(t,DRY+.1,DRY+.35),gulp=pour*twitch(t,15)*amp,low=-(hip-.78)*ramp(t,0,.35)
       me.ry=-.45*ramp(t,.1,.4)-.35*sick;me.tint=[.5,.85,.25,.1*ramp(t,1,DRY)+.12*sick]
       me.act={yaw:0,h:low+.03*gulp,lean:lerp(.02,.16,grab)-.1*sick,roll:.1*sick*twitch(t,6),nod:.05+.42*grab-.12*sick+.04*gulp,look:.14*sick*twitch(t,5),
         R:[lerp(.36,.5,sick),lerp(-.02+.2*Math.abs(gulp),.92,sick),lerp(.7,.12,sick)],L:[.3,.1+.25*Math.abs(twitch(t,13))*pour,-.75],yell:grab>.4&&t<DRY+.1,shut:sick?.55:grab>.4?.25:1}
-      const X=lerp(D,1.95,near),reach=c=>[X-c.x,c.y-tall-.02,c.z+.45*near];foe.x=D-X;foe.z=-.45*near;foe.ry=-.3*near
-      const away=ramp(t,DRY,DRY+.3),R=reach(palm);foe.act={yaw:0,h:0,roll:0,look:0,walk:near<1&&D>1.9?1:0,gait:foe.x*3,lean:-.1*pour,nod:.02,yell:t>.55&&t<1.6&&twitch(t,16)>0,
-        R:[lerp(R[0],.45,away),lerp(R[1],.1,away),lerp(R[2],.5,away)],L:[lerp(.42,X-lips.x-.3,grab),lerp(0,lips.y-tall-.35,grab),lerp(-.34,-.05,grab)]}
-      if(t<.3)foe.act.R=[.5,.75,.45]
+      const X=lerp(D,1.55,near),Z=-.3*near,th=.3*near,to=(px,py,pz)=>{const dx=px-X,dz=pz-Z;return [-dx*Math.cos(th)+dz*Math.sin(th),py-tall-.02,dx*Math.sin(th)+dz*Math.cos(th)]};foe.x=D-X;foe.z=Z;foe.ry=-th
+      const away=ramp(t,DRY,DRY+.3),a=tilt(t),fist=to(lips.x-HAND*Math.sin(a),lips.y+HAND*Math.cos(a)+.02*gulp,lips.z+.02),chin=to(lips.x+.05,lips.y-.33,lips.z+.02)
+      foe.act={yaw:0,h:0,roll:0,look:0,walk:near<1&&D>1.9?1:0,gait:foe.x*3,lean:-.1*pour,nod:.02,yell:t>.55&&t<1.6&&twitch(t,16)>0,
+        R:blend(blend([.5,.75,.45],fist,ramp(t,.32,FULL)),[.45,.3,.5],away),L:blend([.42,0,-.34],chin,grab),hold:{R:{r:.145,up:[-Math.sin(a)*Math.cos(th),-Math.cos(a),Math.sin(a)*Math.sin(th)],bend:.95},...grab>.3?{L:{pose:'cup',palm:[.3,1,0]}}:null}}
     }else{
       // Общий план с фото. Проигравший добредает до столба, победитель садится у бордюра.
       const go=ramp(t,CUT,4.35),W=lerp(1.95,SICK[0],go),Z=lerp(-1.75,SICK[1],go),hold=ramp(t,4.15,4.45),heave=vomit(t),pre=RETCH.reduce((n,[a])=>Math.max(n,ramp(t,a-.38,a-.1)*(1-ramp(t,a-.1,a))),0)
       // Стойка бойцов вывернута вбок, слева и справа по-разному: поправка держит лицо и струю на виду.
       const walk=face(i,.72,-.69),aim=face(i,-.45,-.89)+(i?0:.35),turn=lerp(walk,aim,ramp(t,4.0,4.5)),low=-.12*hold-.05*heave
       me.x=at(W);me.z=Z;me.y=.07;me.ry=turn+.12*(1-hold)*twitch(t,7);me.tint=[.5,.85,.25,.2]
-      const side=i?-1:1,dx=POST[0]-W,dz=POST[2]-Z,cos=Math.cos(turn),sin=Math.sin(turn),fwd=side*cos*dx-sin*dz,wide=side*sin*dx+cos*dz,h=hip+low,grip=[fwd,POST[1]-.07-h,wide],belly=q=>[.42,.12+.08*heave,q*.22],up=wide>0
+      const side=i?-1:1,dx=POST[0]-W+side*pole.gap.x,dz=POST[2]-Z+pole.gap.z,cos=Math.cos(turn),sin=Math.sin(turn),fwd=side*cos*dx-sin*dz,wide=side*sin*dx+cos*dz,h=hip+low,grip=[fwd,POST[1]-.07-h,wide],belly=q=>[.42,.12+.08*heave,q*.22],up=wide>0
       const mix=(a,b)=>a.map((v,k)=>lerp(v,b[k],hold))
       // Крупно сбоку лицо закрывают длинные волосы, а слева и капюшон с затылком: на это время голова повёрнута к камере.
       const show=t>SIDE&&t<BACK?({nastya:1.15,ira:.7})[g.fighters[i].hero]??(i?0:1.05):0
-      me.act={walk:hold<1?1-hold:0,gait:go*7.5,yaw:0,h:low,roll:.13*(1-hold)*twitch(t,7),lean:-.3-.55*hold+.22*pre-.2*heave,nod:-.2-.3*hold+.3*pre-.1*heave+.05*heave*twitch(t,38)*amp+.2*show,look:(i?-1:1)*show,R:up?mix([.55,.75,.2],grip):belly(1),L:up?belly(-1):mix([.55,.75,-.2],grip),yell:heave>.15,shut:.2}
+      me.act={walk:hold<1?1-hold:0,gait:go*7.5,yaw:0,h:low,roll:.13*(1-hold)*twitch(t,7),lean:-.3-.55*hold+.22*pre-.2*heave,nod:-.2-.3*hold+.3*pre-.1*heave+.05*heave*twitch(t,38)*amp+.2*show,look:(i?-1:1)*show,R:up?mix([.55,.75,.2],grip):belly(1),L:up?belly(-1):mix([.55,.75,-.2],grip),yell:heave>.15,shut:.2,hold:hold>.4?{[up?'R':'L']:{r:.06,up:[0,1,0]}}:null}
+      pole.hand=up?'R':'L'
       if(hold>.5){me.act.rf=[-.12,0,.3];me.act.lf=[.16,0,-.3]}
       const step=ramp(t,CUT,3.95),down=ramp(t,3.8,4.2),peek=ramp(t,BACK-.05,BACK+.2)*(1-ramp(t,8.4,8.7))
       foe.x=D-at(lerp(.45,SIT[0],step));foe.z=lerp(-1.5,SIT[1],step);foe.y=0;foe.ry=lerp(i?face(0,-.9,-.3)-2*pi:face(1,-.9,-.3),face(1-i,.22,.97),ramp(t,3.65,4.05))
@@ -799,14 +822,12 @@ function toast(root){
       while(spilt<RETCH.length&&t>RETCH[spilt][0]){spilt++;fx.jolt(.35);if(!calm)fx.puff(2.6,.9,5,.5,0xc9d27a)}
     }
     if(t<CUT)for(const o of [...flow,...mess])o.visible=false
-  },after({t,s,x,rig,hands,local}){
-    local(lips.copy(rig.spots.lips()))
+  },after({t,s,x,rig,own,local}){
+    local(lips.copy(rig.spots.lips()));if(t>4.5)pole.on(rig.grips[pole.hand],(POST[0]-x)*s,POST[1],POST[2],local);pole.gap.y=0
     const g=bottle.g,at=X=>(X-x)*s;for(const o of bottle.paper)o.scale.x=s
     if(t<CUT){
-      const tip=ramp(t,.32,FULL),off=ramp(t,DRY,DRY+.3),a=lerp(lerp(-pi,-1.02,tip),-pi*1.02,off)
       // Сначала показывает бутылку, потом горлышком в рот.
-      out.set(lips.x+1.05,lips.y+.95,.5);g.position.copy(out).lerp(fall.copy(lips).add(palm.set(.02,.02,.06)),tip);if(off)g.position.lerp(out.copy(hands.R).add(palm.set(0,.75,.12)),off)
-      g.rotation.set(0,0,a);g.scale.setScalar(ramp(t,.02,.2)+.001);palm.set(-Math.sin(a)*.78,Math.cos(a)*.78,.1).add(g.position)
+      g.scale.setScalar(ramp(t,.02,.2)+.001);own.grips.R.put(g,{at:[0,HAND,0],axis:[0,-1,0],front:[1,0,0]})
       const left=1-ramp(t,FULL,DRY-.05);bottle.drink.scale.y=Math.max(.001,.74*left);bottle.drink.position.y=lerp(.5,.86,left);bottle.drink.visible=left>.02
     }else{g.position.set(at(.78),1.27,-1.72);g.rotation.set(0,s*.25,pi);g.scale.setScalar(1);bottle.drink.visible=false
       // Струя летит от рта и ложится на можжевельник.
@@ -1031,9 +1052,11 @@ function checkout(root,world,i){
   batch(frame);const spot=shadow(all,0,.02,0,3.9,2.4,.6)
   // Два батона: ноль там, где держат, тело вверх по Y.
   const loaf=()=>{const g=group(all),b=ball(g,crust,0,.72,0,.2,.88,.18);for(let k=0;k<5;k++){const cut=ball(g,pale,0,.2+k*.26,.135-.012*Math.abs(k-2),.13,.045,.06);cut.rotation.z=.5}return g},bread={R:loaf(),L:loaf()}
-  const UP=new T.Vector3(0,1,0),dir=new T.Vector3(),aim=new T.Vector3(),mix=(a,b,k)=>a.map((v,j)=>lerp(v,b[j],k)),crumbs=[0xc9813a,0xf0cf94,0xe3a860]
+  const dir=new T.Vector3(),aim=new T.Vector3(),mix=(a,b,k)=>a.map((v,j)=>lerp(v,b[j],k)),fall={R:thrown(),L:thrown()},crumbs=[0xc9813a,0xf0cf94,0xe3a860]
   // Замах, удар и возврат для одной руки. Последний удар двумя сразу.
   const swing=(t,side)=>HITS.reduce((r,[at,w])=>{if(w&&w!==side)return r;const up=ramp(t,at-.26,at-.09)*(1-ramp(t,at+.12,at+.24)),hit=ramp(t,at-.1,at-.01);return up>r.up?{up,hit}:r},{up:0,hit:0})
+  // Куда смотрит батон в кулаке, в координатах бойца: в стойке вверх, в замахе назад, в ударе вперёд.
+  const loafWay=(t,v)=>{const {up,hit}=swing(t,v);dir.set(.42,1,v*.18);aim.set(lerp(-.5,1,hit),lerp(.9,.12,hit),lerp(v*.35,-v*.12,hit));return dir.lerp(aim,up).normalize().toArray()}
   const roll=t=>clamp((t-KICK)/1.15),ride=t=>[HOME-8.2*roll(t)**1.6,BACK+4.3*roll(t)**1.3]
   let done=0,landed=false,set=false,stuffed=false,kicked=false
   return {root:all,update({t,me,foe,hip,fx,x,s,D,g,calm,dt}){
@@ -1062,7 +1085,7 @@ function checkout(root,world,i){
     const go=[[.35,.85,D,1.95],[3.4,3.78,1.95,.95],[4.45,4.68,.95,.62],[STUFF+.08,STUFF+.4,.62,1.72],[KICK+.45,KICK+.8,1.72,Math.min(D,2.3)]];let X=D,walk=0;for(const [a,b,p,r] of go)if(t>a){X=lerp(p,r,ramp(t,a,b));walk=t<b?1:0}
     foe.x=D-X;foe.z=lerp(0,BACK,ramp(t,STUFF+.08,STUFF+.4))*(1-ramp(t,KICK+.45,KICK+.8));foe.ry=-.2*ramp(t,.15,.4)*(1-ramp(t,.6,.85))
     const act={...calmPose(),walk,gait:foe.x*3,look:0},hold=ramp(t,.12,.35)*(1-ramp(t,2.62,2.8)),head=hip+1.42-tall
-    act.R=mix(act.R,[.55,.62,.62],hold);act.L=mix(act.L,[.55,.62,-.6],hold)
+    act.R=mix(act.R,[.86,.55,.6],hold);act.L=mix(act.L,[.84,.62,-.5],hold)
     for(const [c,v] of [['R',1],['L',-1]]){const {up,hit}=swing(t,v);act[c]=mix(act[c],mix([-.1,1.55,v*.75],[1.0,head-.05,v*.12],hit),up);act.lean=(act.lean??0)-.12*up*hit;act.yaw=(act.yaw??0)-v*.22*up*(hit-.4)}
     // Берётся за край, переворачивает, потом сгребает её и пихает внутрь.
     const grip=ramp(t,3.68,3.85)*(1-ramp(t,TURN[1]+.02,TURN[1]+.18)),rise=Math.sin(pi*clamp((t-TURN[0])/(TURN[1]-TURN[0])*.8)),bow=ramp(t,3.62,3.84)*(1-ramp(t,3.9,4.1))+ramp(t,4.5,4.7)*(1-ramp(t,PICK[0]+.05,PICK[1]-.08)),scoop=ramp(t,4.5,4.7)*(1-ramp(t,STUFF+.04,STUFF+.2))
@@ -1070,15 +1093,14 @@ function checkout(root,world,i){
     act.h=-.38*bow;act.lean=(act.lean??0)-.36*bow-.22*tuck*scoop;act.nod=-.1*bow
     const wind=ramp(t,KICK-.32,KICK-.12)*(1-ramp(t,KICK+.12,KICK+.4)),boot=ramp(t,KICK-.1,KICK);if(wind>0){act.rf=[lerp(.2,lerp(-.55,1.35,boot),wind),lerp(.02,lerp(.5,1.5,boot),wind),.24];act.lean=.24*wind*boot-.08*wind;act.R=mix(act.R,[-.1,.7,.8],wind);act.L=mix(act.L,[.6,.7,-.7],wind)}
     act.yell=t>.3&&t<.9&&twitch(t,17)>0||t>2.1&&t<2.5||t>KICK-.35&&t<KICK+.5;foe.act=act
-  },after({t,hands,s}){
+    if(t<2.66)act.hold={R:{r:.112,up:loafWay(t,1),bend:.95},L:{r:.112,up:loafWay(t,-1),bend:.95}};else if(grip>.4)act.hold={R:{r:.06,up:[0,0,-1]},L:{r:.06,up:[0,0,1]}};else if(scoop>.4)act.hold={R:{pose:'cup',palm:[.5,.8,0]},L:{pose:'cup',palm:[.5,.8,0]}}
+  },after({t,own}){
     for(const [c,v] of [['R',1],['L',-1]]){
-      const g=bread[c],{up,hit}=swing(t,v),toss=clamp((t-2.66)/.55),back=clamp((t-5.42)/.24),held=t<2.66
+      const g=bread[c],toss=clamp((t-2.66)/.55),back=clamp((t-5.42)/.24)
       g.visible=t>.16&&toss<1||t>5.42&&t<KICK+1.12
-      if(held){dir.set(-.25,1,v*.18);aim.set(lerp(.5,-1,hit),lerp(.9,.12,hit),lerp(v*.35,-v*.12,hit));dir.lerp(aim,up).normalize();g.position.copy(hands[c]).addScaledVector(dir,-.12);g.quaternion.setFromUnitVectors(UP,dir);g.scale.setScalar(1.12*ramp(t,.14,.34)+.001)}
-      else if(toss<1){if(!g.userData.from)g.userData.from=g.position.clone();g.position.copy(g.userData.from);g.position.x+=1.2*toss;g.position.y+=6*toss;g.rotation.set(0,0,-9*toss*(v>0?1:.8))}
+      if(toss<1){g.scale.setScalar(1.12*ramp(t,.14,.34)+.001);const f=fall[c];f.go(g,()=>own.grips[c].put(g,-.03),toss,aim.copy(f.p).add(dir.set(1.2,6,0)),0,-9*toss*(v>0?1:.8))}
       // Батоны падают следом в тележку, как покупки.
       else{const q=ride(t);g.position.set(q[0]+(v>0?.78:-.82),lerp(6,1.35,back*back)+(back<1?0:.03*twitch(t,t>KICK?29:0)),q[1]+.12*v);g.rotation.set(0,0,-v*.24);g.scale.setScalar(1.12)}
-      if(t<.3||t>5.42)g.userData.from=null
     }
   },cam:t=>{
     const wide=ramp(t,2.42,2.95),near=ramp(t,.4,.95)*(1-wide),out=ramp(t,KICK,KICK+.6),S=[1.1,2.4,8.8,1.1,2.0],N=[1.0,2.5,7.2,.95,2.25],W=[-.25,2.5,9.3,-.3,2.0],O=[-.5,2.4,9.8,-.6,2.0]
@@ -1119,7 +1141,7 @@ function headliner(root){
   const RAYS=8,rays=Array.from({length:RAYS},(_,k)=>{const g=group(all,1.2,.1,-2.6);const o=mesh(g,new T.PlaneGeometry(.09,11),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.6,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide}),0,5.5,0);return {g,o}})
   const NEON=[0xff2f8f,0x27d8ff,0x8cff4a,0xffb52e,0x9a5bff].map(c=>new T.Color(c)),RED=new T.Color(0xe0061a),flashy=new T.Color(),shades=[0,1,2].map(()=>new T.Color())
 
-  const v=new T.Vector3(),w=new T.Vector3(),dir=new T.Vector3(),UP=new T.Vector3(0,1,0),HEAD=new T.Vector3(0,2.6,0),NECK=new T.Vector3(0,2,0),NAIL=[-1,1].map(q=>new T.Vector3(q*1.2,2.6,0));let W=.62,H=.8,sized=false,swap=null,base=1,count=0,nails=0,burst=false,landed=false,rig=null,gone=null
+  const palmAt=new T.Vector3(),v=new T.Vector3(),w=new T.Vector3(),dir=new T.Vector3(),UP=new T.Vector3(0,1,0),HEAD=new T.Vector3(0,2.6,0),NECK=new T.Vector3(0,2,0),NAIL=[-1,1].map(q=>new T.Vector3(q*1.2,2.6,0));const shaft={R:[0,1,0],L:[0,1,0]};let W=.62,H=.8,sized=false,swap=null,base=1,count=0,nails=0,burst=false,landed=false,rig=null,gone=null
   const drop=()=>{if(swap){for(const [o,m] of swap)o.material=m;swap=null}if(rig){rig.head.visible=true;rig.head.scale.setScalar(base);for(const e of rig.head.userData.eyes??[])e.scale.setScalar(1);rig=null}all.add(phones);phones.visible=false;sized=false;gone=null}
   const swellOf=t=>clamp((t-PLAY-.5)/(BOOM-PLAY-.5))
   return {root:all,hide:drop,update({t,g,me,foe,hip,fx,x,s,D,dt,calm}){
@@ -1138,7 +1160,7 @@ function headliner(root){
     else if(behind){
       // Замах и удар: молотки ходят вместе.
       let wind=0;for(const h of NAILS)wind=Math.max(wind,ramp(t,h-.27,h-.1)*(1-ramp(t,h-.05,h)));const put=1-ramp(t,2.1,2.6),near=n===3||t>2.62?1:0
-      foe.act={yaw:0,h:.02,lean:-.1+.08*wind,nod:.02-.1*(1-wind),R:near?[.72,HEAD.y-mine-foe.y-.6+.35*wind,lerp(1.32,1.5,wind)]:[1.0,HEAD.y-mine-foe.y+1.0*put,W+.22],L:near?[.72,HEAD.y-mine-foe.y-.6+.35*wind,-lerp(1.32,1.5,wind)]:[1.0,HEAD.y-mine-foe.y+1.0*put,-W-.22],grasp:near?'grip':'open',shut:near&&wind<.5?.8:1,yell:false};foe.act.wind=wind
+      foe.act={yaw:0,h:.02,lean:-.1+.08*wind,nod:.02-.1*(1-wind),R:near?[.72,HEAD.y-mine-foe.y-.6+.35*wind,lerp(1.32,1.5,wind)]:[1.0,HEAD.y-mine-foe.y+1.0*put,W+.22],L:near?[.72,HEAD.y-mine-foe.y-.6+.35*wind,-lerp(1.32,1.5,wind)]:[1.0,HEAD.y-mine-foe.y+1.0*put,-W-.22],grasp:near?'grip':'open',shut:near&&wind<.5?.8:1,yell:false,hold:near?{R:{r:.055,up:shaft.R},L:{r:.055,up:shaft.L}}:null};foe.act.wind=wind
     }else{
       const pump=.5+.5*Math.cos(f*2*pi);foe.act={yaw:.1*odd*kick*amp,h:-.16*kick*amp,lean:-.05+.05*pump,roll:.09*odd*(1-kick)*amp,nod:-.16*kick*amp+.05,look:0,R:[.55,1.25+.5*(1-pump),.6],L:k%4<2?[.4,.35+.15*pump,-.55]:[.3,1.2+.4*pump,-.6],grasp:'fist',yell:on&&k%4===3}
       if(on)foe.act.rf=[.1+.05*odd,hop>.02?.12:0,.3]
@@ -1185,7 +1207,7 @@ function headliner(root){
     }
     stump.visible=dead;stump.position.copy(NECK);stump.rotation.z=1.5*clamp((t-PLAY-15*BEAT)/.42)**2
     // Молотки в обеих руках.
-    const act=ramp(t,2.62,2.72)*Number(n===2||n===3);hammers.forEach(({g:o,q},j)=>{o.visible=act>.01;if(!o.visible)return;const near=Math.abs(hands.R.x-NAIL[j].x)<Math.abs(hands.L.x-NAIL[j].x)?hands.R:hands.L;let wind=0;for(const b of NAILS)wind=Math.max(wind,ramp(t,b-.27,b-.1)*(1-ramp(t,b-.05,b)));o.position.copy(near);dir.copy(NAIL[j]).sub(near);dir.x+=q*.08;dir.normalize().lerp(w.set(q*.35,1,.15).normalize(),wind*.85).normalize();o.quaternion.setFromUnitVectors(UP,dir);v.set(0,0,1).applyQuaternion(o.quaternion);o.children[1].rotation.set(0,Math.atan2(1,0)*1,0);o.scale.setScalar(1.05)})
+    const act=ramp(t,2.62,2.72)*Number(n===2||n===3);hammers.forEach(({g:o,q},j)=>{o.visible=act>.01;if(!o.visible)return;const arm=Math.abs(hands.R.x-NAIL[j].x)<Math.abs(hands.L.x-NAIL[j].x)?'R':'L',near=local(own.grips[arm].at(palmAt));let wind=0;for(const b of NAILS)wind=Math.max(wind,ramp(t,b-.27,b-.1)*(1-ramp(t,b-.05,b)));o.position.copy(near);dir.copy(NAIL[j]).sub(near);dir.x+=q*.08;dir.normalize().lerp(w.set(q*.35,1,.15).normalize(),wind*.85).normalize();shaft[arm]=[dir.z,dir.y,dir.x];o.quaternion.setFromUnitVectors(UP,dir);v.set(0,0,1).applyQuaternion(o.quaternion);o.children[1].rotation.set(0,Math.atan2(1,0)*1,0);o.scale.setScalar(1.05)})
     // Волны звука: на общих планах из ноута в обе стороны, на крупных из чашек. Перед взрывом они чаще и краснее, на взрыве один большой круг.
     const wide=n===5||n===7||n===9,fast=!dead&&t>PLAY+8*BEAT,thump=on?Math.exp(-(fast?f*2%1/2:f)*BEAT*9):0,end=1-ramp(t,PLAY+16.4*BEAT,PLAY+17.4*BEAT),tone=[neon.color,NEON[(Math.max(0,k)+2)%5],NEON[(Math.max(0,k)+4)%5]].map((c,j)=>shades[j].copy(c).lerp(RED,dead?0:sw*sw*.85))
     waves.forEach((o,j)=>{const q=j?1:-1;if(!on||n===4||!wide&&dead||end<.01){o.hide();return}
@@ -1642,7 +1664,7 @@ function slices(root,N){
     // Позу запоминаем за один кадр, а режем по нескольку частей за кадр: целиком боец давал заминку. Гнущиеся части идут первыми.
     work(all){for(const f of todo.splice(0,all?todo.length:pace))f()},
     take(rig,home,cuts){
-      this.clear();m.copy(home.matrixWorld).invert()
+      this.clear();home.updateWorldMatrix(true,false);rig.root.updateWorldMatrix(true,true);m.copy(home.matrixWorld).invert() // первый кадр бывает длинным: сцену ещё ни разу не рисовали
       const walk=o=>{
         if(!o.visible||rig.spare.includes(o))return
         if(copied(o)){
@@ -1779,13 +1801,14 @@ const verdict=film(sealed,'arena2',{colors:['#a3262b','#4a1420','#12060c'],
   setup(all){return {lens:glass(all,[[1.72,.26,.08,.14],[2.3,-.26,-.04,.16],[3.3,-.27,.09,.22],[3.42,.25,-.05,.2],[3.6,.04,.15,.14]],[1.95,2.6,4.35])}}})
 
 /* Кухня: «Паста готова!». Варится в кастрюле, поднимается на вилке в клубке спагетти. */
+const CLICK=[2.04,2.2] // когда ручку повернули на MAX
 function boil(root,world,i){
   const all=group(root),pot=group(all),steel=paint(0xc3ccd8,.16,.85),dark=paint(0x1b1d26,.5,.2),R=1.45,RIM=1.98,FIRE=2.3,DUCKED=3.55,STAB=4.35,LIFT=4.75,flipped=i?-1:1
   const wall=mesh(pot,new T.CylinderGeometry(R,R*.96,1.75,56,1,true),new T.MeshStandardMaterial({color:0xc3ccd8,roughness:.16,metalness:.85,side:T.DoubleSide}),0,1.12,0);hoop(pot,steel,0,RIM,0,R,.07).rotation.x=pi/2;hoop(pot,steel,0,.3,0,R*.96,.05).rotation.x=pi/2;for(const q of [-1,1]){const h=hoop(pot,dark,q*(R+.12),1.55,0,.26,.075);h.rotation.y=0}
   box(pot,dark,0,.12,0,3.4,.2,2.9,.08)
   const water=new T.MeshStandardMaterial({color:0xe9d9a0,roughness:.12,metalness:.05,emissive:0x4a3a10,emissiveIntensity:.4}),SOUP=new T.Color(0xe9d9a0),SAUCE=new T.Color(0xc4121a),brew=mesh(pot,new T.CircleGeometry(R*.985,56),water,0,RIM-.22,0);brew.rotation.x=-pi/2
   const bubbles=Array.from({length:22},(_,j)=>({o:ball(pot,water,0,0,0,.1),j})),flames=Array.from({length:22},(_,j)=>{const a=j/22*2*pi,o=mesh(pot,new T.ConeGeometry(.13,.7,10),new T.MeshBasicMaterial({color:j%3?0x3fa8ff:0xffa02a,transparent:true,opacity:.85,depthWrite:false,blending:T.AdditiveBlending}),Math.cos(a)*1.5,.4,Math.sin(a)*1.35);o.castShadow=false;return {o,j}})
-  const dial=group(pot,0,.98,R+.03);tube(dial,dark,0,0,.04,.36,.12).rotation.x=pi/2;const pin=box(dial,paint(0xff3b2a,.3,.05),0,.16,.13,.07,.3,.05);const turn=group(dial);turn.add(pin);const max=mesh(dial,new T.PlaneGeometry(.9,.24),new T.MeshBasicMaterial({transparent:true,map:texture((c,w,h)=>{c.fillStyle='#17181f';c.font='900 70px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('0      MAX',w/2,h/2)},320,84)}),.05,.5,.02);max.scale.x=flipped
+  const dial=group(pot,0,.98,R+.03);tube(dial,dark,0,0,.04,.36,.12).rotation.x=pi/2;const pin=box(dial,paint(0xff3b2a,.3,.05),0,.2,.095,.075,.3,.05);const turn=group(dial);turn.add(pin);const max=mesh(dial,new T.PlaneGeometry(.9,.24),new T.MeshBasicMaterial({transparent:true,map:texture((c,w,h)=>{c.fillStyle='#17181f';c.font='900 70px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('0      MAX',w/2,h/2)},320,84)}),.05,.5,.02);max.scale.x=flipped
   // Спагетти: пучок в руке, пряди на голове, клубок на вилке.
   const pasta=paint(0xf6c94c,.4,.02),sauce=paint(0xc4121a,.18,.02),noodle=(g,pts,r=.045)=>mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p))),20,r,7,false),pasta,0,0,0)
   const bunch=group(all);for(let k=0;k<26;k++){const a=k*2.4,r=.032*Math.sqrt(k);tube(bunch,pasta,Math.cos(a)*r,.3,Math.sin(a)*r,.02,1.5)}box(bunch,paint(0xd3202f,.5,0),0,.1,0,.34,.2,.34,.05)
@@ -1793,7 +1816,7 @@ function boil(root,world,i){
   const wig=group(all);for(let j=0;j<18;j++){const a=j/18*2*pi,q=.5+.06*(j%3);const face=Math.sin(a)>.35?.42:0;noodle(wig,[[0,.42,0],[Math.cos(a)*.35,.42,Math.sin(a)*.33],[Math.cos(a)*q,.1+face*.55,Math.sin(a)*q],[Math.cos(a)*(q+.03),-.25-.1*(j%4)+face,Math.sin(a)*(q+.03)]],.05)}
   const fork=group(all),tine=paint(0xaab4c2,.6,.25);for(const q of [-1.5,-.5,.5,1.5]){const o=tube(fork,tine,q*.3,.75,0,.075,1.7,.045);o.castShadow=true}box(fork,tine,0,1.62,0,1.14,.26,.16,.07);tube(fork,tine,0,3.6,0,.13,3.9,.1)
   const nest=group(all);for(let k=0;k<30;k++){const y=(k/29-.5)*1.35,r=.86*Math.sqrt(1-(y/.95)**2)+.05*(k%3),o=hoop(nest,k%6===5?sauce:pasta,0,y,0,r,.062);o.rotation.set(pi/2+.16*Math.sin(k*2.1),.16*Math.cos(k*1.7),0)}for(let j=0;j<12;j++){const a=j/12*2*pi;noodle(nest,[[Math.cos(a)*.75,-.4,Math.sin(a)*.75],[Math.cos(a)*.82,-.8,Math.sin(a)*.8],[Math.cos(a+.2)*.72,-1.25-.16*(j%4),Math.sin(a+.2)*.7]],.055)}
-  const {spill,dry,flow,used}=gore(all,260,70),w=new T.Vector3();let fell=false,stab=false,steam=0,drip=0,grain=0
+  const {spill,dry,flow,used}=gore(all,260,70),w=new T.Vector3(),flung=thrown();let fell=false,stab=false,steam=0,drip=0,grain=0
   return {root:all,hide:dry,update({t,dt,me,foe,hip,fx,x,s,D,calm}){
     if(t<.3){fell=stab=false;steam=drip=grain=0;if(used())dry()}
     const amp=calm?.35:1,hot=ramp(t,FIRE,FIRE+.35),red1=ramp(t,DUCKED,DUCKED+.4),land=.42,boil1=(.25+.75*hot)*ramp(t,.6,.9),lift=ramp(t,LIFT,LIFT+.85),out=ramp(t,.5,.72)
@@ -1801,7 +1824,7 @@ function boil(root,world,i){
     water.color.copy(SOUP).lerp(SAUCE,red1);water.emissive.setHex(red1>.5?0x5a0008:0x4a3a10)
     for(const {o,j} of bubbles){const u=(t*(1.1+j%5*.22)*(.5+hot)+j*.137)%1,a=j*2.4,r=R*.9*Math.sqrt((j+.5)/22);o.position.set(Math.cos(a)*r,RIM-.24+.1*u,Math.sin(a)*r);o.scale.setScalar((.04+.17*u*(j%3===0?1.3:.8))*boil1*(u<.94?1:0)+.001)}
     for(const {o,j} of flames){const k=.35+.95*hot+.22*twitch(t*17+j*2.3,1);o.scale.set(1,k,1);o.position.y=.16+.33*k;o.visible=t>.5}
-    turn.rotation.z=.9-2.0*ramp(t,FIRE-.1,FIRE+.1)
+    turn.rotation.z=flipped*(.9-2.0*ramp(t,...CLICK))
     loose.forEach((g,j)=>{g.visible=t>1.75;g.position.y=RIM+.02+.03*twitch(t*9+j,1)*boil1;g.scale.setScalar(clamp((t-1.75-.01*j)/.12)+.001)})
     // Проигравший стоит в кастрюле, краснеет, уходит под воду и возвращается на вилке.
     const gasp=ramp(t,3.82,4.0),sink=t<LIFT?ramp(t,DUCKED-.25,DUCKED+.1)-.68*gasp+.12*ramp(t,STAB-.03,STAB+.05):.44*(1-lift),bob=.05*twitch(t,11)*hot*amp
@@ -1810,9 +1833,11 @@ function boil(root,world,i){
     const up=t>FIRE?1:0;me.act={R:[.45,lerp(.75,1.35+.12*twitch(t,17),up),.95],L:[.45,lerp(.75,1.35-.12*twitch(t,15),up),-.95],yell:t>.75,shut:t>STAB?.12:t>FIRE?1.2:.9,nod:.05+.12*up,look:0,roll:.1*twitch(t,9)*hot*(1-lift),rf:[.1+.2*twitch(t,6)*lift,lerp(0,.1,lift),.3],lf:[.1-.2*twitch(t,6)*lift,lerp(0,.1,lift),-.3]}
     if(t>LIFT){me.act.R=[.35,.0,.75];me.act.L=[.35,.0,-.75];me.act.yell=true}
     // Победитель: кидает пасту, солит, крутит ручку, пробует.
-    const throw1=ramp(t,1.1,1.35)*(1-ramp(t,1.85,2.0)),shake=ramp(t,2.75,2.95)*(1-ramp(t,3.4,3.6)),twist=ramp(t,2.05,2.2)*(1-ramp(t,2.55,2.7)),kiss=ramp(t,5.75,5.95),X=Math.max(2.55,D);stand(foe,D,lerp(D,2.6,ramp(t,.7,1.05)),t>.7&&t<1.05&&D>2.7)
-    const a=foe.act;a.R=blend(blend(a.R,[.7,1.25-.25*ramp(t,1.6,1.75),.2],throw1),[.75,1.2+.14*twitch(t,24),.25],shake);a.R=blend(a.R,[.8,-.1,.55],twist);a.lean=-.12*Math.max(throw1,shake)-.2*twist;a.h=-.25*twist;a.yell=t>1.2&&t<1.6||t>5.8&&t<6.3
+    const throw1=ramp(t,1.1,1.35)*(1-ramp(t,1.85,2.0)),shake=ramp(t,2.75,2.95)*(1-ramp(t,3.4,3.6)),twist=ramp(t,1.95,2.05)*(1-ramp(t,2.45,2.6)),kiss=ramp(t,5.75,5.95),X=Math.max(2.55,D);stand(foe,D,lerp(D,2.6,ramp(t,.7,1.05)),t>.7&&t<1.05&&D>2.7)
+    const a=foe.act;a.R=blend(blend(a.R,[.7,1.25-.25*ramp(t,1.6,1.75),.2],throw1),[1.05,1.02+.14*twitch(t,24),.34],shake);a.R=blend(a.R,[.8,-.1,.55],twist);a.lean=-.12*Math.max(throw1,shake)-.2*twist;a.h=-.25*twist;a.yell=t>1.2&&t<1.6||t>5.8&&t<6.3
     if(kiss){a.R=blend(a.R,[lerp(.34,.75,ramp(t,6.05,6.2)),1.0+.2*ramp(t,6.05,6.2),.1],kiss)}
+    // Пачка в кулаке, солонка дырочками вниз, ручку крутит щепотью, в конце щепоть у губ и раскрытая ладонь.
+    a.hold=t>1&&t<1.66?{R:{r:.16,up:[.48,.88,0]}}:t>2.72&&t<3.5?{R:{r:.185,up:[.745+.1*twitch(t,24),-.667,0],bend:.95}}:twist>.3?{R:{pose:'pinch',palm:[.75,-.3,-.6]}}:kiss>.4&&t<7?{R:{pose:t<6.06?'pinch':'open',palm:t<6.06?[-.7,.5,0]:[-.2,1,.2]}}:null
     if(dt&&shake>.5&&t>grain){grain=t+.02;fx.dust.spawn(x+s*rnd(.5,1.0),RIM+1.6,rnd(-.1,.5),0,-1.5,0,0xffffff,.05,.6,{fall:6,alpha:1})}
     if(dt&&t>.8&&t<5.2&&t>steam){steam=t+(calm?.16:.05)/(.5+hot);fx.dust.spawn(x+rnd(-1.1,1.1),RIM+.1,rnd(-.6,.9),rnd(-.2,.2),rnd(1.1,2.4),0,red1>.5?0xffb0a8:0xffffff,rnd(.2,.5),rnd(.7,1.2),{drag:.3,alpha:.32,grow:.6})}
     if(dt&&t>DUCKED&&t<LIFT&&t>drip){drip=t+.06;burst(spill,w,rnd(-.8,.8),RIM,.6,calm?2:7,2.2,2.6,.08)}
@@ -1822,10 +1847,10 @@ function boil(root,world,i){
     nest.visible=t>LIFT-.05;nest.position.set(0,lerp(.4,hip+1.35+.05,lift),0);nest.rotation.y=me.ry*1.2;nest.scale.setScalar(.95)
     if(dt&&t>LIFT+.2&&t>drip){drip=t+.05;spill(w.set(rnd(-.7,.7),hip+.6,rnd(0,.7)),0,0,0,rnd(.03,.07))}
     if(dt)flow(dt)
-  },after({t,head,hands,rig}){
+  },after({t,head,own}){
     wig.visible=t>1.85&&t<DUCKED+.05||t>3.82;wig.position.set(head.x,head.y+.12,head.z);
-    const go=clamp((t-1.62)/.24);bunch.visible=t>1.1&&go<1;bunch.position.copy(hands.R).lerp(w.set(.1,RIM-.3,.3),go);bunch.position.y+=.9*go*(1-go);bunch.rotation.z=.5+2.2*go
-    salt.visible=t>2.75&&t<3.55;salt.position.copy(hands.R);salt.rotation.z=2.3+.2*twitch(t,24)
+    const go=clamp((t-1.62)/.24);bunch.visible=t>1.02&&go<1;bunch.scale.setScalar(ramp(t,1.02,1.14)+.001);flung.go(bunch,()=>own.grips.R.put(bunch,-.15),go,w.set(.1,RIM-.3,.3),.3,2.2*go)
+    salt.visible=t>2.75&&t<3.5;if(salt.visible){salt.scale.setScalar(ramp(t,2.75,2.86)+.001);own.grips.R.put(salt,-.02)}
   }}
 }
 const chef=film(boil,'arena3',{colors:['#d9741a','#8a2412','#1c0806'],
@@ -1841,12 +1866,17 @@ const chef=film(boil,'arena3',{colors:['#d9741a','#8a2412','#1c0806'],
     [6.95,.85,(e,u)=>[e.him.x+.4,e.him.y-.1,lerp(5.2,4.4,u),e.him.x,e.him.y-.3]],
     [7.9,.2,(e,u)=>[1.6,1.4,lerp(9.2,9.8,u),1.2,2.6]]],
   light:e=>e.n===3||e.n===4?[.8,1.6,2.8,0xff7a2a,.4]:e.n===8?[1.2,4.4,2.4,0xffd09a,.36]:null,
-  setup(all){return {lens:glass(all,[[5.32,-.26,.08,.18],[5.4,.26,.1,.2],[5.52,-.05,-.13,.14],[7.2,.28,-.08,.13]],[5.95,7.9])}}})
+  setup(all){return {lens:glass(all,[[5.32,-.26,.08,.18],[5.4,.26,.1,.2],[5.52,-.05,-.13,.14],[7.2,.28,-.08,.13]],[5.95,7.9]),update({t,g,foe,D,s},{n}){
+    // Крупно ручка: на этот план победитель стоит спереди у плиты и сам поворачивает её.
+    if(n!==3||!foe.act)return
+    const tall=statures[g.winner.hero],h=Math.min(0,1.2-tall),X=.95,Z=2.05,off=ramp(t,CLICK[1]+.01,CLICK[1]+.11),u=ramp(t,...CLICK),a=lerp(4.5,2.95,s>0?u:1-u);foe.x=D-X;foe.z=Z;foe.ry=0
+    foe.act={...calmPose(),walk:0,look:0,h,lean:-.12,R:[-.05,.12,.62],L:[X-.35*off,.98-tall-h-.3*off,1.67-Z+.1*off],hold:{L:{pose:'cup',palm:[0,0,-1],face:[-Math.cos(a),Math.sin(a),0]}}}
+  }}}})
 
 /* Студия: «Кря!». Уточку сжали, она обиделась. */
 function quack(root){
   const all=group(root),bird=group(all),yolk=paint(0xffc81f,.5,.0),amber=paint(0xf0a010,.5,.0),orange=paint(0xff7a1a,.3,.02),ink=paint(0x17131c,.1,.1),gum=paint(0xb3162c,.35,.0),white=paint(0xffffff,.25,.0),gold=paint(0xffc93c,.15,.8),shell=paint(0xfff1d6,.45,.0);shell.side=T.DoubleSide
-  const GROW=2.05,BIG=2.8,REAR=2.95,BITE=3.3,TOSS=4.3,GULPS=[4.95,5.35,5.75],DOWN=5.95,LAY=7.35,CRACK=8.3,S=2.1,SIT=.62
+  const GROW=2.05,BIG=2.8,REAR=2.95,BITE=3.3,TOSS=4.3,GULPS=[4.95,5.35,5.75],DOWN=5.95,LAY=7.35,CRACK=8.3,S=2.1,SIT=.62,LET=.13,FOOT=.24
   const round=(g,m,x,y,z,a,b=a,c=a)=>{const o=mesh(g,new T.SphereGeometry(1,48,32),m,x,y,z);o.scale.set(a,b,c);return o}
   // Утка смотрит в −X, на проигравшего.
   const belly=round(bird,yolk,0,SIT,0,.92,.62,.72),tail=round(bird,yolk,.88,.98,0,.3,.2,.3);tail.rotation.z=.7;const wings=[-1,1].map(z=>{const g=group(bird,.1,.78,z*.62);round(g,amber,.12,-.02,z*.08,.5,.32,.12);return {g,z}})
@@ -1860,16 +1890,16 @@ function quack(root){
   const jag=up=>{const N=48,R=10,P=[],I=[],rim=a=>.06+.075*(Math.abs((a/(2*pi)*11)%1-.5)*2-.5);for(let j=0;j<=R;j++)for(let k=0;k<=N;k++){const a=k/N*2*pi,y0=rim(a),y=up?lerp(y0,1,j/R):lerp(-1,y0,j/R),r=Math.sqrt(Math.max(0,1-y*y))*(y>0?1-.12*y:1);P.push(Math.cos(a)*r*.68,y*.82,Math.sin(a)*r*.68)}for(let j=0;j<R;j++)for(let k=0;k<N;k++){const a=j*(N+1)+k,b=a+N+1;I.push(a,b,a+1,b,b+1,a+1)}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setIndex(I);g.computeVertexNormals();return g}
   const egg=group(all),cup=mesh(egg,jag(false),shell,0,.82,0),cap=mesh(all,jag(true),shell,0,0,0),goo=round(egg,paint(0xb00a1e,.2,.0),0,.74,0,.6,.1,.6)
   const cracks=[];for(let k=0;k<11;k++){const c=box(egg,ink,0,0,0,.2,.018,.02);const a=(k/11-.5)*3+pi/2;c.position.set(Math.cos(a)*.69,.85+(k%2?.04:-.04),Math.sin(a)*.69);c.rotation.set(0,-a+pi/2,k%2?.5:-.5);cracks.push(c)}
-  const shade=shadow(all,0,.02,0,2,1.6,.5),nest=shadow(all,0,.02,0,1.5,1.2,.5),{spill,dry,flow,used}=gore(all,300,80),w=new T.Vector3(),q=new T.Vector3();let bit=false,bites=0,born=false,open1=false,topH=0,eggX=0,capAt=0
+  const shade=shadow(all,0,.02,0,2,1.6,.5),nest=shadow(all,0,.02,0,1.5,1.2,.5),{spill,dry,flow,used}=gore(all,300,80),w=new T.Vector3(),q=new T.Vector3();let bit=false,bites=0,born=false,open1=false,eggX=0,capAt=0,carried=.9
   return {root:all,hide:dry,update({t,dt,me,foe,hip,fx,x,s,D,calm}){
     if(t<.3){bit=born=open1=false;bites=0;if(used())dry()}
-    const amp=calm?.35:1,big=clamp((t-GROW)/(BIG-GROW)),grow=big<=0?0:big*(1+.12*Math.sin(big*22)*(1-big)),size=lerp(.52,S,grow),mad=t>1.55,squeeze=ramp(t,.95,1.05)*(1-ramp(t,1.2,1.35)),roll=ramp(t,.18,.6),hh=hip+1.28
+    const amp=calm?.35:1,big=clamp((t-GROW)/(BIG-GROW)),grow=big<=0?0:big*(1+.12*Math.sin(big*22)*(1-big)),size=lerp(.52,S,grow),mad=t>1.55,squeeze=ramp(t,.95,1.05)*(1-ramp(t,1.2,1.35)),roll=ramp(t,FOOT-.02,.62),hh=hip+1.28
     const rear=ramp(t,REAR,REAR+.2)*(1-ramp(t,BITE-.12,BITE)),bite=ramp(t,BITE-.12,BITE),toss=ramp(t,TOSS,TOSS+.32),back=ramp(t,DOWN,DOWN+.35),hold=bite*(1-toss),sky=toss*(1-back)
     // Шея сама вытягивается так, чтобы клюв накрыл проигравшего любого роста по пояс.
     const need=(hh+1.34)/S-.92,LEN=need/Math.cos(.42),BX=.68*S+Math.sin(.42)*LEN*S,len=lerp(lerp(.6,LEN,hold)+.2*hold*ramp(t,BITE+.1,BITE+.5),.42,sky),hop=clamp((t-LAY)/.42),strain=ramp(t,6.95,7.2)*(1-ramp(t,LAY,LAY+.1))
     const X1=lerp(1.05,BX,grow),gulp=Math.max(...GULPS.map(g=>ramp(t,g-.12,g)*(1-ramp(t,g,g+.2))))
-    bird.position.set(lerp(lerp(D-.4,X1,roll),BX-2.9,smooth(hop)),(1-roll)*1.1*Math.abs(Math.cos(t*9))+1.1*Math.sin(pi*hop)+.03*strain*twitch(t,60)*amp,lerp(.25,0,grow));const sq=.42*squeeze+.13*strain-.05*gulp-.12*Math.sin(pi*hop)
-    bird.scale.set(size*(1+.6*sq),size*(1-sq),size*(1+.6*sq));bird.rotation.y=(roll<1?-(1-roll)*5*amp:0)+lerp(.42,.16,bite*(1-back));bird.visible=t>.14
+    bird.position.set(lerp(lerp(D-.72,X1,roll),BX-2.9,smooth(hop)),(1-roll)*(t<FOOT?lerp(carried,.1,clamp((t-LET)/(FOOT-LET))**2):.1+.8*Math.abs(Math.sin((t-FOOT)*8.5)))+1.1*Math.sin(pi*hop)+.03*strain*twitch(t,60)*amp,lerp(.25,0,grow));const sq=.42*squeeze+.13*strain-.05*gulp-.12*Math.sin(pi*hop)
+    bird.scale.set(size*(1+.6*sq),size*(1-sq),size*(1+.6*sq));bird.rotation.y=(roll<1?-roll*(1-roll)*7*amp:0)+lerp(.42,.16,bite*(1-back));bird.visible=true;if(t<.12)bird.scale.multiplyScalar(ramp(t,-.02,.08)+.001)
     for(const e of eyes){e.calmEye.visible=!mad;e.mad.visible=mad;e.mad.scale.setScalar(1+.35*strain)}for(const f of fangs)f.visible=t>GROW;crown.visible=t>8.95;crown.position.y=.5+5*(1-clamp((t-8.95)/.25))**2
     const chew=t>BITE+.12&&t<TOSS?Math.max(0,Math.sin((t-BITE-.12)*17)):0
     neck.position.x=lerp(-.42,-.68,grow);neck.rotation.z=-.32*rear+.42*hold-.12*sky+.05*hold*twitch(t,17)*amp;neck.rotation.y=.1*hold*twitch(t,13)*amp;head.position.y=len;head.rotation.z=-.12*rear+1.15*hold-(.37+.75*ramp(t,GULPS[2]+.02,GULPS[2]+.16))*sky+.12*strain;throat.scale.y=len+.05;throat.position.y=len/2-.02
@@ -1902,9 +1932,12 @@ function quack(root){
     GULPS.forEach((g,k)=>{if(bites===k+4&&t>g){bites=k+5;fx.jolt(.35);spray(k<2?34:14,2.6,2.6,.5)}})
     if(!born&&t>LAY+.05){born=true;fx.jolt(.6);fx.puff(x+s*eggX,.2,16,1.1)}
     if(!open1&&t>=CRACK){open1=true;fx.jolt(.7);burst(spill,w,eggX,.95,.3,calm?14:44,3,3,.06);fx.debris(x+s*eggX,1,.3,14,[0xfff1d6,0xffffff,0xffdf9e],[.14,.03,.12],1.1)}
-    const kick=ramp(t,.02,.14)*(1-ramp(t,.24,.42)),awe=ramp(t,GROW+.1,BIG)*(1-ramp(t,6.2,6.5)),far=Math.max(D,BX+1.2*S+.25);stand(foe,D,lerp(lerp(D,far,ramp(t,GROW,BIG)),BX+1.75,ramp(t,LAY+.3,LAY+1)),t>GROW&&t<BIG||t>LAY+.3&&t<LAY+1);foe.act.look=0;if(kick)foe.act.rf=[lerp(.2,.9,kick),lerp(0,.45,kick),.2];foe.act.lean=.14*awe;foe.act.nod=.02+.12*awe;foe.act.yell=awe>.5&&t<BITE+.9||t>CRACK&&t<CRACK+.5
+    const kick=ramp(t,FOOT-.08,FOOT+.01)*(1-ramp(t,FOOT+.1,FOOT+.26)),awe=ramp(t,GROW+.1,BIG)*(1-ramp(t,6.2,6.5)),far=Math.max(D,BX+1.2*S+.25);stand(foe,D,lerp(lerp(D,far,ramp(t,GROW,BIG)),BX+1.75,ramp(t,LAY+.3,LAY+1)),t>GROW&&t<BIG||t>LAY+.3&&t<LAY+1);foe.act.look=0;if(t<LET+.04){const k=1-ramp(t,LET-.02,LET+.04);foe.act.R=blend(foe.act.R,[.72,.28,.36],k);foe.act.L=blend(foe.act.L,[.72,.28,-.36],k);foe.act.hold={R:{pose:'cup',palm:[.1,.25,-1]},L:{pose:'cup',palm:[.1,.25,1]}}}if(kick)foe.act.rf=[lerp(.2,.9,kick),lerp(0,.45,kick),.2];foe.act.lean=.14*awe;foe.act.nod=.02+.12*awe;foe.act.yell=awe>.5&&t<BITE+.9||t>CRACK&&t<CRACK+.5
     if(dt)flow(dt)
-  },after({t,head:h,calm}){if(capAt<=0)return;const k=smooth(capAt);cap.scale.setScalar(.92);cap.position.set(h.x+.02,h.y+.12+.9*Math.sin(pi*k)*(k<1?1:0),h.z);cap.rotation.set(.1,0,.22+(calm?0:4*(1-k)))}}
+  },after({t,head:h,calm,own,local}){
+    // Сначала утка у победителя в ладонях.
+    if(t<LET){local(own.grips.R.at(w));local(own.grips.L.at(q));w.add(q).multiplyScalar(.5);bird.position.x=w.x;bird.position.z=w.z;bird.position.y=carried=w.y-SIT*.52}
+    if(capAt<=0)return;const k=smooth(capAt);cap.scale.setScalar(.92);cap.position.set(h.x+.02,h.y+.12+.9*Math.sin(pi*k)*(k<1?1:0),h.z);cap.rotation.set(.1,0,.22+(calm?0:4*(1-k)))}}
 }
 const monster=film(quack,'arena5',{colors:['#e8a913','#7a3a0c','#170904'],
   shots:[

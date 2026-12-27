@@ -10,7 +10,7 @@ import {pipeline,puddle,lens} from './post.js'
 import {sway} from './volny.js'
 import {drawHud} from './hud.js'
 import {pairUp} from './bot.js'
-import {heroes,stages,ring} from './rules.js'
+import {heroes,stages,ring,crash} from './rules.js'
 import {petals} from './yanchik.js'
 import {chips} from './nastya.js'
 import {brew,leaves} from './kabany.js'
@@ -22,7 +22,7 @@ import {foam,neon} from './ult.js'
 import {moves} from './moves.js'
 import {finales} from './finales.js'
 import {sceneOf} from './cues.js'
-import {ropes,things} from './gear.js'
+import {things} from './gear.js'
 import {kulisy} from './kulisy.js'
 import {mood,footing} from './svet.js'
 
@@ -34,7 +34,7 @@ renderer.shadowMap.type=T.PCFSoftShadowMap
 const camera=new T.PerspectiveCamera(33,16/9,.06,72)
 const cast=group(new T.Scene()),fighters=[],sets=[],home=[-GAP,GAP] // home — где бойцы стоят сейчас
 const colors=pairUp(Pult.players).map(p=>p.color),fx=effects(cast,colors,calm)
-const fence=ropes(cast,colors),gear=things(cast)
+const gear=things(cast)
 const post=pipeline(renderer),pool=puddle(renderer)
 // Затемнение за бойцами на время суперудара.
 const veil=add(cast,new T.Mesh(new T.PlaneGeometry(60,30),new T.MeshBasicMaterial({color:0x05040c,transparent:true,opacity:0,depthWrite:false})),0,4,-1.7)
@@ -140,6 +140,7 @@ const tints={voviko:0x6fb0ff,pashaMini:0xd98a2b,vovikoMini:0x8fd0ff,dimosMini:0x
 const ways={right:s=>[s,.06],left:s=>[s*.9,.42],up:s=>[s*.32,1],down:s=>[s*.7,-.75]}
 const gust={at:new T.Vector3(),age:9,force:0} // от сильного удара по кадру расходится сдвинутый воздух
 let kick=0,twist=0,jolt=0,streaks=0,landing=null // landing — когда и где приземлится ларёк Янчика, Субару или стойка DiMos и где пробьёт пол забор Паши. live — считаем по часам картинки: бой стоит на крупном плане
+const slammed=[-9,-9],slid=[0,0] // когда боец влетел спиной в край и насколько край сейчас держит его тело
 const at=new T.Vector3(),tip=new T.Vector3()
 function react(g,e,rigs){
   const by=e.by===undefined?null:rigs[e.by],to=e.to===undefined?null:rigs[e.to],set=sets[g.stage],heat=scraps[g.stage]
@@ -228,8 +229,11 @@ function react(g,e,rigs){
     }
   }
   if(e.type==='knock')scenery.impact(e.by,colors[e.by],g.real)
-  // Канаты спружинили.
-  if(e.type==='ropes'){fence.hit(e.to);at.copy(to.spots.chest());fx.wave(at,2.6,colors[e.to],.3);fx.puff(to.spots.feet().x,.2,9,1);jolt=Math.max(jolt,.5);kick=Math.max(kick,.4);g.fighters[e.to].flash=g.real;set?.people?.cheer(.8)}
+  // Влетел спиной в край арены: тело впечатывает в вещь, она гремит, из неё летит мелочь этой арены.
+  if(e.type==='slam'){
+    const s=e.to?1:-1;set?.edge.hit(e.to);set?.jolt?.(.6,g.round);slammed[e.to]=g.real;at.copy(to.spots.chest());fx.wave(at,2.6,colors[e.to],.3);fx.puff(to.spots.feet().x,.2,9,1)
+    fx.debris(at.x+s*.7,at.y,.3,12,heat.colors,heat.shape,.8);jolt=Math.max(jolt,.55);kick=Math.max(kick,.4);g.fighters[e.to].flash=g.real;set?.people?.cheer(.8)
+  }
   // Вещь упала, её подняли, бросили.
   if(e.type==='landed'&&g.thing){fx.puff(g.thing.x,.34,9,.9);fx.wave(at.set(g.thing.x,0,.34),1.8,0xffd25d,.4,true);jolt=Math.max(jolt,.22)}
   if(e.type==='picked'){at.copy(by.spots.R());fx.wave(at,1.7,0xffd25d,.32);fx.shower(at,dir,10,0xffd25d,.7);set?.people?.cheer(.4)}
@@ -249,9 +253,9 @@ function react(g,e,rigs){
   if(e.type==='charged'){fx.wave(by.spots.chest(),2.8,0xffd25d,.5);fx.wave(by.spots.feet(),2.6,0xffd25d,.5,true)}
   if(e.type==='locked'){fx.wave(by.spots.feet(),3.4,colors[e.by],.5,true);fx.wave(by.spots.chest(),3,0xffffff,.35);fx.puff(by.spots.feet().x,.2,10,1)}
   if(e.type==='gong'||e.type==='result')set?.people?.cheer(e.fatal?1.5:.5)
-  // Рывок: пыль из-под ног с той стороны, откуда сорвался. От канатов — они прогнулись и выстрелили.
+  // Рывок: пыль из-под ног с той стороны, откуда сорвался. От края: оттолкнулся, и вещь за спиной качнулась.
   if(e.type==='dash')fx.puff(by.spots.feet().x-e.way*.3,.15,e.slung?14:7,e.slung?1.3:.9)
-  if(e.slung){fence.hit(e.by);fx.wave(by.spots.chest(),2.6,colors[e.by],.35);kick=Math.max(kick,.25);set?.people?.cheer(.5)}
+  if(e.slung){set?.edge.hit(e.by,.5);fx.wave(by.spots.chest(),2.6,colors[e.by],.35);kick=Math.max(kick,.25);set?.people?.cheer(.5)}
   // Поймал чужую руку: искра в ладони. Леща слышит вся арена.
   if(e.type==='catch'){at.copy(by.spots.L());at.z=Math.max(at.z,.2)+.35;fx.wave(at,2,0xffd25d,.3);fx.shower(at,dir,12,0xffd25d,.7);kick=Math.max(kick,.3)}
   if(e.type==='hit'&&e.name==='catch'){at.copy(to.spots.head());at.z=Math.max(at.z,.2)+.35;fx.wave(at,2.6,0xffffff,.25);fx.sweat(at,dir,10);jolt=Math.max(jolt,.4);twist=dir*.6;set?.people?.cheer(1)}
@@ -300,7 +304,7 @@ function direct(g,rigs,dr){
         const one=since<.62,k=one?since/.62:(since-.62)/.63,to=rigs[loser].spots.head()
         // Голова держится между шкалами и крупной надписью, как бы высоко он ни взлетел.
         if(one){wantEye.set(to.x-s*(1.5+.25*k),.7,5.5-.3*k);wantLook.set(to.x-s*.45,to.y-.12,0)}
-        else{wantEye.set(c.x+s*(2.3-.3*k),c.y+1.5-.2*k,6.3);wantLook.set(c.x-s*.55,c.y-.1,0)}
+        else{wantEye.set(s*Math.min(sets[g.stage].edge.room,s*c.x+2.3-.3*k),c.y+1.5-.2*k,6.3);wantLook.set(c.x-s*.55,c.y-.1,0)}
         name=one?'ko1':'ko2';speed=20
       }
     }
@@ -414,12 +418,16 @@ export function prepare(g){
   // Лампа вспышек ездит вместе с бойцами, а от числа ламп зависит каждый шейдер. Поэтому арены готовим и снимаем сразу с ней, а бойцов со всеми вещами приёмов ещё и под светом арены: он у всех арен устроен одинаково.
   const all=stages.map((_,i)=>place(i)),home=fx.lamp.parent
   for(const s of all){s.scene.add(fx.lamp);post.warm(s.scene,camera)}
+  // Края арены впервые выходят только в бою, на открытках их нет: картинки с них отдаём видеокарте заранее.
+  for(const s of all)for(const e of s.edge.groups)e.traverse(o=>{if(o.material?.map)renderer.initTexture(o.material.map)})
   post.warm(cast,camera,all.at(-1).scene);home.add(fx.lamp);scene.add(cast);post.warm(scene,camera)
   for(const {id} of heroes){
     const pair=g.fighters.map((f,i)=>{
       const rig=build(g,{...f,hero:id},i);rig.update({...f,hero:id},stand,i?SPREAD:-SPREAD,still,aimAt(id,GAP*2));rig.root.updateMatrixWorld(true);rig.still=rig.head.getWorldQuaternion(new T.Quaternion());return rig
     })
     view.roster[id]=headshot(pair[0],0,scene.environment)
+    // Синяк и пластырь тоже показываем заранее: иначе их шейдеры собирались бы в миг первого нокаута, когда переснимается портрет.
+    pair[1].update({...g.fighters[1],hero:id,hp:9},{...stand,phase:'fight'},SPREAD,still,aimAt(id,GAP*2));pair[1].root.updateMatrixWorld(true);if(id===heroes[0].id)headshot(pair[1],1,scene.environment)
     // Каждый один раз выходит на подиум: шейдеры готовятся сейчас, и экран бойцов открывается без заминки.
     for(const r of pair)for(const o of r.spare)o.visible=true
     for(const o of heap)o.visible=true
@@ -467,9 +475,17 @@ export function render(g){
   apart+=(Math.max(0,posed?0:home[1]-home[0]-GAP*2)-apart)*(cut?1:1-Math.exp(-dr*4))
   const moves=[0,1].map(()=>({x:0,y:0,z:0,rx:0,ry:0,rz:0,scale:1,flat:0})),loser=g.winner?.id===0?1:0
   animateProps(g,loser,moves[loser]);bow.update(g,home,moves,calm,dg)
+  // Спиной в край: тело доезжает до самой вещи и отскакивает.
+  for(const i of [0,1]){const a=g.real-slammed[i];if(a>=0&&a<.42&&phase!=='result')moves[i].x-=(calm?.2:.46)*(a<.05?a/.05:1-smooth((a-.09)/.33))}
   g.fighters.forEach((f,i)=>{
-    rigs[i].update(f,g,home[i],moves[i],aimAt(g.fighters[1-i].hero,Math.min(3.2,home[1]-home[0]),home[1]-home[0]))
-    rigs[i].root.updateMatrixWorld(true)
+    // Нокаут у края: влетает спиной в вещь и сползает по ней. Кто просто упал рядом, тот в неё упирается, а не проходит насквозь.
+    const {root}=rigs[i],hurt=set.edge&&f.react&&(['fight','knock','clash'].includes(phase)||phase==='result'&&!g.fatal),age=hurt?g.time-f.react.at:0,wall=hurt&&f.react.wall
+    if(wall){const {y,act}=set.edge.slump(rigs[i],f.hero,age);moves[i].x=0;moves[i].y+=y;moves[i].act=act}
+    root.position.x=0;rigs[i].update(f,g,home[i],moves[i],aimAt(g.fighters[1-i].hero,Math.min(3.2,home[1]-home[0]),home[1]-home[0]))
+    root.updateMatrixWorld(true)
+    const aside=hurt?set.edge.keep(rigs[i],f,i,age,wall?Math.max(.001,clamp(age/crash)):0):0
+    slid[i]=wall||cut||Math.abs(aside)>=Math.abs(slid[i])-.004?aside:aside+(slid[i]-aside)*Math.exp(-dr*7) // поднимается: возвращается на своё место плавно
+    if(slid[i]){root.position.x=slid[i];root.updateMatrixWorld(true)}
     rigs[i].lift=Math.max(0,rigs[i].spots.chest().y-rigs[i].hip-.7)
   })
   bow.after(rigs)
@@ -481,9 +497,9 @@ export function render(g){
     view.faces[key]=headshot(rigs[i],i,scene.environment,33);view.faces[key].hurt=hurt
   })
   while(g.events.length)react(g,g.events.shift(),rigs)
-  const ringside=['intro','fight','knock','clash'].includes(phase)||phase==='result'&&!g.over
-  for(const px of fence.ram(ringside?rigs.map(r=>r.wheels).find(v=>v!==null)??null:null)){fx.puff(px,.3,10,1);jolt=Math.max(jolt,.35)}
-  fence.step(dr,ringside);if(phase==='intro')gear.clear();gear.step(g,rigs,calm)
+  // Края стоят, пока идёт бой: в меню их место занимает текст, а в добивания заезжают тележка, автобус и лента склада.
+  set.edge?.step(dr,calm?0:g.real,['intro','fight','knock','clash'].includes(phase)||phase==='result'&&!g.victor,scenery.closed,phase!=='result'||!g.fatal?0:bow.cam?.cut?2:1)
+  if(phase==='intro')gear.clear();gear.step(g,rigs,calm)
 
   // Следы ударов и сияние заряженного бойца.
   const flow=Math.max(dg,dr*.25)

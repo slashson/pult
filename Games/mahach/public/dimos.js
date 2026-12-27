@@ -30,9 +30,9 @@ function portrait(head){
   head.userData.eyes=[];head.userData.brows=[]
   for(const s of [-1,1]){
     shell2(head,s)
-    head.userData.eyes.push(eye(head,face,s,{x:.18,y:.006,w:.121,h:.104,open:.6,low:.62,tilt:.11,skin,iris:0x5f6f5e,size:.069,px:-.014,lash:.011}))
+    head.userData.eyes.push(eye(head,face,s,{x:.18,y:.006,w:.121,h:.104,open:.6,low:.62,tilt:.11,skin,melt:true,iris:0x5f6f5e,size:.069,px:-.014,lash:.011}))
     const lift=s===1?.016:0,hinge=group(head,s*.2,.17,0),arch=group(hinge,-s*.2,-.17,0) // бровь поворачивается вокруг своей середины
-    brow(arch,face,s,{col:coffee,from:[.066,.158+lift],peak:[.196,.206+lift],to:[.32,.142+lift],thick:.033,depth:.024});head.userData.brows.push(hinge)
+    brow(arch,face,s,{col:coffee,from:[.066,.158+lift],peak:[.196,.206+lift],to:[.32,.142+lift],thick:.033,depth:.024,round:true});head.userData.brows.push(hinge)
     blush(head,face,s,0xe8685a,{x:.27,y:-.135,w:.12,h:.09,power:.3})
   }
   snout(head,face)
@@ -56,9 +56,9 @@ function shell2(head,s){
   surface(g,flesh,40,22,(u,v)=>{
     const a=u*2*pi,c=Math.cos(a),r=v*1.62,k=edge(a)
     // Внутри чаша, по краю валик завитка, снаружи валик плавно уходит назад к голове.
-    const rim=Math.exp(-(((r-.84)/.15)**2))*(1-.55*smooth((-c-.45)/.4)),pit=.042*Math.exp(-((r/.5)**2)),over=Math.max(0,r-.92)
-    const q=r<1?r:1-.55*(r-1)**1.6*1.4+.0
-    return [s*.03+q*k*.86*Math.sin(a)-s*.012*over,q*k*1.24*c,.012+.03*rim-pit-.17*over**1.35]
+    const rim=Math.exp(-(((r-.84)/.15)**2))*(1-.55*smooth((-c-.45)/.4)),pit=.042*Math.exp(-((r/.5)**2)),back=clamp((r-1)/.62)*pi/2
+    const q=r<1?r:Math.cos(back)**.8 // сзади ухо круглое и сходится к голове
+    return [s*.03+q*k*.86*Math.sin(a)-s*.03*Math.sin(back),q*k*1.24*c,.012+.03*rim-pit-.1*Math.sin(back)]
   })
   ball(g,flesh,s*.012,-.02,.03,.018,.03,.02) // козелок
   return g
@@ -72,7 +72,9 @@ function haircut(head,ring){
   // Длина волоса: по линии роста ноль, на макушке почти шесть сантиметров игрушечного масштаба.
   const cap=(u,v)=>{
     const a=(u-.5)*2*pi,low=edge(Math.abs(a))[0],y=lerp(low,.612,Math.sin(v*pi/2)**.94),k=smooth(v*2.6)
-    return ring(a,Math.min(y,.6119),.004+k*(.03+.03*smooth((y-.25)/.3)))
+    // К темени слой растёт уже не вбок, а вверх: иначе на макушке остаётся голый кружок.
+    const thick=.004+k*(.03+.03*smooth((y-.25)/.3)),t=smooth((y-.47)/.14)*pi/2,[X,Y,Z]=ring(a,Math.min(y,.6119),thick*Math.cos(t))
+    return [X,Y+thick*Math.sin(t),Z]
   }
   if(!locks){
     const rand=dice(77),draw=(c,w,h,bump)=>{
@@ -217,11 +219,15 @@ const canvas=()=>denim??=cloth((c,w,h,bump)=>{
 export function outfit(root,head,side,color){
   const waist=group(root) // всё, что не двигается отдельно, в конце сливаем: деталей больше, а вызовов отрисовки столько же
   const smile=portrait(head)
-  const {face:shirtAt}=solid(waist,jersey(),TORSO,{relief:muscle,n:60,m:46})
+  const {face:shirtAt,ring:shirtRound}=solid(waist,jersey(),TORSO,{relief:muscle,n:60,m:46})
   // Шея переходит в плечи, вокруг неё мягкий ворот.
   solid(waist,flesh,[[.78,.24,.18,-.006],[.9,.172,.164,-.002],[.98,.15,.152,.012],[1.08,.148,.156,.03],[1.2,.17,.18,.045],[1.3,.19,.19,.05]],{n:28,m:14})
   const collar=hoop(waist,paint(0xf4f5fd,.8,0),0,.944,-.006,.178,.028);collar.rotation.x=pi/2-.1;collar.scale.set(1.02,.95,1.2)
   surface(waist,patch('ua',armour),16,8,(u,v)=>shirtAt(.205+(side?.5-u:u-.5)*.274,.535+.16*v,.008))
+  // Спина: маленький знак под воротом, кокетка от плеча к плечу и швы вдоль лопаток.
+  surface(waist,patch('ua',armour),12,6,(u,v)=>shirtRound(pi+(side?.5-u:u-.5)*.6,.735+.095*v,.008))
+  curve(waist,0xb9bfd8,Array.from({length:15},(_,j)=>{const a=pi+(j/14-.5)*2.5;return shirtRound(a,.655+.05*Math.cos((a-pi)*1.5),.003)}),.0065)
+  for(const s of [-1,1])curve(waist,0xb9bfd8,[[.62,.62],[.58,.46],[.5,.28],[.46,.1]].map(([a,y])=>shirtRound(pi+s*a,y,.003)),.0055)
   // Шорты: мягкая посадка по бёдрам, присборенная резинка, шнурок.
   const pants=solid(waist,canvas(),[[-.37,.11,.09,.0],[-.31,.2,.145,.0],[-.22,.298,.215,.002],[-.11,.358,.27,.006],[.0,.36,.28,.006],[.07,.34,.266,.004],[.12,.32,.248,.004]],{n:44,m:20})
   surface(waist,paint(0xf4f5fd,.84,0),132,8,(u,v)=>{const a=(u-.5)*2*pi,b=(v-.5)*pi;return pants.ring(a,.05+.066*Math.sin(b),.01+.013*Math.cos(b)**.6+.007*Math.cos(a*40)*Math.cos(b)**.5)})

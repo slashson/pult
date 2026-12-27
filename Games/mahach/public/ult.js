@@ -1,9 +1,10 @@
 // Суперы Иры. Мини: трясёт «Корону» и обливает. Средний: затягивается айкосом, плюётся стиком и кидает сам айкос.
 // Главный: из пола выезжает колонка Sony ULT TOWER 9AC, Ира садится на неё и включает Never Fake, на арене темнеет, как в клубе.
-import {T,pi,clamp,smooth,group,box,ball,tube,hoop,lit,paint,sign,mesh,texture,glow,light} from './model.js'
+import {T,pi,clamp,smooth,group,box,ball,tube,hoop,lit,paint,sign,roll,mesh,texture,glow,light} from './model.js'
 import {moves,TAP,beats} from './moves.js'
 import {hose} from './splash.js'
 import {volna} from './volny.js'
+import {rod,thrown,puff} from './hvat.js'
 const lerp=T.MathUtils.lerp
 export const neon=[0xff2f92,0x7a4dff,0x35e0ff]
 export const foam=[0xfff3cf,0xffd35a,0xffffff]
@@ -14,8 +15,8 @@ function corona(g){
   tube(g,beer,0,-.06,0,.1,.42);tube(g,glass,0,0,0,.125,.56);tube(g,beer,0,.33,0,.045,.16,.1);tube(g,glass,0,.36,0,.055,.18,.125);tube(g,glass,0,.52,0,.05,.18,.055);tube(g,0xf4f0dc,0,.52,0,.036,.17)
   // Белая надпись прямо на стекле и синяя корона над ней.
   for(const s of [-1,1]){
-    const plate=mesh(g,new T.PlaneGeometry(.25,.27),label(),0,.0,s*.128);plate.rotation.y=s<0?pi:0
-    sign(g,'EXTRA',0,.37,s*.09,.13,.04,'#1b4fb0').rotation.y=s<0?pi:0
+    roll(mesh(g,new T.PlaneGeometry(.3,.27),label(),0,.0,s*.128),.128).rotation.y=s<0?pi:0
+    roll(sign(g,'EXTRA',0,.37,s*.09,.13,.04,'#1b4fb0'),.09).rotation.y=s<0?pi:0
   }
 }
 let paper
@@ -182,25 +183,25 @@ function club(g){
 export function iraActs(thing,s){
   const calm=Pult.settings.calm,bottle=thing(corona),spray=thing(jet),stream=thing(g=>hose(g,[0xe88f0c,0xffc549])),pool=thing(puddle),rings=thing(smoke),cap=thing(g=>{tube(g,0xe9b93a,0,0,0,.085,.06,.1,14)}),device=thing(holder),butt=thing(stick)
   const box9=thing(tower),screen=thing(phone),lights=thing(club),waves=beats.slice(1,-1).map(()=>thing(wave)),notes=[0,1,2,3,4,5].map(j=>thing(g=>note(g,j))),press=thing(g=>hoop(g,lit(0xffffff),0,0,0,.2,.02)),sound=thing(g=>{g.userData.wave=volna(g,{colors:neon})})
+  const flight=thrown()
   let spot=0,wet=0,glowing=0,beat=0,prize=null
   return {
     hide(){glowing=beat=0;prize=null},
     // Насколько на арене темно и как сильно сейчас бьёт бас: по ним живёт свет в scene.js.
     get club(){return glowing},get beat(){return beat},
     get prize(){return prize},
-    mini(a,def,began,X,dist,aim,hand,other,show){
+    mini(a,def,began,X,dist,aim,hand,other,show,grip){
       // Под соперником натекла лужа с пеной. Остаётся, когда струя уже кончилась.
       const old=a-def.hits[0][0];if(old<0)wet=X(dist-.1)
       else if(old<1.7){pool.visible=true;pool.position.set(wet,.03,-.02);pool.scale.setScalar((.4+.85*smooth(old/.5))*(1-smooth((old-1.35)/.35))+.001)}
       if(a>=def.dur)return
       // На крупном плане трясёт двумя руками, пена копится, пробка вылетает. Потом горлышко смотрит на соперника, и струя бьёт в лицо.
-      const [[hit]]=def.hits,{prep}=def,BIG=1.75,aimed=smooth((a-.07)/.13)*(1-smooth((a-def.dur+.2)/.16)),fizzy=smooth((show-.4)/.45),pop=show-prep+.12
+      const [[hit]]=def.hits,{prep}=def,BIG=1.75,fizzy=smooth((show-.4)/.45),pop=show-prep+.12
       const grown=smooth((show-.12)/.12)*(1-smooth((a-def.dur+.12)/.12));bottle.visible=grown>.01;bottle.scale.setScalar(BIG*grown+.001)
-      const tilt=-s*(.1+1.32*aimed+(aimed>.5&&a<hit+.3?.05*Math.sin(a*90):0));bottle.rotation.set(0,0,tilt)
-      bottle.position.set(hand.x+s*(.02+.22*aimed),hand.y+.36*(1-aimed)+.02,hand.z+.12);if(show<prep)prize=bottle.position
-      const along=.6*BIG*grown;NECK.set(bottle.position.x-Math.sin(tilt)*along,bottle.position.y+Math.cos(tilt)*along,bottle.position.z)
+      rod(grip,bottle,-.285);if(show<prep)prize=bottle.position // в обеих руках: донышко в ближней, горлышко в дальней
+      NECK.set(0,.6*BIG*grown,0).applyQuaternion(bottle.quaternion).add(bottle.position)
       // Пробка: вылетает вверх и крутится.
-      if(pop<0){cap.visible=grown>.01;cap.position.copy(NECK);cap.rotation.set(0,0,tilt);cap.scale.setScalar(BIG*grown+.001)}
+      if(pop<0){cap.visible=grown>.01;cap.position.copy(NECK);cap.quaternion.copy(bottle.quaternion);cap.scale.setScalar(BIG*grown+.001)}
       else if(pop<.7){cap.visible=true;cap.position.set(NECK.x+s*1.5*pop,NECK.y+5*pop-6*pop*pop,NECK.z+.6*pop);cap.rotation.set(pop*13,0,pop*17);cap.scale.setScalar(BIG)}
       const from=.36,till=hit+.38;spray.visible=true
       // Соперник отшатнулся, а струя достаёт до лица.
@@ -224,21 +225,26 @@ export function iraActs(thing,s){
       }
       items.instanceMatrix.needsUpdate=true
     },
-    mid(a,def,X,dist,aim,hand,other,first,pos,lips,show){
+    mid(a,def,X,dist,aim,hand,other,first,pos,lips,show,grip){
+      if(first)flight.forget()
       const [[one],[two]]=def.hits,{prep}=def,BIG=2,grab=.58,spit=one-.19,free=two-.17,tip=.37*BIG
       const grown=smooth((show-.12)/.12);prize=device.position
       // Три кольца дыма летят от губ к лицу соперника и надеваются ему на голову.
       if(a>0&&a<1.05){rings.visible=true;rings.userData.blow(a,s,S.copy(lips).setX(lips.x+s*.12),P.set(X(dist-.12),aim.head+.02,.42))}
       // Затяжка: стик точно в губах, огонёк разгорается.
-      const mouth=show<prep?smooth((show-.52)/.13)*(1-smooth((show-1.04)/.12)):smooth((a-.36)/.1)*(1-smooth((a-grab)/.06)),pull=smooth((show-.66)/.14)*(1-smooth((show-1.04)/.1))
+      const mouth=puff(show,a,prep),pull=smooth((show-.66)/.14)*(1-smooth((show-1.04)/.1))
       if(a>=two&&a<two+.6){
         // Отскочил ото лба и улетел вверх.
         const old=a-two;device.visible=true;device.scale.setScalar(BIG*1.45*(1-smooth((old-.4)/.2))+.001);device.position.set(X(dist-.2-1.5*old),aim.head+3.4*old-6.5*old*old,.5+old);device.rotation.set(old*4,0,s*old*15)
       }
       if(grown>.01&&a<two){
         const u=clamp((a-free)/(two-free));device.visible=true;device.scale.setScalar(BIG*grown*(1+.45*u));device.userData.heat(show<prep?pull:0)
-        if(a<free){device.position.set(hand.x+s*.02,hand.y+.1,hand.z+.16);P.copy(lips).sub(device.position).normalize().lerp(S.set(s*.16,1,.06),1-mouth).normalize();device.quaternion.setFromUnitVectors(UP,P)}
-        else{device.position.set(lerp(hand.x,X(dist-.2),u),lerp(hand.y,aim.head,u)+.45*Math.sin(pi*u),lerp(hand.z+.1,.45,u));device.rotation.set(0,0,-s*u*12.5)}
+        // Лежит в кулаке, а на затяжке смотрит точно в губы и в кулаке скользит ровно настолько, чтобы стик до них достал.
+        flight.go(device,()=>{
+          grip.R.put(device,-.08);if(mouth<.01)return
+          grip.R.at(P);S.copy(lips).sub(P);const far=S.length();Q.setFromUnitVectors(UP,S.normalize());device.quaternion.slerp(Q,mouth)
+          device.position.copy(P).add(S.set(0,lerp(.08*device.scale.x,far-tip,mouth),0).applyQuaternion(device.quaternion))
+        },u,FACE.set(X(dist-.2),aim.head,.45),.45,-s*u*12.5)
       }
       if(grown>.01&&a<one){
         butt.visible=true;butt.scale.setScalar(BIG*grown)
@@ -250,7 +256,7 @@ export function iraActs(thing,s){
         }
       }
     },
-    main(a,show,def,X,dist,first,pos,aim,hand,other){
+    main(a,show,def,X,dist,first,pos,aim,hand,other,grip){
       if(first)spot=pos
       const end=def.prep+def.dur,x=spot-s*.78,gone=smooth((show-end+.42)/.3)
       // Бас: каждый удар бочки толкает диффузоры и свет.
@@ -268,7 +274,7 @@ export function iraActs(thing,s){
       halo.material.opacity=on*(.12+.75*pulse)
       // Телефон в дальней руке экраном к камере.
       screen.visible=show>.12&&show<end-.1;screen.scale.setScalar((1.6-.35*smooth((show-TAP-.2)/.25))*smooth((show-.12)/.1)*(1-smooth((show-end+.2)/.1))+.001)
-      screen.position.set(other.x+s*.02,other.y+.3,other.z+.14);screen.rotation.set(-.12,s*.2,-s*.08);screen.userData.play(show>TAP)
+      grip.L.put(screen,{at:[0,-.3,0],axis:[0,0,1],front:[0,1,0]});screen.userData.play(show>TAP) // держит за нижний край
       // Нажала: от кнопки расходится круг, из колонки летят нотки.
       const tapped=(show-TAP)/.24;press.visible=tapped>0&&tapped<1;if(press.visible){press.position.set(screen.position.x,screen.position.y-.26,screen.position.z+.08);press.scale.setScalar(.8+1.5*smooth(tapped))}
       if(!calm)notes.forEach((g,j)=>{

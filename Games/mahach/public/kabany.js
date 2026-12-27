@@ -1,7 +1,8 @@
 // Всё для приёмов Альбины: баночки с химией, бельевая верёвка с трусиками, кусты и кабаны.
 // Живёт в координатах арены, как и остальные вещи из stunts.js. s — куда смотрит боец: 1 вправо, −1 влево.
-import {T,pi,clamp,smooth,group,box,ball,tube,hoop,lit,mesh,texture} from './model.js'
+import {T,pi,clamp,smooth,group,box,ball,tube,hoop,lit,mesh,paint,sign,texture} from './model.js'
 import {curve,dice} from './sculpt.js'
+import {between,thrown,TRAY} from './hvat.js'
 const lerp=T.MathUtils.lerp
 
 // Много одинаковых шариков одной сеткой: капли за баночкой и пыль из-под копыт.
@@ -26,6 +27,13 @@ export function jar(root,size=1){
   if(size>1)for(const [x,y,r] of [[-.05,.05,.026],[.045,.085,.02],[.01,.0,.016],[-.02,.11,.014]])ball(g,0xffffff,x,y,.118,r)
   box(g,0xfdfdfb,0,-.05,.13,.11,.09,.03,.006);mesh(g,new T.CircleGeometry(.036,3),lit(0xffb400),0,-.055,.148).rotation.z=pi/2
   return {g,tint(col){fill.color.set(col);fill.emissive.set(col)}}
+}
+// Лоток под три баночки: борта, лунки и предупреждение спереди. Держат за торцы.
+function rack(g){
+  const steel=paint(0xdfe7ee,.3,.35),rim=paint(0x2f9fe0,.45,.1)
+  box(g,steel,0,0,0,1.44,.05,.44,.02);for(const z of [-.215,.215])box(g,rim,0,.07,z,1.44,.15,.03,.012);for(const x of [-.705,.705])box(g,rim,x,.05,0,.03,.3,.44,.012)
+  for(const x of [-.45,0,.45])hoop(g,rim,x,.035,0,.19,.018).rotation.x=pi/2
+  sign(g,'НЕ ПИТЬ!',0,.07,.233,.62,.125,'#15161a','#ffd23f')
 }
 // Кляксы на том, в кого попали. Лежат перед бойцом, как ценник: лицо закрывают только наполовину.
 export function stains(root){
@@ -178,7 +186,8 @@ function watcher(g){
 
 /* ---------- всё вместе ---------- */
 export function albinaActs(thing,s){
-  const jars=[0,1,2].map(()=>{let j;const g=thing(g=>{j=jar(g,1.25)});return {g,tint:j.tint}})
+  const jars=[0,1,2].map(()=>{let j;const g=thing(g=>{j=jar(g,1.25)});return {g,tint:j.tint,flight:thrown(),from:new T.Vector3()}})
+  const tray=thing(rack),fell=new T.Vector3(),spun=new T.Quaternion(),AHEAD=new T.Vector3(0,0,1),turn=new T.Quaternion()
   const pants=looks.map((_,n)=>thing(g=>briefs(g,n)))
   const line=thing(g=>{
     for(const x of [-2.15,1.3]){tube(g,0x8a5a34,x,1.6,0,.065,3.2);box(g,0x8a5a34,x,3.06,0,.09,.09,.5,.02);tube(g,0x5d3c22,x,.06,0,.2,.12,.24)}
@@ -200,38 +209,54 @@ export function albinaActs(thing,s){
   let dust;const cloud=thing(g=>{dust=swarm(g,herd.length*4,new T.MeshStandardMaterial({color:0xd9c3a3,roughness:1,transparent:true,opacity:.42,depthWrite:false}))})
   const boars=herd.map(b=>{let run;const g=thing(g=>{run=boar(g,!!b.piglet)});return {...b,g,run}})
   let spot=0,lead=null
-  const P=new T.Vector3()
+  const P=new T.Vector3(),P2=new T.Vector3(),BIG=1.15,cuts=pants.map(thrown),P3=new T.Vector3(),Q1=new T.Quaternion(),E=new T.Euler()
   const act={
     get rushing(){return lead!==null},get lead(){return lead},
     prize:null,
     hide(){lead=null;act.prize=null},
     // a — секунда приёма, first — только начался: запоминаем место. hand и other — кулаки, dist — до соперника.
-    mini(a,def,began,X,dist,aim,hand,other,show){
-      const grab=[.1,.28,.46],free=[.26,.42,.58],{prep}=def
-      // На крупном плане все три баночки веером над рукой: видно цвета.
-      const fan=smooth((show-.12)/.14)*(1-smooth((show-prep+.1)/.1))
-      if(fan>.01){act.prize=hand;jars.forEach(({g,tint},n)=>{const k=n-1;tint(brew(began,n));g.visible=true;g.position.set(hand.x+s*(.3+.5*k),hand.y+.36-.08*k*k+.04*Math.sin(show*9+n*2),hand.z+.1);g.rotation.set(0,0,-s*(.26*k+.05*Math.sin(show*23+n)));g.scale.setScalar(1.5*fan+.001)});return}
-      jars.forEach(({g,tint},n)=>{
-        const wake=drips[n],way=(u,by,to,v)=>v.set(lerp(by.x,X(dist-.25),u),lerp(by.y+.2,to,u)+.55*Math.sin(pi*u),lerp(by.z+.08,.3,u))
-        const hit=def.hits[n][0];if(a<grab[n]||a>=hit)return
-        const u=clamp((a-free[n])/(hit-free[n])),by=n===1?other:hand,to=[aim.head+.1,aim.chest,aim.head][n]
-        tint(brew(began,n));g.visible=true
-        way(u,by,to,g.position);g.rotation.set(0,0,-s*(u*9+.2));
-        wake.g.visible=u>.04;if(wake.g.visible){wake.m.material.color.set(brew(began,n));wake.m.material.emissive.set(brew(began,n));for(let j=0;j<9;j++){const q=u-.055*(j+1);if(q<0)wake.set(j,0,0,0,none);else{way(q,by,to,P);wake.set(j,P.x+.05*Math.sin(j*5),P.y+.06*Math.cos(j*3)-.012*j*j*.4,P.z,.105*(1-j/10))}}}g.scale.setScalar(1.45*smooth((a-grab[n])/.06)+.001)
+    mini(a,def,began,X,dist,aim,hand,other,show,grip,first){
+      const free=[.26,.42,.58],{prep}=def,k=smooth((show-.1)/.14)
+      if(first)for(const j of jars)j.flight.forget()
+      // На крупном плане баночки стоят в лотке и кипят. Потом лоток летит вниз, а сами они подпрыгивают: первую взяла, остальные ловит и кидает.
+      if(show<TRAY){
+        tray.visible=k>.01;tray.scale.setScalar(k+.001);between(grip,tray,{lift:[.06*Math.sin(show*19),1,.1]});act.prize=tray.position
+        fell.copy(tray.position);spun.copy(tray.quaternion)
+      }else{
+        const old=show-TRAY;tray.visible=old<.42
+        if(tray.visible){tray.position.set(fell.x+s*.5*old,Math.max(.05,fell.y+.4*old-13*old*old),fell.z+.5*old);tray.quaternion.setFromAxisAngle(AHEAD,-s*3.4*old).multiply(spun);tray.scale.setScalar(1-smooth((old-.3)/.12)+.001)}
+      }
+      jars.forEach(({g,tint,flight,from},n)=>{
+        const hit=def.hits[n][0];tint(brew(began,n));if(a>=hit)return
+        g.visible=k>.01
+        const slot=()=>{g.position.set((n-1)*.45,.3+.05*Math.abs(Math.sin(show*13+n*2)),0).applyQuaternion(tray.quaternion).add(tray.position);g.quaternion.copy(tray.quaternion);g.scale.setScalar(BIG*k+.001)}
+        if(show<TRAY){slot();from.copy(g.position);return}
+        const wake=drips[n],u=clamp((a-free[n])/(hit-free[n])),caught=[TRAY+.08,prep+.32,prep+.47][n],v=clamp((show-TRAY)/(caught-TRAY)),end=P.set(X(dist-.25),[aim.head+.1,aim.chest,aim.head][n],.3)
+        g.scale.setScalar(lerp(BIG,1.45,smooth(u*3)))
+        flight.go(g,()=>grip[n===1?'L':'R'].put(g,-.02),u,end,.55,-s*u*9)
+        // Ещё в воздухе: от лотка вверх и точно в руку, на лету переворачивается.
+        if(v<1){g.position.lerpVectors(from,g.position,v);g.position.y+=[.1,.8,1.25][n]*4*v*(1-v);g.position.z+=[0,.3,.7][n]*4*v*(1-v);if(n)g.quaternion.premultiply(turn.setFromAxisAngle(AHEAD,-s*2*pi*(1-v)))}
+        wake.g.visible=u>.04;if(wake.g.visible){wake.m.material.color.set(brew(began,n));wake.m.material.emissive.set(brew(began,n));for(let j=0;j<9;j++){const q=u-.055*(j+1);if(q<0)wake.set(j,0,0,0,none);else{P2.lerpVectors(flight.p,end,q);P2.y+=.55*Math.sin(pi*q);wake.set(j,P2.x+.05*Math.sin(j*5),P2.y+.06*Math.cos(j*3)-.012*j*j*.4,P2.z,.105*(1-j/10))}}}
       })
     },
-    mid(a,def,X,dist,aim,hand,other,first,pos,lips,show){
-      if(first)spot=pos
+    mid(a,def,X,dist,aim,hand,other,first,pos,lips,show,grip){
+      if(first){spot=pos;for(const c of cuts)c.forget()}
       const up=smooth(a/.13)*(1-smooth((a-def.dur+.3)/.22))
       line.visible=up>.01;line.position.set(spot,(up-1)*3.4,-.85);line.scale.x=s
       const take=[.2,.44,.68],free=[.33,.56,.82]
       pants.forEach((g,n)=>{
-        const hit=def.hits[n][0],hx=spot+s*pegs[n],hy=LINE-.42+(up-1)*3.4,by=n===1?other:hand
+        const hit=def.hits[n][0],hx=spot+s*pegs[n],hy=LINE-.42+(up-1)*3.4,by=grip[n===1?'L':'R']
+        // Висят из кулака за середину резинки.
+        const hang=tilt=>{by.at(P);g.rotation.set(0,-s*.7,tilt);g.position.copy(P).sub(P2.set(0,.41*g.scale.y,0).applyQuaternion(g.quaternion))}
         g.scale.setScalar(1)
         if(!n&&show<def.prep){
           // Крупный план: сняла первые, растянула перед собой за резинку, она щёлкает.
-          const got=smooth((show-.26)/.16),let_go=smooth((show-def.prep+.14)/.14),wide=clamp(Math.abs(hand.x-other.x)/1.12+.12),mx=lerp((hand.x+other.x)/2,hand.x,let_go),my=lerp((hand.y+other.y)/2-.42,hand.y,let_go)
-          g.visible=up>.01;g.position.set(lerp(hx,mx,got),lerp(hy,my,got),lerp(-.83,Math.max(hand.z,other.z)+.14,got));g.rotation.set(0,0,s*Math.atan2(hand.y-other.y,Math.abs(hand.x-other.x)+.2)*got*(1-let_go));g.scale.set(lerp(1,1.35*Math.max(.6,wide),got),lerp(1,1.3,got),1)
+          // Углы резинки точно в кулаках, сама она тянется между ними.
+          const got=smooth((show-.26)/.16),loose=smooth((show-def.prep+.14)/.14);grip.R.at(P);grip.L.at(P2);if(P2.x>P.x)P.copy(P2).sub(grip.R.at(P2)).add(P2),grip.R.at(P2)
+          const dx=P.x-P2.x,dy=P.y-P2.y,dz=P.z-P2.z,far=Math.hypot(dx,dy,dz);g.visible=up>.01;g.scale.set(lerp(far/.98,1.1,loose),1.25,1)
+          E.set(0,-Math.atan2(dz,dx),Math.atan2(dy,Math.hypot(dx,dz)),'YZX');g.quaternion.setFromEuler(E);g.position.lerpVectors(P2,P,.5).sub(P.set(0,.41*g.scale.y,0).applyQuaternion(g.quaternion))
+          if(loose>0){Q1.copy(g.quaternion);P3.copy(g.position);hang(0);g.position.lerpVectors(P3,g.position,loose);g.quaternion.slerpQuaternions(Q1,g.quaternion,loose)}
+          if(got<1){g.position.lerpVectors(P3.set(hx,hy,-.83),g.position,got);g.scale.set(lerp(1,g.scale.x,got),lerp(1,1.25,got),1);g.quaternion.slerpQuaternions(Q1.identity(),g.quaternion,got)}
           if(got>.5)act.prize=g.position
           return
         }
@@ -239,8 +264,9 @@ export function albinaActs(thing,s){
         const end=n===2?X(dist-.1):X(dist-.34),to=n===2?aim.head+.1:aim.chest+.1*n
         if(a<hit){
           const w=smooth((a-take[n])/(free[n]-take[n])*1.6),u=clamp((a-free[n])/(hit-free[n]))
-          g.visible=true;g.position.set(lerp(lerp(hx,by.x,w),end,u),lerp(lerp(hy,by.y,w),to,u)+.35*Math.sin(pi*u),lerp(lerp(-.83,by.z+.2,w),.45,u))
-          g.rotation.set(0,s*u*3,-s*u*(n===2?6.28:9.4));return
+          g.visible=true;g.scale.set(1.1,1.25,1);cuts[n].go(g,()=>hang(s*.5*w),u,P3.set(end,to,.45),.35,-s*u*(n===2?6.28:9.4))
+          if(w<1)g.position.lerpVectors(P2.set(hx,hy,-.83),g.position,w)
+          return
         }
         // Первые двое сползают на пол, последние остаются на голове: их рисует fighters.js.
         const old=a-hit;if(n===2||old>.7)return

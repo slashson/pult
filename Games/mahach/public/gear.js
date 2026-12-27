@@ -1,50 +1,10 @@
-// Канаты по краям и вещи, которые падают на арену: у каждой арены своя. Живут в координатах сцены, поэтому подходят к любой арене.
+// Вещи, которые падают на арену: у каждой арены своя. Живут в координатах сцены, поэтому подходят к любой арене.
 import {T,pi,clamp,smooth,group,box,ball,tube,hoop,link,lit,paint,sign,mesh} from './model.js'
-import {ring} from './rules.js'
-import {spring} from './motion.js'
+import {things as grabs,thrown} from './hvat.js'
 const lerp=T.MathUtils.lerp
 
-/* ---------- канаты ---------- */
-// Два столбика и два каната с каждой стороны. От удара спиной прогибаются и дрожат.
-// Дальний столбик гибкий, как на парковке: Субару DiMos кладёт его на пол, а потом он с дрожью встаёт.
-export function ropes(root,colors){
-  const up=new T.Vector3(0,1,0),d=new T.Vector3(),near=1.05,far=-1.5
-  let cab=null,course=1
-  const sides=[-1,1].map((s,i)=>{
-    const all=group(root,s*(ring.edge+.62),0,0),steel=paint(0x2a2c38,.35,.6),bend=spring(260,9),strips=[],posts=[]
-    for(const z of [far,near]){
-      const post=group(all,0,.04,z);posts.push(post)
-      tube(all,steel,0,.04,z,.24,.08,.28);tube(post,steel,0,.82,0,.055,1.62);ball(post,0xffc42c,0,1.68,0,.1)
-    }
-    for(const [y,col] of [[1.42,colors[i]],[.92,0xf4efe4]])for(const k of [0,1]){
-      const m=tube(all,paint(col,.5),0,0,0,.045,1);strips.push({m,y,z:k?near:far})
-    }
-    return {all,s,bend,strips,post:posts[0],tilt:0,rush:0,over:false}
-  })
-  return {
-    hit(i){sides[i].bend.push(9)},
-    // x — середина машины, null — машины нет. Возвращает стороны, чей столбик она только что сбила.
-    ram(x){
-      const way=x===null||cab===null?0:Math.sign(x-cab);if(way)course=way;cab=x
-      return sides.filter(o=>{const was=o.over;o.over=x!==null&&Math.abs(x-o.all.position.x)<3.3;if(o.over&&!was)o.fall=course;return o.over&&!was}).map(o=>o.all.position.x)
-    },
-    step(dt,shown){
-      for(const o of sides){
-        const {all,s,bend,strips,post}=o
-        // Лёг сразу, встаёт пружиной.
-        if(o.over){o.tilt+=(1.5*o.fall-o.tilt)*(1-Math.exp(-dt*45));o.rush=0}
-        else for(let k=0;k<4;k++){o.rush+=(-150*o.tilt-6.5*o.rush)*dt/4;o.tilt+=o.rush*dt/4}
-        post.rotation.z=-o.tilt;const sin=Math.sin(o.tilt),cos=Math.cos(o.tilt)
-        // К фаталити канаты уходят в пол: туда заезжают тележка, коробка и утка.
-        all.position.y+=((shown?0:-2.1)-all.position.y)*(1-Math.exp(-dt*7));all.visible=all.position.y>-2
-        const out=s*bend.step(dt)*1.1
-        for(const {m,y,z} of strips){const px=z===far?y*sin:0,py=z===far?Math.max(.06,y*cos):y,mx=out+y*sin*.5,my=(z===far?py+y:y+Math.max(.06,y*cos))/2-Math.abs(out)*.12;d.set(mx-px,my-py,(far+near)/2-z);m.position.set(px+d.x/2,py+d.y/2,z+d.z/2);m.scale.y=d.length();m.quaternion.setFromUnitVectors(up,d.normalize())}
-      }
-    }
-  }
-}
-
 /* ---------- вещи ---------- */
+const ahead=new T.Vector3(0,0,1)
 const make=[
   g=>{ // спасательный круг
     const r=group(g);for(let k=0;k<8;k++){const a=new T.Mesh(new T.TorusGeometry(.36,.13,12,8,pi/4+.01),paint(k%2?0xf6f1e6:0xf0522c,.5));a.rotation.z=k*pi/4;r.add(a)}
@@ -77,7 +37,7 @@ const make=[
 const crumbs=[{c:[0xf0522c,0xf6f1e6,0x9fe5fb],s:[.09,.09,.06]},{c:[0xc98f4e,0xffcc00,0xe8b26a],s:[.24,.2,.02]},{c:[0xf7f2e2,0xffffff,0xc3141c],s:[.26,.34,.012]},{c:[0xffc333,0xffe78a],s:[.036,.24,.036]},
   {c:[0xe8323a,0xf0525a,0x2f8a3c,0x15161a],s:[.13,.1,.08]},{c:[0xffc81f,0xffdf6a],s:[.12,.12,.05]},{c:[0xf2641e,0xf6f1e6],s:[.16,.1,.03]}]
 export function things(root){
-  const bank=[],flown=new T.Vector3()
+  const bank=[],flown=new T.Vector3(),flight=[thrown(),thrown()]
   // Одна вещь лежит или летит, вторая может быть в руке соперника.
   const get=(n,k)=>(bank[n*2+k]??=(()=>{const g=group(root);make[n](g);g.traverse(o=>{if(o.isMesh)o.castShadow=true});g.visible=false;return g})())
   const halo=group(root,0,.03,0),circle=hoop(halo,lit(0xffd23f),0,0,0,.62,.022);circle.rotation.x=pi/2;halo.visible=false
@@ -97,14 +57,14 @@ export function things(root){
       }
       g.fighters.forEach((f,i)=>{
         const s=i?-1:1,m=f.move,flying=m?.name==='toss'&&m.item,n=flying?m.item:f.item
-        const hand=rigs[i].spots.R()
         if(flying||f.item){
           const o=get(n-1,i),a=flying?t-m.at:0,go=.21,land=.36
           if(a<land){
-            const u=clamp((a-go)/(land-go));o.visible=true
+            const u=clamp((a-go)/(land-go))
             const foe=rigs[1-i].spots.head();flown.copy(foe);flown.x-=s*.42
-            o.position.set(lerp(hand.x+s*.1,flown.x,u),lerp(hand.y+(flying?.24*smooth(a/.12):0),flown.y,u)+.42*Math.sin(pi*u),lerp(hand.z+.14,.34,u))
-            o.rotation.set(0,i?pi:0,-s*u*7);o.scale.setScalar(u?1.12:flying?.92:.8)
+            const {stash}=rigs[i];o.visible=stash<.98;o.scale.setScalar(lerp(.8*(1-stash)+.001,1.12,smooth(u*3)))
+            // Лежит в руке, а в полёт уходит с того места, где рука её отпустила.
+            flight[i].go(o,()=>rigs[i].grips.R.put(o,grabs[n].how),u,flown.setZ(.34),.42,-s*u*7)
             gone[i]=u?{o,at:null}:null
           }else if(gone[i]?.at===null)gone[i].at=t // не попал: улетает дальше
         }
@@ -113,7 +73,7 @@ export function things(root){
         if(e&&e.o&&e.at!==null){
           const a=t-e.at;if(a>.8||g.phase==='intro'){gone[i]=null;return}
           e.from??=e.o.position.clone();e.o.visible=true
-          e.o.position.set(e.from.x+(e.hit?-s*1.5:s*9)*a,Math.max(.3,e.from.y+(e.hit?4.2:1)*a-9*a*a),e.from.z+a*(e.hit?1.1:0));e.o.rotation.z=-s*(7+a*(e.hit?-9:14));e.o.scale.setScalar(1.12*(1-smooth((a-.55)/.25))+.001)
+          e.o.position.set(e.from.x+(e.hit?-s*1.5:s*9)*a,Math.max(.3,e.from.y+(e.hit?4.2:1)*a-9*a*a),e.from.z+a*(e.hit?1.1:0));e.q??=e.o.quaternion.clone();e.o.quaternion.setFromAxisAngle(ahead,-s*a*(e.hit?-9:14)).multiply(e.q);e.o.scale.setScalar(1.12*(1-smooth((a-.55)/.25))+.001)
         }
       })
     },

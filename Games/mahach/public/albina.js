@@ -1,6 +1,6 @@
 // Альбина: белый защитный комбинезон с капюшоном, голубые перчатки и бахилы, маска под подбородком и баночки с химией на поясе.
 import {T,pi,group,mesh,ball,box,tube,paint,lit,texture,clamp,smooth} from './model.js'
-import {curve,surface,shape,dice,eye,brow,nose,mouth,blush,yell} from './sculpt.js'
+import {curve,surface,shape,dice,eye,arch,moods,nose,mouth,blush,yell} from './sculpt.js'
 import {skull,limb,boot} from './body.js'
 import {brews,jar} from './kabany.js'
 
@@ -34,14 +34,15 @@ function portrait(head){
   ])
   head.userData.eyes=[]
   for(const s of [-1,1]){
-    head.userData.eyes.push(eye(head,face,s,{x:.186,y:.0,w:.12,h:.1,open:.6,low:.6,tilt:.16,skin,lid:0xe6ab8e,iris:0x5b3a22,size:.071,lash:.014}))
+    head.userData.eyes.push(eye(head,face,s,{x:.186,y:.0,w:.12,h:.1,open:.6,low:.6,tilt:.16,skin,melt:true,lid:0xdf9c80,iris:0x5b3a22,size:.071,lash:.014}))
     // Тонкие русые брови, почти прямые, к виску чуть вниз.
-    brow(head,face,s,{col:0x7d5a42,from:[.085,.155],peak:[.23,.2],to:[.345,.135],thick:.019})
+    arch(head,face,s,{col:0x7d5a42,from:[.085,.155],peak:[.23,.2],to:[.345,.135],thick:.019})
     blush(head,face,s,0xee7f78,{power:.42,x:.275})
   }
   nose(head,face,skin,{top:.06,end:-.165,tip:.09,wide:.08,bridge:.03,round:.044})
   // Спокойная улыбка с закрытым ртом, полные губы.
-  const smile=mouth(head,face,{y:-.262,w:.128,curve:.036,upper:.036,lower:.048,bow:.013,lips:0xdc7d7c,line:0x8a3f42,puff:.025})
+  const smile=moods(head,mouth(head,face,{y:-.262,w:.128,curve:.036,upper:.036,lower:.048,bow:.013,lips:0xdc7d7c,line:0x8a3f42,puff:.025}),
+    mouth(head,face,{y:-.246,w:.142,curve:.062,gap:.06,teeth:.046,upper:.03,lower:.04,bow:.011,lips:0xdc7d7c,puff:.024}))
   yell(head,face,{y:-.275,w:.116,h:.11,lips:0xdc7d7c})
   hood(head,face)
   // Маска KN95: в бою спущена под подбородок, к химии поднята на лицо.
@@ -72,7 +73,7 @@ function hood(head,face){
   }
   const back=(a,w)=>{
     const t=lerp(1.12,pi,w),s=Math.sin(t),up=Math.max(0,Math.cos(a))
-    return [.62*s*Math.sin(a)*(1+.1*up*Math.abs(Math.sin(a))),-.03+(Math.cos(a)>0?.69:.61)*s*Math.cos(a),-.05+(Math.cos(t)>0?.5:.55)*Math.cos(t)-.02*up]
+    return [.62*s*Math.sin(a)*(1+.1*up*Math.abs(Math.sin(a))),-.03+(Math.cos(a)>0?.69:.61)*s*Math.cos(a),-.05+(Math.cos(t)>0?.5:.55)*Math.cos(t)-.02*up*s]
   }
   const at=(u,v)=>{
     const a=(u-.5)*2*pi,k=clamp(v/.24),p=rim(a),q=back(a,clamp((v-.24)/.76)),ripple=.017*Math.sin(a*34)*Math.exp(-(((v-.05)/.07)**2))
@@ -83,7 +84,17 @@ function hood(head,face){
   const loop=(k,r,col,from=-pi,to=pi,n=72)=>mesh(head,new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:n},(_,j)=>{const p=rim(lerp(from,to,j/n));return new T.Vector3(p[0]*k,(p[1]+.075)*k-.075,p[2]+.004)}),true),120,r,7,true),col,0,0,0)
   loop(1,.028,piping)
   // Шов по гребню.
-  curve(head,seam,[.06,.2,.34,.5,.66,.82].map(v=>{const p=at(.5,v);return [p[0],p[1]-.004,p[2]-.002]}),.011)
+  const thread=(points,r,n)=>mesh(head,new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),n,r,7),seam,0,0,0)
+  thread(Array.from({length:40},(_,j)=>{const p=at(.5,lerp(.05,.93,j/39));return [p[0],p[1]-.003,p[2]]}),.011,90)
+  // Клапан выдоха на затылке: резиновое кольцо и крышка с прорезями.
+  const vent=group(head,0,-.03,-.6);vent.rotation.x=-pi/2
+  mesh(vent,new T.CylinderGeometry(.112,.128,.03,36),seam,0,.004,0);mesh(vent,new T.CylinderGeometry(.09,.1,.05,36),piping,0,.018,0);mesh(vent,new T.TorusGeometry(.09,.012,8,40),piping,0,.042,0).rotation.x=pi/2
+  for(let j=0;j<6;j++){const a=j*pi/3,slot=box(vent,tape,.052*Math.cos(a),.044,.052*Math.sin(a),.046,.006,.013,.003);slot.rotation.y=-a}
+  ball(vent,tape,0,.044,0,.017,.008,.017)
+  // Пелерина: капюшон сзади и с боков спускается в воротник, голой шеи не видно.
+  const cape=surface(head,suit(),44,8,(u,v)=>{const a=lerp(.85,2*pi-.85,u),k=smooth(v*1.15),r=lerp(.4,.215,k)+.008*Math.sin(a*13)*Math.sin(pi*v);return [r*1.02*Math.sin(a),lerp(-.47,-.78,v),lerp(-.06,.0,k)+r*Math.cos(a)]}),{uv}=cape.geometry.attributes;for(let j=0;j<uv.count;j++)uv.setXY(j,uv.getX(j)*.7,uv.getY(j)*.16) // рисунок складок не сжат в полоску
+  // Резинка капюшона на затылке собрана мелкими складками.
+  thread(Array.from({length:97},(_,j)=>{const a=lerp(1.0,2*pi-1.0,j/96),r=.402+.007*Math.sin(j*1.3);return [r*1.03*Math.sin(a),-.478,-.06+r*1.02*Math.cos(a)]}),.015,240)
   // Шапочка: гофрированная полоска внутри края, шире всего надо лбом.
   surface(head,net,90,4,(u,v)=>{
     const a=(u-.5)*3.5,p=rim(a),wide=.075*Math.max(.12,Math.cos(a*.9)),k=1-(v*wide)/.47,w=.008*Math.sin(a*42)
@@ -109,6 +120,15 @@ export function outfit(waist,head,side,color){
     // Голубая лента по швам, как у настоящего защитного комбинезона.
     curve(waist,piping,[.12,.2,.3,.42,.54,.65].map((y,j)=>coat(s*[.2,.255,.285,.295,.3,.29][j],y,.004)),.019)
   }
+  // Спина: средний шов, кокетка и большой знак химии, чтобы и сзади было видно, кто это.
+  const rear=(x,y,off=0)=>{const [a,b,z]=coat(x,y,off);return [a,b,-z]}
+  curve(waist,seam,[.12,.28,.46,.62,.78].map(y=>rear(0,y,.004)),.006)
+  curve(waist,piping,[-.34,-.22,-.1,0,.1,.22,.34].map(x=>rear(x,.665-.05*Math.cos(x*4.4),.004)),.014)
+  for(const s of [-1,1])curve(waist,seam,[rear(s*.3,.2,.003),rear(s*.2,.17,.006),rear(s*.09,.19,.004)],.006)
+  const sign=(k,off,mat)=>surface(waist,mat,14,14,(u,v)=>{const p=(u-.5)*k,q=(v-.5)*k;return rear(-(p-q)*.7071,.43+(p+q)*.7071,off)})
+  sign(.31,.007,paint(0x20242c,.7,.02));sign(.262,.011,paint(0xffc21c,.6,.02))
+  const flat=(pts,mat)=>surface(waist,mat,1,pts.length-1,(u,v)=>{const [y,w]=pts[Math.round(v*(pts.length-1))];return rear((.5-u)*w,.43+y,.016)})
+  flat([[-.082,.15],[-.074,.17],[-.05,.15],[.0,.07],[.02,.045],[.075,.045]],paint(0x20242c,.7,.02));flat([[.075,.08],[.092,.08]],paint(0x20242c,.7,.02))
   // Знак химии на груди и пропуск на прищепке.
   const mark=group(waist,...coat(.2,.54,.024));mark.rotation.set(-.12,.5,pi/4)
   box(mark,0x20242c,0,0,0,.17,.17,.014,.006);box(mark,lit(0xffb300),0,0,.007,.145,.145,.008);const flask=group(mark,0,0,.014);flask.rotation.z=-pi/4
@@ -139,8 +159,8 @@ export function leg(body){
   bend.at(.915,hem);return bend
 }
 // Вода: после победы восстанавливает водный баланс.
-export function water(hand){
-  const g=group(hand,.16,.1,.02),blue=new T.MeshStandardMaterial({color:0x8fd8ff,transparent:true,opacity:.72,roughness:.1,emissive:0x2f8fd0,emissiveIntensity:.25})
+export function water(fist){
+  const g=group(fist,0,.02,0),blue=new T.MeshStandardMaterial({color:0x8fd8ff,transparent:true,opacity:.72,roughness:.1,emissive:0x2f8fd0,emissiveIntensity:.25})
   tube(g,blue,0,.02,0,.17,.62,.17,20);tube(g,blue,0,.42,0,.07,.2,.17,20);tube(g,0xffffff,0,.02,0,.176,.22,.176,20);tube(g,0x2f7fe0,0,.02,0,.179,.08,.179,20)
   g.visible=false;return g
 }
@@ -150,8 +170,8 @@ export function shoe(root){
   film??=new T.MeshStandardMaterial({color:0x3fb4ef,roughness:.2,metalness:.05,transparent:true,opacity:.62,depthWrite:false,side:T.DoubleSide})
   boot(root,{col:0xfdfdfd,sole:0xe3e8ee,length:.68,width:.38,x:.03,top:[[0,.18],[.1,.29],[.24,.33],[.42,.3],[.58,.24],[.78,.2],[1,.13]]})
   surface(root,film,48,16,(u,v)=>{
-    const a=2*pi*u,c=Math.cos(a),q=Math.sin(a),top=smooth((v-.42)/.58),puff=Math.sin(pi*Math.min(1,.18+v*.62)),w=1+.03*Math.sin(a*9+v*4)*Math.sin(pi*v)+.03*Math.sin(a*22)*smooth((v-.7)/.3)
-    const long=lerp((c>0?.45:.4)*(.72+.28*puff),c>0?.15:.16,top),wide=lerp((.285+.035*c)*(.7+.3*puff),.155,top)
+    const a=2*pi*u,flat=lerp(.8,1,v),c=Math.sign(Math.cos(a))*Math.abs(Math.cos(a))**flat,q=Math.sign(Math.sin(a))*Math.abs(Math.sin(a))**flat,top=smooth((v-.42)/.58),puff=Math.sin(pi*Math.min(1,.18+v*.62)),w=1+.03*Math.sin(a*9+v*4)*Math.sin(pi*v)+.03*Math.sin(a*22)*smooth((v-.7)/.3)
+    const long=lerp((c>0?.45:.43)*(.72+.28*puff),c>0?.15:.16,top),wide=lerp((.285+.035*c)*(.7+.3*puff),.155,top)
     return [lerp(.05,-.11,top)+c*long*w,.012+.4*v+.03*top*Math.max(0,-c),q*wide*w]
   })
   curve(root,net,Array.from({length:25},(_,j)=>{const a=2*pi*j/24,c=Math.cos(a);return [-.11+c*(c>0?.15:.16),.4+(c<0?-.03*c:0),Math.sin(a)*.155]}),.02)

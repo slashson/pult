@@ -1,7 +1,7 @@
 // Ира, мама Димы: светлое каре с косым пробором, серое пальто нараспашку, голубой свитер, чёрная сумка на плече.
 // Бокал и два пальца «виктория» показывает на выборе, перед боем и в победе. В бою пальцами тычет, а сумкой бьёт с размаху.
-import {T,pi,group,mesh,ball,box,tube,paint,lit,texture,clamp,smooth} from './model.js'
-import {curve,surface,shape,dice,eye,brow,mouth,ear,yell} from './sculpt.js'
+import {T,pi,group,mesh,ball,box,tube,hoop,paint,lit,texture,clamp,smooth} from './model.js'
+import {curve,surface,shape,dice,eye,arch,moods,mouth,ear,yell} from './sculpt.js'
 import * as Clay from './clay.js'
 import {limb} from './body.js'
 
@@ -64,13 +64,14 @@ function portrait(head){
   const model=mesh(head,bust,flesh,0,0,0);model.castShadow=true
   head.userData.eyes=[];head.userData.face=face;head.userData.lips=[-.36,.465] // face — по ней ложатся синяки, lips — куда подносит айкос
   for(const s of [-1,1]){
-    const e=eye(head,face,s,{x:.182,y:.004,turn:.34,w:.122,h:.1,open:.62,low:.6,tilt:.14,skin,lid:0xdf9f86,iris:0x7e9a92,size:.07,lash:.014,wing:.03});e.position.z-=.012
+    const e=eye(head,face,s,{x:.182,y:.004,turn:.34,w:.122,h:.1,open:.62,low:.6,tilt:.14,skin,melt:true,lid:0xd98f7c,iris:0x7e9a92,size:.07,lash:.014,wing:.03});e.position.z-=.012
     head.userData.eyes.push(e)
     // Русые брови с изломом ближе к виску.
-    brow(head,face,s,{col:0x85664e,from:[.085,.165],peak:[.235,.212],to:[.34,.15],thick:.02})
+    arch(head,face,s,{col:0x85664e,from:[.085,.165],peak:[.235,.212],to:[.34,.15],thick:.02})
   }
   for(const s of [-1,1]){const n=ball(head,paint(0x9a5a48,.8,0),...face(s*.026,-.158,-.004),.012,.007,.012);n.rotation.z=s*.5}
-  const smile=mouth(head,face,{y:-.278,w:.135,curve:.042,tilt:.012,upper:.032,lower:.046,bow:.012,lips:0xcf6f74,line:0x7d353d,puff:.026})
+  const smile=moods(head,mouth(head,face,{y:-.278,w:.135,curve:.042,tilt:.012,upper:.032,lower:.046,bow:.012,lips:0xcf6f74,line:0x7d353d,puff:.026}),
+    mouth(head,face,{y:-.262,w:.148,curve:.066,gap:.06,teeth:.046,upper:.028,lower:.04,bow:.011,lips:0xcf6f74,puff:.025}))
   yell(head,face,{y:-.285,w:.112,h:.105,lips:0xcf6f74})
   // Дальняя сторона убрана за ухо, в мочке гвоздик.
   ear(head,skin,1,.435,-.02,-.03,.9);ball(head,steel,.462,-.135,.0,.017)
@@ -100,7 +101,7 @@ const settle=([...points])=>{const far=points.pop();return points.map((p,n)=>{
 const TRESSES=[[.985,.95,.02,1.03,.05,.012],[.9,.94,.05,1.02,.045,.014],[.86,.8,.1,1.0,.05,.014],[.7,.75,.12,1.02,.055,.014],[.63,.57,.08,.98,.055,.014],[.46,.5,.1,1.01,.055,.014],[.36,.31,.08,1.0,.05,.014],[.2,.24,.1,1.02,.045,.014],[.08,.05,.08,1.03,.04,.012]]
 let silk,strands
 function hair(head){
-  silk??=new T.MeshStandardMaterial({vertexColors:true,roughness:.44,metalness:.02,side:T.DoubleSide})
+  if(!silk){silk=new T.MeshStandardMaterial({vertexColors:true,roughness:.44,metalness:.02,side:T.DoubleSide});silk.userData.rim=.4} // светлые волосы не краснеют от контрового света
   strands??=bob()
   const hair=mesh(head,strands,silk,0,0,0);hair.userData.soft=true;hair.castShadow=true
 }
@@ -131,12 +132,12 @@ function bob(){
       // Борозды то глубже, то мельче, а сами пряди чуть вьются.
       const deep=.5+.5*Math.sin(v*(3+4*lift)+tone*9),bend=.013*Math.sin(v*5.2+s*11)*smooth((v-.25)*2)*rim
       P.addScaledVector(Nn,inner?-thick:.024*(round-.5)*(.35+.65*deep+.5*smooth((v-.6)*2.4))*grow*(.4+.6*rim)).addScaledVector(A.normalize(),bend)
-      P.y-=(.05*long-.02+.018*(round-.5))*smooth((v-.6)/.4)**1.5
+      P.y-=((.05*long-.02)*smooth((s-.02)/.12)+.018*(round-.5)*rim)*smooth((v-.6)/.4)**1.5 // у виска концы ровные: там пряди тоньше, и разная длина выглядит зазубринами
       pos.push(P.x,P.y,P.z)
       // Тёмные корни, у лица светлее, между прядями тень, вдоль волос тонкие полоски.
       const near=smooth((s-.8)/.15);dyeing(clamp(v+.07*(tone-.5)))
       c.lerp(pale,(.45*near+.3*Math.max(0,tone-.55)*2)*smooth((v-.12)*2.6))
-      c.multiplyScalar((1-(1-round)*(.16+.2*deep))*(.93+.14*line[j])*(.95+.1*tone)*(inner?.42:1));col.push(c.r,c.g,c.b)
+      c.multiplyScalar((1-(1-round)*(.16+.2*deep))*(.93+.14*line[j])*(.95+.1*tone)*(inner?.62:1));col.push(c.r,c.g,c.b)
       if(j<M&&i<N*2+1){const o=j*(N*2+2)+i,n=o+N*2+2;index.push(o,n,o+1,o+1,n,n+1)}
     }
   }
@@ -161,7 +162,7 @@ function bob(){
   for(let j=0;j<=H;j++)for(let i=0;i<=W;i++){
     const a=(i/W-.5)*2*pi,f=Math.max(0,Math.cos(a)),end=1.95-1.17*f**.8,t=j/H*end
     const x=Math.sin(t)*Math.sin(a),y=Math.cos(t),z=Math.sin(t)*Math.cos(a);let far=.7;for(let n=0;n<24;n++)far-=skull(x*far,.1+y*far,z*far-.02)*.8
-    far+=.0075;pos.push(x*far,.1+y*far,z*far-.02);c.copy(shades[0][1]).lerp(shades[1][1],.3+.3*Math.sin(i*2.1));col.push(c.r,c.g,c.b)
+    far+=.0075;pos.push(x*far,.1+y*far,z*far-.02);c.copy(shades[0][1]).lerp(shades[2][1],.12+.42*smooth((t-.42)/.3)+.12*smooth((t-.3)/.3)*Math.sin(i*2.1));col.push(c.r,c.g,c.b)
     if(j<H&&i<W){const o=first+j*(W+1)+i,n=o+W+1;index.push(o,n,o+1,o+1,n,n+1)}
   }
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3));geo.setIndex(index);geo.computeVertexNormals()
@@ -223,11 +224,27 @@ export function outfit(waist,head,side,color){
   // Пуговица одна, большая и чёрная.
   for(const y of [.06]){const p=wrap(-.16,y,.026),b=group(waist,...p);b.rotation.set(pi/2,0,.16);tube(b,black,0,0,0,.05,.022,.05);tube(b,leather,0,.012,0,.034,.012,.036)}
   // Сумка: полумесяц под мышкой, ремень через плечо. Для удара такая же появляется в руке.
-  const bag=group(waist,-.53,-.02,-.08);clutch(bag)
-  const strap=cord(waist,leather,[[-.55,.0,.2],[-.53,.22,.25],[-.46,.5,.25],[-.36,.72,.17],[-.285,.835,.0],[-.35,.74,-.17],[-.45,.5,-.27],[-.53,.22,-.3],[-.56,.0,-.35]],.024,64)
+  const bag=group(waist,-.53,-.02,-.08)
+  const strap=sling(waist,bag)
   return {smile,bag,strap,mug:null,purse:purse(waist.parent),drape:drape(waist,hem)}
 }
-// Кожаный полумесяц: шов по краю, золотая молния, кольца для ремня и брелок.
+// Ремень через плечо: концы продеты в кольца и ходят за сумкой, когда она качается, середина лежит на плече. tie() подтягивает его после поворота сумки.
+function sling(waist,bag){
+  const ends=clutch(bag).map(([x,y,z])=>{hoop(bag,leather,x,y+.036,z,.024,.0135);box(bag,gold,x-.02,y+.072,z,.012,.03,.056,.004);return new T.Vector3(x,y+.05,z)})
+  const rest=ends.map(p=>p.clone().add(bag.position)),N=72,at=new T.Vector3(),gap=[new T.Vector3(),new T.Vector3()]
+  const strap=cord(waist,leather,[rest[0].toArray(),[-.553,.1,.232],[-.53,.24,.25],[-.46,.5,.25],[-.36,.72,.17],[-.285,.835,.0],[-.35,.74,-.17],[-.45,.5,-.27],[-.533,.24,-.315],[-.556,.1,-.352],rest[1].toArray()],.024,N)
+  const {position}=strap.geometry.attributes,home=position.array.slice(),side=position.count/(N+1)
+  strap.userData.tie=()=>{
+    bag.updateMatrix();ends.forEach((p,k)=>gap[k].copy(at.copy(p).applyMatrix4(bag.matrix)).sub(rest[k]))
+    for(let j=0;j<=N;j++){
+      const a=smooth(1-j/N/.34),b=smooth(1-(1-j/N)/.34);if(a+b<=0)continue
+      for(let k=0;k<side;k++){const i=(j*side+k)*3;for(let c=0;c<3;c++)position.array[i+c]=home[i+c]+gap[0].getComponent(c)*a+gap[1].getComponent(c)*b}
+    }
+    position.needsUpdate=true
+  }
+  return strap
+}
+// Кожаный полумесяц: шов по краю, золотая молния, кольца для ремня и брелок. Отдаёт места колец.
 function clutch(g){
   const skin=(a,b,out=0)=>{
     const x=Math.cos(b)*Math.sin(a),y=Math.sin(b),z=Math.cos(b)*Math.cos(a)
@@ -238,20 +255,20 @@ function clutch(g){
   for(const s of [-1,1])curve(g,stitch,[-1.25,-.9,-.45,0,.45,.9,1.25].map(w=>skin(s*pi/2+w,-.28-.34*Math.cos(w*1.1),.004)),.0055)
   curve(g,gold,[...[.5,.8,1.15].map(b=>skin(0,b,.004)),skin(0,pi/2,.004),...[1.15,.8,.5].map(b=>skin(pi,b,.004))],.011)
   const tag=group(g,-.02,.05,.27);tube(tag,gold,0,-.03,.02,.008,.07);ball(tag,leather,0,-.1,.03,.022,.05,.022)
-  for(const a of [0,pi]){const [,y,z]=skin(a,.32,.012),ring=mesh(g,new T.TorusGeometry(.032,.01,8,18),gold,-.02,y,z);ring.rotation.y=pi/2}
   const plate=box(g,gold,-.112,-.13,0,.012,.035,.09,.005);plate.rotation.z=-.1
+  return [0,pi].map(a=>{const [,y,z]=skin(a,.32,.012),ring=mesh(g,new T.TorusGeometry(.032,.01,8,18),gold,-.02,y,z);ring.rotation.y=pi/2;return [-.02,y,z]})
 }
 // Сумка в кулаке на коротком ремне. swing(кулак, цель, секунда приёма, секунда касания, конец, оборот): отстаёт от руки, а в обороте вытянута наружу, прилетает точно в цель и проносится мимо.
 const AFT=new T.Vector3(-.75,-.62,.3),OUT=new T.Vector3(.9,-.2,.4),PAST=new T.Vector3(.35,-.5,-.85),DOWN=new T.Vector3(0,-1,0),aimAt=new T.Vector3()
 function purse(body){
-  const g=group(body),bag=group(g,0,-.6,0);clutch(bag);bag.scale.setScalar(1.35);g.visible=false
-  for(const s of [-1,1])curve(g,leather,[[0,.02,0],[.0,-.2,s*.1],[.0,-.4,s*.27],[-.05,-.56,s*.32]],.021)
+  const g=group(body),bag=group(g,0,-.6,0),pair=group(g),rings=clutch(bag);bag.scale.setScalar(1.35);g.visible=false
+  for(const [x,y,z] of rings){hoop(bag,leather,x,y+.036,z,.024,.0135);curve(pair,leather,[[0,.02,0],[.0,-.2,z*.35],[x*.6,-.42,z*1.02],[x*1.35,-.6+(y+.05)*1.35,z*1.35]],.021)} // обе ручки приходят точно в кольца и поворачиваются вместе с сумкой
   return {root:g,swing(fist,to,age,at,end,spin){
     g.visible=age>=0&&age<end;if(!g.visible)return
     const near=smooth((age-at+.085)/.085),past=smooth((age-at-.05)/.2);aimAt.subVectors(to,fist)
     const long=aimAt.length(),reach=T.MathUtils.lerp(1,Math.max(.62,Math.min(1.5,long/.62)),near*(1-past))
     aimAt.divideScalar(long||1).lerp(spin?OUT:AFT,1-near).lerp(PAST,past*.9).normalize()
-    g.position.copy(fist);g.quaternion.setFromUnitVectors(DOWN,aimAt);bag.rotation.y=.5+1.1*near
+    g.position.copy(fist);g.quaternion.setFromUnitVectors(DOWN,aimAt);bag.rotation.y=pair.rotation.y=.5+1.1*near
     g.scale.set(1,reach,1).multiplyScalar(smooth(age/.04)*(1-smooth((age-end+.08)/.08))+.001);bag.scale.set(1.35,1.35/reach,1.35)
   }}
 }
@@ -267,9 +284,9 @@ function drape(waist,list){
     for(let k=0;k<position.count;k++){
       const x=home[k*3],y=home[k*3+1],z=home[k*3+2];if(y>=TOP)continue
       const r=Math.hypot(x,z)||1,a=Math.atan2(x,z),p=clamp((TOP-y)/(TOP-LOW))*(ROWS-1),i=Math.min(ROWS-2,Math.floor(p)),q=((a/2/pi+1)%1)*COLS,c=Math.floor(q)
-      low.push({k,x,y,z,ox:x/r,oz:z/r,a,loose:slack(y),at:i*COLS+c%COLS,side:i*COLS+(c+1)%COLS,u:q-c,v:p-i})
+      low.push({k,x,y,z,ox:x/r,oz:z/r,a,loose:slack(y),lift:j?.013+.012*(normal.getX(k)*x+normal.getZ(k)*z)/r:0,at:i*COLS+c%COLS,side:i*COLS+(c+1)%COLS,u:q-c,v:p-i})
     }
-    return {position,normal,low,wide:j?0:WIDE+1,lift:j?.012:0} // карманы и швы лежат чуть выше полотна
+    return {position,normal,low,wide:j?0:WIDE+1} // карманы и швы лежат чуть выше полотна, круглый кант под коленом не сплющивается
   }),limb=[0,1].map(()=>[new T.Vector3(),new T.Vector3(),new T.Vector3()])
   let was=0,then=-9,flare=0 // на обороте полы разлетаются и опадают не сразу
   return (lag,t)=>{
@@ -298,8 +315,8 @@ function drape(waist,list){
       for(let c=0;c<COLS;c++)next[c]=.25*(row[(c+COLS-1)%COLS]+row[(c+1)%COLS])+.5*row[c]
       row.set(next)
     }
-    for(const {position,normal,low,wide,lift} of parts){
-      for(const {k,x,y,z,ox,oz,a,loose,at,side,u,v} of low){
+    for(const {position,normal,low,wide} of parts){
+      for(const {k,x,y,z,ox,oz,a,loose,lift,at,side,u,v} of low){
         O.set(ox,0,oz);hang(y,loose,V.set(x,y,z))
         V.addScaledVector(O,flare*loose*(1+.25*Math.sin(a*7+1))+.014*loose*Math.sin(t*3.1+a*3)+lerp(lerp(pull[at],pull[side],u),lerp(pull[at+COLS],pull[side+COLS],u),v))
         for(const [a,b,c] of limb){press(a,b,.214+lift,.176+lift);press(b,c,.174+lift,.166+lift)}
@@ -385,9 +402,9 @@ export function shoe(root){
 }
 // Бокал пива: гранёная кружка, пена через край, пузырьки.
 let beer
-export function mug(hand){
+export function mug(fist){
   beer??={glass:new T.MeshStandardMaterial({color:0xdff1ff,roughness:.08,metalness:.1,transparent:true,opacity:.34,depthWrite:false}),ale:new T.MeshStandardMaterial({color:0xf0a01c,roughness:.2,emissive:0x8a4a00,emissiveIntensity:.5}),foam:paint(0xfffaf0,.9,0)}
-  const g=group(hand,.24,.1,.06)
+  const g=group(fist,.33,0,0) // в кулаке ручка
   tube(g,beer.ale,0,-.01,0,.165,.4,.15,16);tube(g,beer.glass,0,.02,0,.2,.52,.185,12);tube(g,beer.glass,0,-.235,0,.19,.05,.2,12)
   tube(g,beer.foam,0,.23,0,.178,.1,.17)
   for(let j=0;j<9;j++){const a=j*2*pi/9;ball(g,beer.foam,Math.cos(a)*.13,.285+.02*(j%3),Math.sin(a)*.13,.07)}

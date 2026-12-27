@@ -1,5 +1,6 @@
 // Средний супер Янчика: с неба падает ларёк, она берёт из окошка водку и кидает бутылки. История из PERSONAZHI.md.
-import {T,pi,clamp,smooth,group,box,ball,tube,lit,paint,sign,mesh} from './model.js'
+import {T,pi,clamp,smooth,group,box,ball,tube,lit,paint,sign,roll,mesh} from './model.js'
+import {between,thrown} from './hvat.js'
 const lerp=T.MathUtils.lerp
 // Вывеска: просто название ларька, как в жизни. Меняется здесь.
 const NAME='ГИТЛЕР'
@@ -10,7 +11,7 @@ export function vodka(g){
   tube(g,paint(0xc4e9f7,.1,.1),0,-.05,0,.1,.36);tube(g,glass,0,0,0,.13,.52);tube(g,glass,0,.32,0,.055,.14,.12);tube(g,glass,0,.45,0,.052,.14);tube(g,0xd4202c,0,.54,0,.062,.09)
   // Этикетка приклеена криво: водка палёная.
   const label=group(g,0,-.03,0);label.rotation.z=.09;tube(label,0xf8f8f4,0,0,0,.134,.27);for(const y of [-.12,.12])tube(label,0x1f4fa8,0,y,0,.136,.03)
-  for(const s of [-1,1])sign(label,'ВОДКА',0,0,s*.137,.25,.13,'#c8141f','#f8f8f4').rotation.y=s<0?pi:0
+  for(const s of [-1,1])roll(sign(label,'ВОДКА',0,0,s*.1365,.31,.14,'#c8141f','#f8f8f4'),.1365).rotation.y=s<0?pi:0
 }
 // turn(s) — с какой стороны окошко: зеркалится всё, кроме надписей.
 function kiosk(all){
@@ -45,11 +46,13 @@ function kiosk(all){
 export const parkingOf=(pos,s)=>T.MathUtils.clamp(pos-s*2.2,-5.3,5.3)
 export function yanchikActs(thing,s){
   const shop=thing(kiosk),{hand:seller,turn}=shop.userData,bottles=[1.8,1.6,2.1].map(k=>{const g=thing(vodka);g.userData.k=k;return g})
+  const flights=bottles.map(thrown),FROM=new T.Vector3(),TO=new T.Vector3(),still=new T.Quaternion()
   let spot=0,shift=0 // где стоит ларёк и его окошко
   return {
     hide(){},
-    mid(a,def,X,dist,aim,hand,other,first,pos){
+    mid(a,def,X,dist,aim,hand,other,first,pos,lips,show,grip){
       // Ларёк сбоку от неё, окошком к ней. В углу арены места нет: он за спиной, а окошко с другого края.
+      if(first)flights.forEach(f=>f.forget())
       if(first){const x=parkingOf(pos,s),side=Math.abs(x-pos)<1.6?-s:s;spot=x;shift=x+side*.78;turn(side)}
       // Падает, приседает от удара и под конец уезжает вниз.
       const fall=clamp(a/.17),squash=a>.17?.13*Math.exp(-(a-.17)*13)*Math.cos((a-.17)*34):0,gone=smooth((a-def.dur+.24)/.24)
@@ -59,9 +62,11 @@ export function yanchikActs(thing,s){
       const out=Math.max(...take.map((at,n)=>smooth((a-at+(n?.1:.03))/.05)*(1-smooth((a-at-.05)/.07))));seller.visible=out>.02;seller.position.z=.25+.72*out
       bottles.forEach((g,n)=>{
         const hit=def.hits[n][0];if(a<take[n]-(n?.05:.0)||a>=hit)return
-        const w=smooth((a-take[n]-.02)/(free[n]-take[n]-.02)*(n?1.5:2.6)),u=clamp((a-free[n])/(hit-free[n])),by=n===1?other:hand,bx=n===2?(hand.x+other.x)/2:by.x,to=[aim.head,aim.chest,aim.head+.1][n]
+        // Из окошка сразу в руку: первые две за горлышко, третью двумя ладонями, в замахе она запрокинута за голову.
+        const w=smooth((a-take[n]-.01)/.05),u=clamp((a-free[n])/(hit-free[n])),back=.9*smooth((a-.77)/.08)*(1-smooth((a-.87)/.07))
         g.visible=true;g.scale.setScalar(g.userData.k)
-        g.position.set(lerp(lerp(shift,bx,w),X(dist-.2),u),lerp(lerp(1.78,by.y+.24,w),to,u)+.4*Math.sin(pi*u),lerp(lerp(-.75,by.z+.05,w),.25,u));g.rotation.set(0,0,-s*(u*8.6+.1))
+        flights[n].go(g,n===2?()=>between(grip,g,{at:[0,-.02,0],lift:[-s*Math.sin(back),Math.cos(back),0]}):()=>grip[n?'L':'R'].put(g,.38),u,TO.set(X(dist-.2),[aim.head,aim.chest,aim.head+.1][n],.25),.4,-s*u*8.6)
+        if(w<1){g.position.lerpVectors(FROM.set(shift,1.78,-.75),g.position,w);g.quaternion.slerpQuaternions(still,g.quaternion,w)}
       })
     }
   }

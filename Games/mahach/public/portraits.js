@@ -7,7 +7,7 @@ import {skull} from './body.js'
 const lerp=T.MathUtils.lerp
 const ink=0x211c30,white=0xfffbf2,red=0xc51a32,yellow=0xffc42c,berry=0xa11149,
       cocoa=0x47202a,brass=paint(0xffbf45,.28,.48)
-export const skinTone={pasha:0xf2ab85,yulia:0xf8ac82}
+export const skinTone={pasha:Pavel.skin,yulia:0xf8ac82}
 const decals=new Map()
 function lettering(root,kind,mirror,x,y,z,w,h){
   if(!decals.has(kind)){
@@ -25,8 +25,21 @@ function lettering(root,kind,mirror,x,y,z,w,h){
         c.fillStyle='#ffd21a';c.fillRect(0,0,W,H);c.strokeStyle='#15161a';c.lineWidth=12;c.strokeRect(12,12,W-24,H-24)
         c.fillStyle='#15161a';c.font='900 62px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('ОСТОРОЖНО,',W/2,60,W-60);c.fillText('ЗЛАЯ СОБАКА',W/2,122,W-60)
       }else if(kind==='badge'){
-        c.fillStyle='#fffdf6';c.fillRect(0,0,W,H);c.fillStyle='#ffcc00';c.fillRect(0,0,W,46);c.fillStyle='#cc0026';c.font='italic 1000 44px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('DHL',W/2,25)
-        c.fillStyle='#8fb4cf';c.fillRect(150,58,212,110);c.fillStyle='#3a261e';c.fillRect(214,62,84,34);c.fillStyle='#f2ab85';c.fillRect(214,80,84,56);c.fillStyle='#fffbf2';c.fillRect(186,136,140,32)
+        // Пропуск курьера: логотип, фото в шапке с линзами, имя и штрихкод.
+        c.fillStyle='#fffdf6';c.fillRect(0,0,W,H);c.fillStyle='#ffcc00';c.fillRect(0,0,W,58);c.fillStyle='#cc0026';c.font='italic 1000 50px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('DHL',W/2,32)
+        c.save();c.beginPath();c.rect(50,72,156,158);c.clip();c.fillStyle='#a9cbe0';c.fillRect(50,72,156,158);c.translate(128,150)
+        const oval=(col,x,y,rx,ry)=>{c.fillStyle=col;c.beginPath();c.ellipse(x,y,rx,ry,0,0,7);c.fill()}
+        oval('#ffcc00',0,96,72,40);oval('#e59a78',-46,6,9,15);oval('#e59a78',46,6,9,15);oval('#f2ab85',0,8,45,56)
+        c.fillStyle='#5f6b46';c.beginPath();c.ellipse(0,-22,49,46,0,Math.PI,2*Math.PI);c.rect(-49,-24,98,14);c.fill();oval('#15161a',-20,-36,18,13);oval('#15161a',20,-36,18,13)
+        for(const q of [-1,1]){oval('#fffdf6',q*18,4,9,7);oval('#3a261e',q*18,5,5,6)}
+        c.strokeStyle='#3a261e';c.lineWidth=6;c.lineCap='round';for(const q of [-1,1]){c.beginPath();c.moveTo(q*8,-7);c.lineTo(q*30,-8);c.stroke()}
+        c.strokeStyle='#d98a66';c.lineWidth=5;c.beginPath();c.moveTo(0,4);c.lineTo(3,24);c.stroke();c.strokeStyle='#8a3a2e';c.beginPath();c.arc(0,26,17,.35,Math.PI-.35);c.stroke();c.restore()
+        c.fillStyle='#141424';c.font='900 40px Arial';c.fillText('ПАВЕЛ',W/2,254,170);for(let j=0,x=40;x<212;j++){const w=2+j*7%5;c.fillRect(x,280,w,28);x+=w+3+j*3%4}
+      }else if(kind==='waybill'){
+        // Наклейка с адресом: «КОМУ: ПОДБОРОДКУ».
+        c.fillStyle='#fffdf6';c.fillRect(0,0,W,H);c.fillStyle='#cc0026';c.fillRect(0,0,W,16);c.fillStyle='#141424';c.textAlign='left';c.textBaseline='middle'
+        c.font='900 46px Arial';c.fillText('КОМУ: ПОДБОРОДКУ',18,50,476);for(let j=0,x=18;x<350;j++){const w=3+(j*7%5)*2;c.fillRect(x,86,w,74);x+=w+4+j*5%7}
+        c.font='900 78px Arial';c.fillText('1',402,124,90);c.strokeStyle='#141424';c.lineWidth=6;c.strokeRect(374,84,116,78)
       }else if(kind==='post'){
         c.fillStyle='#141424';c.font='bold 62px Arial';c.fillText('Deutsche Post',21,106,470)
       }else{
@@ -44,8 +57,8 @@ function lettering(root,kind,mirror,x,y,z,w,h){
         }
         c.fillStyle='#d20b24';c.fillText('TWIX',250,95,374)
       }
-    },512,176)
-    decals.set(kind,new T.MeshBasicMaterial({map,transparent:!['twix','dog','badge'].includes(kind)}))
+    },...kind==='badge'?[256,320]:[512,176])
+    decals.set(kind,new T.MeshBasicMaterial({map,transparent:!['twix','dog','badge','waybill'].includes(kind)}))
   }
   const label=mesh(root,new T.PlaneGeometry(w,h),decals.get(kind),x,y,z)
   if(mirror)label.scale.x=-1
@@ -134,11 +147,25 @@ function courier(waist,head,side){
   tube(cap,0xfffdf6,0,.02,0,.36,.27,.43,32);tube(cap,0xefe9dc,0,.157,0,.32,.012,.34,32);tube(cap,red,0,-.07,0,.417,.07,.432,32);tube(cap,yellow,0,-.018,0,.408,.022,.413,32)
   return {badge,cap}
 }
-// Жёлтая посылка: ею Паша бьёт снизу в подбородок.
+// Жёлтая посылка: картон, скотч, наклейка с адресом. Паша держит её на ладони и бьёт крышкой снизу в подбородок,
+// а дальше она летит сама: вверх, кувырком и на пол.
 export function packet(root,side){
-  const g=group(root);g.visible=false
-  box(g,0xffcc00,0,0,0,.56,.4,.46,.03);box(g,0xf2b800,0,.0,0,.565,.41,.09,.02)
-  for(const s of [-1,1])lettering(g,'dhl',side,0,-.02,s*.233,.5,.17).rotation.y=s<0?pi:0
+  const g=group(root),LOW=.25,GRAVITY=9.8;g.visible=false
+  box(g,0xffcc00,0,0,0,.56,.42,.46,.04);box(g,0xe9a820,0,0,0,.567,.427,.095,.04)
+  for(const s of [-1,1]){lettering(g,'dhl',side,0,.055,s*.2312,.44,.151).rotation.y=s<0?pi:0;lettering(g,'waybill',side,s*.13,-.115,s*.2312,.22,.0756).rotation.y=s<0?pi:0}
+  const top=lettering(g,'waybill',side,.0,.2142,.13,.34,.117);top.rotation.x=-pi/2
+  const from=new T.Vector3(),turn=new T.Quaternion(),spin=new T.Quaternion(),axle=new T.Vector3(.45,.2,-1).normalize();let gone=-9,kick=0
+  // a — секунда удара или −1, grip — ближняя рука. Сбили раньше удара — посылка просто падает.
+  g.userData.carry=(t,a,grip)=>{
+    if(a>=0&&a<.21){
+      const k=1.2*smooth(a/.045)+.001,dent=.2*Math.exp(-(((a-.17)/.025)**2));g.visible=true
+      g.scale.set(k*(1+.5*dent),k*(1-dent),k*(1+.5*dent));grip.put(g,{at:[0,-.21,0],axis:[0,1,0]});from.copy(g.position);turn.copy(g.quaternion);gone=t;kick=a>.14?6.4:1;return
+    }
+    const u=t-gone,land=(kick+Math.sqrt(kick*kick+4*GRAVITY*Math.max(0,from.y-LOW)))/(2*GRAVITY),old=Math.max(0,u-land)
+    g.visible=u>=0&&old<.26;if(!g.visible)return
+    g.position.set(from.x-.5*u,old?LOW+2.4*old-GRAVITY*old*old:from.y+kick*u-GRAVITY*u*u,from.z+.9*u)
+    g.quaternion.copy(spin.setFromAxisAngle(axle,-(kick>2?11:4)*Math.min(u,land)-3*old)).multiply(turn);g.scale.setScalar(1.2*(1-smooth((old-.1)/.16))+.001)
+  }
   return g
 }
 function spill(base,bag,side){
@@ -178,10 +205,11 @@ function spill(base,bag,side){
     }
   }
 }
-// Забор, через который лезут Паша и Юля. x — где он стоит относительно Паши в начале приёма, top — верх перекладины.
-export const fence={x:-.4,top:2.04}
+// Забор, через который лезут Паша и Юля. x — где он стоит относительно Паши в начале приёма, top — верх досок.
+// Стоит он наискосок (TILT), run — куда идёт вдоль него ближний край. grip — за какие доски держится каждая рука: место от середины забора.
+const TILT=.6,run=[Math.cos(TILT),0,Math.sin(TILT)],board=(u,y)=>[u*run[0],y,u*run[2]]
+export const fence={x:-.4,top:2.04,run,grip:{R:board(.16,1.91),L:board(-.38,1.93)}}
 // Дворовый забор: ближний край короткий, чтобы не закрывать бойцов, дальний уходит вглубь арены.
-const TILT=.6
 function planks(base,side){
   const g=group(base),wood=[0xd58743,0xa9582a,0xc27336,0xb86a30],near=.66,far=-3.05,mid=(near+far)/2,long=near-far
   g.rotation.y=-TILT

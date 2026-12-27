@@ -1,6 +1,6 @@
 // Вовико: медвежья фигура в мохнатой куртке. Всё из гладких оболочек, коробок здесь нет. Фотографии не загружаются.
 import {T,pi,clamp,smooth,paint,lit,group,mesh,ball,texture} from './model.js'
-import {curve,surface,pile,mane,eye,brow,nose,mouth,yell,blush,dice} from './sculpt.js'
+import {curve,surface,pile,mane,eye,arch,nose,mouth,yell,blush,dice} from './sculpt.js'
 import {limb} from './body.js'
 import {fuse} from './kit.js'
 
@@ -8,7 +8,7 @@ const {lerp}=T.MathUtils
 export const skin=0xefb491
 export const figure={shoulder:[.47,.69],hips:.21,head:[1.321,1],neck:0,arm:.56,hand:.95,shoe:.98,crouch:.75}
 const white=0xfffcf4,red=paint(0xd2304c,.62,.02),wine=0x8e1a36,onyx=0x15151d
-const silver=paint(0xceced2,.26,.56),pants=paint(0x2b2a35,.82,.02),under=paint(0x4b4748,.95,0)
+const silver=paint(0xceced2,.26,.56),pants=paint(0x2b2a35,.82,.02),under=paint(0x474a55,.95,0)
 
 /* ---------- лепка ---------- */
 // Плавная кривая через ряды чисел: t от 0 до 1.
@@ -148,12 +148,14 @@ function hood(phi,v,off=0,k=1){
 }
 function hooded(head){
   const at=(p,v)=>vec(hood(p,v)),normal=(p,v)=>{const e=.01,x=at(p+e,v).sub(at(p-e,v)),y=at(p,Math.min(1,v+e)).sub(at(p,Math.max(.002,v-e)));return x.cross(y).normalize()}
-  skinOf(head,under,44,26,(u,v)=>hood(-u*2*pi,v),true)
+  skinOf(head,under,44,26,(u,v)=>hood(u*2*pi,v,-.04*smooth((1-v)*5)),true) // видна снаружи: между прядями тёмная основа меха, а не красная подкладка; утоплена, чтобы не протыкала мех
   // Подкладка и красный капюшон худи между мехом и лицом.
   skinOf(head,red,44,12,(u,v)=>{const p=-u*2*pi,[x,y,z]=hood(p,.62+.38*v,0,.93);return [x,y,z+.03]},true)
   const ring=(k,z,r,col)=>{const o=new T.CatmullRomCurve3(Array.from({length:22},(_,j)=>{const [x,y,q]=hood(j/22*2*pi,1,0,k);return new T.Vector3(x,y,q+z)}),true);return mesh(head,new T.TubeGeometry(o,60,r,10,true),col,0,0,0)}
   ring(.885,.045,.075,red);ring(.835,.1,.02,wine);ring(1,.0,.085,under)
   tufts(head,...tiles(24,72,(u,v)=>{const w=.05+.95*Math.sqrt(v),p=u*2*pi,n=normal(p,w);return {p:at(p,w),n,to:at(p,Math.max(.0,w-.08)).sub(at(p,w)).add(new T.Vector3(0,-.06,0)),size:.7+.4*w}}),{long:.18,wide:.056})
+  // Макушка капюшона сзади: здесь ряды сходятся, поэтому мех кладём погуще и чешем вниз, поверх самой середины.
+  tufts(head,...tiles(11,34,(u,v)=>{const w=.015+.46*Math.sqrt(v),p=u*2*pi+w*2,n=normal(p,w);return {p:at(p,w).addScaledVector(n,.045*Math.exp(-(((w-.28)/.1)**2))),n,to:at(p,w+.08).sub(at(p,w)).multiplyScalar(2.2*v).add(new T.Vector3(0,-.16,0)),size:1.05}}),{long:.19,wide:.066,seed:57})
   // Опушка: густой венчик вокруг лица, смотрит наружу.
   tufts(head,...tiles(9,70,(u,v)=>{
     const p=u*2*pi,c=vec(hood(p,1)),out=new T.Vector3(Math.cos(p),Math.sin(p),0).normalize(),a=lerp(-.7,2.5,v),n=new T.Vector3(0,0,1).multiplyScalar(Math.cos(a)).addScaledVector(out,Math.sin(a)).normalize()
@@ -281,7 +283,7 @@ function portrait(head,side){
   pile(jaw,5600,.034,hairs,[0,-.7,.02])
   for(const s of [-1,1]){
     eyes.push(eye(head,face,s,{x:.172,y:-.022,turn:.386,w:.112,h:.086,open:.3,low:.52,tilt:.02,skin,lid:0xe2a07d,iris:0x6d5742,size:.06,lash:.008}))
-    brow(head,face,s,{col:0x72503a,from:[.07,.088],peak:[.22,.118],to:[.325,.07],thick:.03})
+    arch(head,face,s,{col:0x72503a,from:[.07,.088],peak:[.22,.118],to:[.325,.07],thick:.03})
     const lip=surface(head,hair,16,6,(w,v)=>{const u=s>0?w:1-w,x=u*.17,y=-.216-.05*(u*1.05)**2+.05*(v-.5)*(1.15-.35*u);return face(s*x,y,.004+.016*Math.sin(pi*v))})
     pile(lip,560,.028,hairs,[s*.5,-.7,.05])
   }
@@ -293,7 +295,7 @@ function portrait(head,side){
   // Рот спокойный, уголки чуть вниз.
   mouth(head,face,{y:-.268,w:.115,curve:-.012,upper:.02,lower:.032,bow:.006,lips:0xc4796b,line:0x6b3a32,puff:.014})
   yell(head,face,{y:-.29,w:.1,h:.092,lips:0xc4796b})
-  const {mouth:calm,shout}=head.userData;Object.assign(whole.userData,{mouth:calm,shout,grin})
+  const {mouth:calm,shout}=head.userData;Object.assign(whole.userData,{mouth:calm,shout,grin,brows:head.userData.brows})
   // Русые волосы выбиваются из-под кепки.
   const curls=mane(),tone=[0x5f412c,0x8a6442,0xb08657]
   for(const s of [-1,1])for(let j=0;j<4;j++)curls.lock({points:[[s*(.36+.02*j),.25,.29-.07*j],[s*(.44+.012*j),.13,.27-.06*j],[s*(.465+.01*j),-.01,.24-.055*j],[s*(.47+.016*j),-.12-.03*(j%2),.25-.06*j]],r:.05,flat:.5,colors:tone,curl:.025,turns:1,phase:j,rings:12,tip:.15})
@@ -335,7 +337,7 @@ export function coatLimbs(body,arm,hand,s){
     const pad=mesh(collar,new T.TorusGeometry(.142,.047,12,30),paint(onyx,.5,.05),0,0,0);pad.rotation.x=pi/2
     leg.at(.86,collar);return leg
   }
-  hand.userData.prop=bottle(hand)
+  hand.userData.prop=bottle(hand) // в кулак её пересаживает fighters.js
   const r=[[-.26,.17],[0,.215],[.1,.24],[.28,.246],[.5,.226],[.68,.244],[.79,.236],[.87,.196],[.89,.15]]
   const thick=y=>{let k=1;while(k<r.length-1&&y>r[k][0])k++;const a=r[k-1],b=r[k];return lerp(a[1],b[1],smooth((y-a[0])/(b[0]-a[0])))}
   const bend=limb(body,{r:[...r,[1,.12]],parts:[{to:.89,mat:under},{from:.86,to:.985,mat:red,r:[[.86,.16],[.9,.17],[.96,.165],[.985,.13]]},{from:.91,to:.92,mat:wine,r:[[.91,.176],[.92,.176]]},{from:.945,to:.955,mat:wine,r:[[.945,.173],[.955,.173]]},{from:.96,mat:skin,r:[[.96,.108],[1,.1]]}]})

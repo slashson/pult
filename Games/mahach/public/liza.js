@@ -20,8 +20,8 @@ function portrait(head){
   head.userData.eyes=[]
   for(const s of [-1,1]){
     // Тяжёлые веки, тёмные ресницы.
-    head.userData.eyes.push(eye(head,face,s,{x:.19,y:.0,w:.134,h:.106,open:.44,low:.6,tilt:.1,skin,lid:s<0?0x9c6a86:0xd9a58c,iris:0x6d6350,size:.07,lash:.015}))
-    brow(head,face,s,{col:0x3f2d22,from:[.075,.135+.02*s],peak:[.25,.196+.02*s],to:[.36,.13+.01*s],thick:.03})
+    head.userData.eyes.push(eye(head,face,s,{x:.19,y:.0,w:.134,h:.106,open:.44,low:.6,tilt:.1,skin,melt:true,lid:s<0?0x9c6a86:0xd9a58c,iris:0x6d6350,size:.07,lash:.015}))
+    brow(head,face,s,{col:0x3f2d22,from:[.075,.135+.02*s],peak:[.25,.196+.02*s],to:[.36,.13+.01*s],thick:.03,round:true})
     ear(head,skin,s,.455,-.03,-.02)
     ball(head,steel,s*.475,-.15,.02,.016);ball(head,steel,s*.487,-.115,.0,.013)
   }

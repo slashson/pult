@@ -1,12 +1,12 @@
 // Павел DHL и Юля Твикс: тело, одежда, волосы и обувь лепятся гладкими поверхностями, без коробок и труб.
 // Боевых чисел здесь нет, только вид. Реквизит (забор, посылка, сумка) остался в portraits.js.
-import {T,pi,clamp,smooth,group,mesh,paint,lit,texture,ball,box,hoop} from './model.js'
-import {eye,brow,nose,mouth,ear,yell,mane,curve,dice} from './sculpt.js'
+import {T,pi,clamp,smooth,group,mesh,paint,lit,texture,ball,box,tube,hoop} from './model.js'
+import {eye,brow,mouth,ear,yell,curve,dice} from './sculpt.js'
 
 const lerp=T.MathUtils.lerp,bump=(x,at,wide)=>Math.exp(-(((x-at)/wide)**2))
-export const skin=0xf2ab85
+export const skin=0xf8bd9e
 // Фигуры: Павел широк в плечах и подтянут, Юля в бёдрах шире, чем в плечах. Шею оба лепят сами.
-export const figure={shoulder:[.455,.7],hips:.21,head:[1.5,.9],neck:0,hand:.86,shoe:.93,skin}
+export const figure={shoulder:[.455,.7],hips:.21,head:[1.5,.9],neck:0,hand:.86,shoe:.93,skin,nail:0xffdccb}
 export const friendFigure={shoulder:[.42,.68],hips:.215,head:[1.49,.92],neck:0,hand:.7,shoe:.84,finger:1.05,slim:.88}
 const ink=0x1b1a2c,white=0xfffaf0,red=0xc51a32,yellow=0xffc42c
 
@@ -45,10 +45,10 @@ function bands(list,shine){
   return striped.get(key)
 }
 
-// Рука или нога одной гладкой кривой. Место на ней: 0 плечо, 1 локоть, 2 кисть, посередине мягкий сгиб.
+// Рука или нога одной гладкой кривой. Место на ней: 0 плечо, 1 локоть, 2 кисть, посередине мягкий сгиб. Меньше нуля — корень: он уходит внутрь тела, к точке root.
 // Оболочка — это [от, до, радиус(место, угол)]: угол 0 смотрит наружу локтя или колена, пи — внутрь сгиба.
-const d1=new T.Vector3(),d2=new T.Vector3(),q0=new T.Vector3(),q1=new T.Vector3(),TT=new T.Vector3(),NN=new T.Vector3(),PP=new T.Vector3()
-export function limb(root,shells,{soft=.42,flex=.1,at:grow=.55}={}){
+const d0=new T.Vector3(),d1=new T.Vector3(),d2=new T.Vector3(),q0=new T.Vector3(),q1=new T.Vector3(),TT=new T.Vector3(),NN=new T.Vector3(),SS=new T.Vector3(),PP=new T.Vector3(),turnTo=new T.Quaternion()
+export function limb(root,shells,{soft=.42,flex=.1,at:grow=.55,joint=.3}={}){
   const side=new T.Vector3(0,0,1),parts=shells.map(({mat,from,to,rings=16,sides=16,r})=>{
     const rest=[],turn=[],uv=[],index=[],h=.004
     for(let j=0;j<=rings;j++)for(let i=0;i<=sides;i++){
@@ -61,9 +61,19 @@ export function limb(root,shells,{soft=.42,flex=.1,at:grow=.55}={}){
     const m=mesh(root,geo,mat,0,0,0);m.frustumCulled=false
     return {geo,rest:new Float32Array(rest),turn:new Float32Array(turn),row:sides+1}
   })
-  let bent=0
-  // Ставит PP, TT, NN для места t.
+  let bent=0,rooted=false,bone=1
+  // Ставит PP, TT, NN, SS для места t.
   const frame=(a,b,c,t)=>{
+    SS.copy(side)
+    if(rooted&&t<joint){
+      // Сустав: ось из глубины тела плавно поворачивает в плечо, поэтому рукав не торчит за спиной шаром.
+      if(t<=-joint){PP.copy(a).addScaledVector(d0,t*bone);TT.copy(d0)}
+      else{
+        const u=(t+joint)/(2*joint);q0.copy(a).addScaledVector(d0,-joint*bone);q1.copy(a).addScaledVector(d1,joint*bone)
+        PP.copy(q0).multiplyScalar((1-u)**2).addScaledVector(a,2*u*(1-u)).addScaledVector(q1,u*u);TT.copy(d0).lerp(d1,u).normalize()
+      }
+      turnTo.setFromUnitVectors(d1,TT);NN.crossVectors(d1,side).normalize().applyQuaternion(turnTo);SS.applyQuaternion(turnTo);return
+    }
     if(t<=1-soft){PP.copy(b).sub(a).multiplyScalar(t).add(a);TT.copy(d1)}
     else if(t>=1+soft){PP.copy(c).sub(b).multiplyScalar(t-1).add(b);TT.copy(d2)}
     else{
@@ -72,15 +82,16 @@ export function limb(root,shells,{soft=.42,flex=.1,at:grow=.55}={}){
     }
     NN.crossVectors(TT,side).normalize()
   }
-  const set=(a,b,c)=>{
-    d1.subVectors(b,a).normalize();d2.subVectors(c,b).normalize();P.crossVectors(d1,d2);bent=P.length()*.5+(1-d1.dot(d2))*.25
+  const set=(a,b,c,inner)=>{
+    d1.subVectors(b,a);bone=d1.length()||1;d1.divideScalar(bone);rooted=!!inner;if(inner)d0.subVectors(a,inner).normalize()
+    d2.subVectors(c,b).normalize();P.crossVectors(d1,d2);bent=P.length()*.5+(1-d1.dot(d2))*.25
     if(P.lengthSq()>1e-4)side.copy(P).normalize()
     else{side.addScaledVector(d1,-side.dot(d1));if(side.lengthSq()<1e-4)side.set(-d1.y,d1.x,.01);side.normalize()}
     for(const {geo,rest,turn,row} of parts){
-      const {position,normal}=geo.attributes,p=position.array,n=normal.array,{x:sx,y:sy,z:sz}=side
+      const {position,normal}=geo.attributes,p=position.array,n=normal.array
       for(let k=0;k<rest.length;){
         const t=rest[k];frame(a,b,c,t)
-        const {x:px,y:py,z:pz}=PP,{x:nx,y:ny,z:nz}=NN,{x:tx,y:ty,z:tz}=TT,swell=1+flex*bent*bump(t,grow,.3),pinch=swell*(1-.3*bent*bump(t,1,.3))
+        const {x:px,y:py,z:pz}=PP,{x:nx,y:ny,z:nz}=NN,{x:sx,y:sy,z:sz}=SS,{x:tx,y:ty,z:tz}=TT,swell=1+flex*bent*bump(t,grow,.3),pinch=swell*(1-.3*bent*bump(t,1,.3))
         for(let i=0;i<row;i++,k+=3){
           const u=rest[k+1],x=u*(u<0?pinch:swell),y=rest[k+2]*swell,e=turn[k],f=turn[k+1],g=turn[k+2]
           p[k]=px+nx*x+sx*y;p[k+1]=py+ny*x+sy*y;p[k+2]=pz+nz*x+sz*y
@@ -101,31 +112,35 @@ const radius=(...points)=>{
 }
 
 // ———————————————————————— Голова Павла ————————————————————————
-const skull=spline([[-.57,0,0,.11],[-.552,.13,.125,.115],[-.495,.25,.235,.09],[-.4,.352,.345,.05],[-.27,.42,.425,.018],[-.1,.458,.47,0],[.08,.47,.486,-.002],[.24,.46,.482,-.006],[.37,.42,.438,-.01],[.475,.335,.35,-.012],[.55,.21,.22,-.012],[.582,0,0,-.012]])
+// Лицо по кадрам, что прислал Вова: длинный прямой нос, густые почти прямые брови над самыми глазами, карие глаза, мягкая широкая челюсть, улыбка сомкнутыми губами.
+const skull=spline([[-.59,0,0,.125],[-.574,.13,.115,.13],[-.52,.245,.225,.112],[-.43,.322,.325,.076],[-.31,.38,.398,.042],[-.15,.43,.45,.012],[.03,.452,.476,0],[.2,.453,.484,-.006],[.35,.42,.444,-.01],[.47,.337,.354,-.012],[.55,.21,.22,-.012],[.582,0,0,-.012]])
 const ladder=Array.from({length:241},(_,k)=>skull(k/240))
 function skullAt(y){let a=0,b=240;while(b-a>1){const m=(a+b)>>1;ladder[m][0]<=y?a=m:b=m}const p=ladder[a],q=ladder[b],t=clamp((y-p[0])/(q[0]-p[0]||1));return p.map((v,k)=>lerp(v,q[k],t))}
-// Рельеф лица: скулы от улыбки, подбородок с ямочкой, надбровья, глазницы, виски.
+// Рельеф лица: щёки, круглый подбородок с ямкой под губой, губы чуть вперёд, надбровья, глазницы, виски.
 function relief(x,y){
   const a=Math.abs(x)
-  return .03*bump(a,.27,.1)*bump(y,-.1,.1)+.032*bump(a,.05,.11)*bump(y,-.45,.075)-.012*bump(a,0,.02)*bump(y,-.455,.05)
-    +.016*bump(a,.17,.14)*bump(y,.15,.045)-.016*bump(a,.42,.07)*bump(y,.2,.12)-.012*bump(y,-.33,.04)*bump(a,.1,.12)
+  return .022*bump(a,.26,.1)*bump(y,-.13,.1)+.04*bump(a,0,.13)*bump(y,-.49,.075)-.016*bump(a,0,.13)*bump(y,-.405,.03)+.018*bump(a,0,.15)*bump(y,-.3,.075)
+    +.022*bump(a,.15,.16)*bump(y,.235,.045)-.022*bump(a,.19,.09)*bump(y,.1,.075)-.018*bump(a,.41,.07)*bump(y,.26,.12)-.01*bump(a,.235,.022)*bump(y,-.27,.05)
 }
 const face=(x,y,out=0)=>{const [,w,d,z]=skullAt(y);return [x,y,z+d*Math.sqrt(Math.max(0,1-(x/w)**2))+relief(x,y)+out]}
 // Где начинаются волосы: ровный лоб, угол у виска, бачок, дуга над ухом и линия на шее.
-const edge=spline([[.375],[.385],[.37],[.27],[.02],[-.1],[.1],[-.02],[-.22],[-.28],[-.29]])
+const edge=spline([[.39],[.4],[.385],[.29],[.05],[-.04],[.17],[.06],[-.18],[-.27],[-.29]])
 const hairline=a=>edge(Math.abs(a)/pi)[0]
+// Место на развёртке кожи для точки лица: им же красим нос, чтобы шва не было.
+const spotUV=(x,y)=>{const [,w]=skullAt(y);return [Math.asin(Math.max(-1,Math.min(1,x/w)))/(2*pi)+.5,(y+.59)/1.172]}
 let headSkin
 // Кожа с румянцем, тенью щетины и плавным переходом стрижки: от кожи у уха до тёмных волос наверху.
 function complexion(){
   return headSkin??=new T.MeshStandardMaterial({roughness:.52,metalness:0,map:texture((c,w,h)=>{
-    const img=c.createImageData(w,h),base=new T.Color(skin),mix=new T.Color(),hot=new T.Color(0xe87a5c),shadeOf=new T.Color(0xb98468),hair=new T.Color(0x3c281f),rand=dice(311)
+    const img=c.createImageData(w,h),base=new T.Color(skin),mix=new T.Color(),hot=new T.Color(0xec7f68),shadeOf=new T.Color(0xb57a62),hair=new T.Color(0x3d2b22),rand=dice(311)
     const css=col=>col.clone().convertLinearToSRGB?.()??col
     for(let j=0;j<h;j++)for(let i=0;i<w;i++){
-      const a=(i/w-.5)*2*pi,y=.58-1.15*j/h,front=Math.max(0,Math.cos(a)),x=Math.sin(a)*.46,b=Math.abs(x)
-      mix.copy(base).lerp(hot,front*(.34*bump(b,.27,.11)*bump(y,-.12,.1)+.16*bump(b,0,.09)*bump(y,-.1,.07))+.12*bump(y,.0,.12)*bump(Math.abs(a),1.57,.25))
-      const jaw=front>.05?smooth((-.2-y)/.12)*(1-.6*bump(b,0,.13)*bump(y,-.25,.08))+.6*bump(y,-.175,.03)*smooth((.2-b)/.08):smooth((-.12-y)/.2)*.4
-      mix.lerp(shadeOf,.3*jaw)
-      const line=hairline(a),away=clamp((Math.abs(a)-.8)/.35),k=lerp(smooth((y-line)/.03),smooth((y-line)/.36)*.94+.06*smooth((y-line)/.02),away)
+      const a=(i/w-.5)*2*pi,y=.582-1.172*j/h,front=Math.max(0,Math.cos(a)),x=Math.sin(a)*skullAt(y)[1],b=Math.abs(x)
+      // Румянец на щеках, розовый нос, тени под бровью, у крыльев носа и складки от улыбки, лёгкая щетина.
+      mix.copy(base).lerp(hot,front*(.5*bump(b,.27,.12)*bump(y,-.1,.11)+.5*bump(b,0,.08)*bump(y,-.13,.1))+.35*bump(y,.02,.16)*bump(Math.abs(a),1.5,.22))
+      const fold=.235+.35*(y+.22),jaw=front>.05?smooth((-.26-y)/.14)*(1-.7*bump(b,0,.17)*bump(y,-.32,.07))+.4*bump(y,-.235,.03)*smooth((.17-b)/.08):smooth((-.16-y)/.2)*.4
+      mix.lerp(shadeOf,clamp(.2*jaw+front*(.5*bump(b,fold,.014)*bump(y,-.235,.075)+.3*bump(b,.1,.045)*bump(y,.14,.06)+.22*bump(b,.19,.11)*bump(y,.185,.03)+.3*bump(b,0,.09)*bump(y,-.408,.022)+.12*bump(b,.2,.09)*bump(y,.0,.025))))
+      const line=hairline(a),away=clamp((Math.abs(a)-.8)/.35),k=lerp(smooth((y-line)/.03),smooth((y-line)/.22)*.94+.06*smooth((y-line)/.02),away)
       mix.lerp(hair,k*(.86+.14*rand()))
       const o=4*(j*w+i),s=css(mix);img.data[o]=255*s.r;img.data[o+1]=255*s.g;img.data[o+2]=255*s.b;img.data[o+3]=255
     }
@@ -133,67 +148,91 @@ function complexion(){
     // Короткие волоски на выбритых висках и затылке.
     for(let k=0;k<9000;k++){
       const a=(rand()-.5)*2*pi,line=hairline(a),y=line+rand()**1.4*.5;if(y>.5)continue
-      const X=(a/(2*pi)+.5)*w,Y=(.58-y)/1.15*h;c.strokeStyle=rand()<.7?'#2a1a14':'#7a5744';c.globalAlpha=.1+.4*smooth((y-line)/.3);c.lineWidth=1
+      const X=(a/(2*pi)+.5)*w,Y=(.582-y)/1.172*h;c.strokeStyle=rand()<.7?'#2a1a14':'#7a5744';c.globalAlpha=.1+.4*smooth((y-line)/.3);c.lineWidth=1
       c.beginPath();c.moveTo(X,Y);c.lineTo(X+(a>0?-1:1)*2*rand(),Y+3+3*rand());c.stroke()
     }
   },1024,512)})
 }
-// Волосы сверху: короткие, широкими прядями зачёсаны от макушки вперёд, чёлка чуть приподнята.
-function crop(head){
-  const C=[0,.07,-.012],R=[.462,.512,.478],dir=new T.Vector3(),rand=dice(53),m=mane(),dark=0x2b1b14,mid=0x3f2a1f,tip=0x5c4131
-  const land=(p,up)=>{dir.set(...p.map((x,k)=>(x-C[k])/R[k])).normalize();return dir.toArray().map((x,k)=>C[k]+x*(R[k]+up))}
-  const rim=a=>1.03-.07*Math.max(0,Math.cos(a)),spot=(a,t,up=0)=>land([R[0]*Math.sin(t)*Math.sin(a),C[1]+R[1]*Math.cos(t),C[2]+R[2]*Math.sin(t)*Math.cos(a)],up)
-  m.cap((u,v)=>{const a=(u-.5)*2*pi,t=(1-v)*rim(a);return spot(a,t,.036*smooth((1-t/rim(a))*4)-.004)},[dark,dark,mid],56,12)
-  const lock=(points,r,flat=.42)=>m.lock({points,r,flat,colors:[dark,mid,tip],rings:14,sides:9,tip:.04,root:.45,centre:[0,-.02,-.05]})
-  // Затылок: от макушки вниз.
-  for(let j=0;j<15;j++){const a=pi+(j-7)*.3,k=.9+.2*rand(),at=(t,up)=>spot(a+.12*(t-.4),t,up);lock([at(.22,.02),at(.5,.05),at(.8*k,.058),at(1.12*k,.022)],.068*k)}
-  // Верх рядами: каждый следующий ряд ближе ко лбу и ложится под кончики предыдущего.
-  const side=(x,z)=>{const y=1-(x/R[0])**2-(z/R[2])**2;return [x,C[1]+R[1]*Math.sqrt(Math.max(.02,y)),C[2]+z]}
-  for(const [z0,wide,n,full] of [[.17,.37,9,.27],[.0,.41,10,.33],[-.17,.4,9,.36],[-.3,.3,6,.36]])for(let j=0;j<n;j++){
-    const f=(j+.5)/n*2-1,x=f*wide+.025*(rand()-.5),k=.88+.26*rand(),z=z0-.1*f*f+.05*(rand()-.5),drift=.05+.07*(rand()-.5),steep=smooth((Math.abs(f)-.6)/.4)
-    // Стрижка короткая: прядь кончается у линии роста волос.
-    let long=full;while(long>.1&&side(x*1.12,z+long*k)[1]<.24-.06*steep)long-=.01
-    const at=(d,up)=>land(side(Math.max(-.45,Math.min(.45,x*(1+.12*d/long)+drift*d)),Math.min(.44,z+d)),up),end=at(long*k,.075-.02*steep);if(z0>.1)end[1]+=.035*(1-steep)
-    lock([at(-.04,.0),at(long*.3,.045),at(long*.68*k,.07-.02*steep),end],(.064-.008*steep)*k)
-  }
-  // Нормали тянем наружу от головы: пряди освещены как одна шапка. Контровой свет на тёмных волосах слабее: иначе у второго игрока они синеют.
-  const hair=m.build(head),{position,normal}=hair.geometry.attributes,n=new T.Vector3(),out=new T.Vector3()
-  for(let j=0;j<position.count;j++){out.fromBufferAttribute(position,j).sub(P.set(0,-.02,-.02)).normalize();n.fromBufferAttribute(normal,j).lerp(out,.62).normalize();normal.setXYZ(j,n.x,n.y,n.z)}
-  hair.material=matte??=Object.assign(new T.MeshStandardMaterial({map:hair.material.map,vertexColors:true,side:T.DoubleSide,roughness:1,metalness:0,emissive:0x2a1a12,emissiveIntensity:.35}),{userData:{rim:.16}})
-  return hair
+// ———————————————————————— Шапка ————————————————————————
+// Вязаная шапка с двумя линзами на отвороте, как на кадрах Вовы: спереди у самых бровей, над ушами, сзади до затылка.
+const brim=spline([[.352],[.35],[.33],[.285],[.225],[.17],[.115],[.07],[.045],[.035],[.035]]),brimAt=a=>brim(Math.abs(a)/pi)[0]
+const RIBS=44,CROWN=.73
+// Точка шапки: a — вокруг головы, y — высота, out — толщина. Ниже .2 облегает голову, выше — купол.
+function knit(a,y,out=0,rib=1){
+  const [,w,d,z]=skullAt(Math.min(y,.2)),s=clamp((y-.2)/(CROWN-.2)),dome=(1-s**2.3)**.5,r=.034+out+rib*.0085*Math.abs(Math.cos(a*RIBS/2))**.7*smooth(dome*2.4)
+  return [(w+.034)*dome*Math.sin(a)+(r-.034)*Math.sin(a),y+(r-.034)*(1-dome),z+(d+.034)*dome*Math.cos(a)+(r-.034)*Math.cos(a)]
 }
-let matte
-export function head(root){
-  sheet(root,complexion(),72,54,(u,v)=>{
-    const a=(u-.5)*2*pi,[y,w,d,z]=skullAt(lerp(-.57,.582,.5-.5*Math.cos(pi*v))),x=w*Math.sin(a),c=Math.cos(a)
-    return [x,y,z+d*c+(c>0?relief(x,y)*smooth(c*3):-.05*bump(y,-.36,.17)*c*c)]
-  },(u,v,p)=>[u,(p[1]+.57)/1.15])
-  root.userData.face=face
-  const eyes=root.userData.eyes=[],brows=root.userData.brows=[],dark=0x3a261e,tone=paint(skin,.52,0)
+let wool,glass
+function beanie(head){
+  wool??=new T.MeshStandardMaterial({roughness:.95,metalness:0,map:texture((c,w,h)=>{
+    const rand=dice(19);c.fillStyle='#868b68';c.fillRect(0,0,w,h)
+    // Рубчик: светлая дорожка петель, тёмная бороздка между ними.
+    const g=c.createLinearGradient(0,0,w,0);g.addColorStop(0,'#4a4f38');g.addColorStop(.2,'#777c5b');g.addColorStop(.5,'#9da17d');g.addColorStop(.8,'#777c5b');g.addColorStop(1,'#4a4f38');c.fillStyle=g;c.fillRect(0,0,w,h)
+    for(let j=0;j<16;j++)for(const s of [-1,1]){c.strokeStyle=rand()<.5?'#5d6442':'#b7bd92';c.globalAlpha=.32+.2*rand();c.lineWidth=2.4;c.beginPath();c.moveTo(w*(.5+s*.03),(j+.95)*h/16);c.quadraticCurveTo(w*(.5+s*.24),(j+.7)*h/16,w*(.5+s*.27),(j+.1)*h/16);c.stroke()}
+  },64,256)});wool.map.wrapS=wool.map.wrapT=T.RepeatWrapping;wool.userData.rim=.45
+  const loops=(u,v,[,y])=>[(u-.5)*RIBS+.5,y*2.1]
+  const all=group(head)
+  sheet(all,wool,RIBS*4,22,(u,v)=>{const a=(u-.5)*2*pi,y0=brimAt(a)+.12;return knit(a,lerp(y0,CROWN,Math.sin(v*pi/2)))},loops)
+  // Отворот: снаружи поверх купола, края завёрнуты внутрь.
+  sheet(all,wool,RIBS*4,14,(u,v)=>{const a=(u-.5)*2*pi,k=Math.sin(pi*clamp(v))**.35;return knit(a,brimAt(a)+.262*v-.006*Math.cos(v*pi),-.022+.046*k,k)},loops)
+  // Линзы: чёрные капли на отвороте, шире к виску.
+  glass??=paint(0x0c0f12,.16,.25)
   for(const s of [-1,1]){
-    ear(root,tone,s,.468,-.035,-.01,1.14)
-    eyes.push(eye(root,(x,y,o)=>face(x,y,o-.017),s,{x:.182,y:.022,turn:.36,w:.122,h:.098,open:.66,low:.6,tilt:.08,skin,lid:0xf0a780,iris:0x6d7258,size:.066,px:.004,lash:.01}))
-    const hinge=group(root,s*.2,.17,0);brows.push(hinge)
-    brow(hinge,(x,y,o)=>{const p=face(x,y+.17,o+.008);return [p[0]-s*.2,y,p[2]]},s,{col:dark,from:[.068,-.022],peak:[.24,.026],to:[.35,-.03],thick:.036,depth:.026})
+    const spot=(t,k,out)=>{const c=Math.cos(t),n=Math.sin(t),y=.478+k*n*(.116+.018*c)-.02*k*c,x=.208+k*.158*c,w=skullAt(.2)[1]+.034;return knit(s*Math.asin(Math.min(.98,x/w/.97)),y,out,0)}
+    sheet(all,glass,40,9,(u,v)=>{const k=lerp(1,.0,v);return spot(s*u*2*pi,k,.03+.026*Math.sqrt(1-k*k))})
+    const rim=new T.CatmullRomCurve3(Array.from({length:28},(_,j)=>new T.Vector3(...spot(j/28*2*pi,1.02,.03))),true)
+    mesh(all,new T.TubeGeometry(rim,72,.0145,8,true),paint(0x17191a,.5,0),0,0,0)
+    // Блик, чтобы читалось стекло.
+    sheet(all,lit(0x5d6a72),14,3,(u,v)=>{const t=lerp(.62,1.25,u)*pi;return spot(t,lerp(.6,.6+.17*Math.sin(u*pi),v),.05)})
   }
-  nose(root,face,tone,{top:.05,end:-.16,tip:.112,wide:.094,bridge:.014,round:.058})
-  mouth(root,face,{y:-.212,w:.232,curve:.058,gap:.092,teeth:.062,upper:.018,lower:.028,bow:.003,lips:0xc06a5e,inner:0x5a1f2b})
-  // Ямочки в уголках улыбки.
-  for(const s of [-1,1])curve(root.userData.mouth,0xd98a69,[[s*.247,-.128],[s*.262,-.155],[s*.256,-.185]].map(([x,y])=>face(x,y,-.004)),.007)
-  yell(root,face,{y:-.255,w:.142,h:.122,lips:0xc06a5e})
-  return {hair:crop(root)}
+  return all
+}
+// Нос: прямая длинная спинка от бровей, широкий кончик, крылья. Красим той же развёрткой, что и лицо.
+function beak(root){
+  const TOP=.2,END=-.2,out=spline([[.0,.0],[.12,.014],[.3,.05],[.5,.088],[.68,.128],[.8,.15],[.89,.144],[.96,.1],[1,.02]]),half=spline([[0,.075],[.2,.056],[.45,.056],[.66,.07],[.82,.094],[.92,.094],[1,.066]])
+  const rows=Array.from({length:61},(_,k)=>[out(k/60),half(k/60)]),look=(c,v)=>{let k=0;while(k<59&&rows[k+1][c][0]<v)k++;const [a,p]=rows[k][c],[b,q]=rows[k+1][c];return lerp(p,q,clamp((v-a)/(b-a||1)))}
+  sheet(root,complexion(),24,34,(u,v)=>{
+    const a=u*2-1,t=1-v,x=a*look(1,t),y=lerp(TOP,END,t),b=Math.abs(a),tip=smooth((t-.55)/.25),c=Math.max(0,Math.cos(a*pi/2)),foot=smooth(c*2.6)
+    const wing=.052*bump(b,.74,.2)*bump(t,.87,.1)-.012*bump(b,.47,.1)*bump(t,.86,.08)
+    const [,,z]=face(x,y)
+    return [x,y-.02*tip*c,z-.012*(1-c)-.004+look(0,t)*c**lerp(1,.6,tip)*lerp(1,foot,.85)+wing*foot]
+  },(u,v,[x,y])=>spotUV(x*.8,y))
+  for(const s of [-1,1])ball(root,0x7a4334,...face(s*.04,-.2,.075),.02,.01,.022)
+}
+export function head(root){
+  sheet(root,complexion(),88,68,(u,v)=>{
+    const a=(u-.5)*2*pi,[y,w,d,z]=skullAt(lerp(-.59,.582,.5-.5*Math.cos(pi*v))),x=w*Math.sin(a),c=Math.cos(a)
+    return [x,y,z+d*c+(c>0?relief(x,y)*smooth(c*3):-.05*bump(y,-.36,.17)*c*c)]
+  },(u,v,p)=>[u,(p[1]+.59)/1.172])
+  root.userData.face=face;root.userData.lips=[-.33,.47] // губы: по ним прикладываются бутылка и айкос
+  const eyes=root.userData.eyes=[],brows=root.userData.brows=[],dark=0x47342a,tone=paint(skin,.52,0)
+  for(const s of [-1,1]){
+    ear(root,paint(0xf3a083,.55,0),s,.452,.035,-.02,1.28)
+    eyes.push(eye(root,(x,y,o=0)=>face(x,y,o-.02),s,{x:.186,y:.092,turn:.36,w:.122,h:.1,open:.56,low:.56,tilt:.0,skin,melt:true,lid:0xe9a086,iris:0x5a3823,size:.074,px:.002,lash:.0115}))
+    // Петля брови стоит на .17: её двигает fighters.js. Сама бровь выше.
+    const hinge=group(root,s*.2,.17,0),lift=.054;brows.push(hinge)
+    brow(hinge,(x,y,o)=>{const p=face(x,y+.17,o+.012);return [p[0]-s*.2,y,p[2]]},s,{col:dark,from:[.068,lift-.008],peak:[.23,lift+.026],to:[.345,lift-.016],thick:.036,depth:.028,round:true})
+  }
+  beak(root)
+  // Спокоен — улыбается сомкнутыми губами, в ударе и в победе скалится. Переключает userData.cheer.
+  mouth(root,face,{y:-.334,w:.194,curve:.08,upper:.026,lower:.045,bow:.01,puff:.022,lips:0xdc8d7a,line:0x74352d});const calm=root.userData.mouth
+  mouth(root,face,{y:-.318,w:.206,curve:.056,gap:.078,teeth:.054,upper:.02,lower:.032,bow:.004,puff:.02,lips:0xdc8d7a,inner:0x5a1f2b});const teeth=root.userData.mouth,both=group(root)
+  for(const s of [-1,1])for(const [g,out,up] of [[calm,.0,.0],[teeth,.014,.0]])curve(g,0xe39c80,[[.205,-.276],[.221,-.25],[.217,-.222]].map(([x,y])=>face(s*(x+out),y+up,-.0045)),.0085)
+  both.add(calm,teeth);root.userData.mouth=both;root.userData.cheer=on=>{teeth.visible=!!on;calm.visible=!on};root.userData.cheer(false)
+  yell(root,face,{y:-.33,w:.142,h:.118,lips:0xdc8d7a})
+  return {hat:beanie(root)}
 }
 
 // ———————————————————————— Форма Павла ————————————————————————
-// y, полуширина, вперёд, назад, сдвиг. Плечи широкие, талия узкая, низ футболки чуть расходится.
-const chest=spline([[-.05,.35,.255,.24,.0],[.03,.385,.29,.272,0],[.1,.398,.3,.276,.0],[.2,.378,.28,.255,.004],[.33,.4,.292,.262,.008],[.5,.452,.33,.282,.01],[.64,.482,.335,.295,.004],[.75,.462,.29,.285,-.012],[.84,.375,.232,.255,-.024],[.91,.265,.196,.216,-.02],[.95,.205,.182,.188,-.01]])
+// y, полуширина, вперёд, назад, сдвиг. Плечи широкие, талия узкая, низ футболки заправлен и чуть нависает над поясом.
+const chest=spline([[-.02,.33,.24,.225,.0],[.05,.366,.272,.256,0],[.078,.4,.3,.283,0],[.108,.415,.312,.29,.0],[.15,.404,.302,.278,.0],[.22,.382,.283,.257,.004],[.33,.4,.292,.262,.008],[.5,.452,.33,.282,.01],[.64,.482,.335,.295,.004],[.75,.462,.29,.285,-.012],[.84,.375,.232,.255,-.024],[.91,.265,.196,.216,-.02],[.95,.205,.182,.188,-.01]])
 function shirtPoint(a,v){
   const [y,w,front,back,z]=chest(v),s=Math.sin(a),c=Math.cos(a),sag=smooth((.42-y)/.4)
   let x=w*Math.sign(s)*Math.abs(s)**.92,d=c>0?front*c**.86:-back*(-c)**.86
   if(c>0)d+=.034*bump(Math.abs(x),.19,.13)*bump(y,.58,.11)*c-.012*bump(x,0,.045)*bump(y,.6,.12)
   else d-=.03*bump(Math.abs(x),.22,.13)*bump(y,.62,.14)*-c
   // Складки у пояса и от подмышек.
-  const fold=.013*Math.sin(a*7+y*9)*sag+.009*Math.sin(a*11-y*14)*sag+.01*Math.sin(y*30+Math.abs(s)*5)*bump(Math.abs(s),.85,.2)*bump(y,.42,.16)
+  const loose=sag*smooth((y-.085)/.07),fold=.013*Math.sin(a*7+y*9)*loose+.009*Math.sin(a*11-y*14)*loose+.01*Math.sin(y*30+Math.abs(s)*5)*bump(Math.abs(s),.85,.2)*bump(y,.42,.16)
   return [x*(1+fold*1.4),y,z+d*(1+fold*2.4)]
 }
 let jersey
@@ -235,8 +274,8 @@ export function arm(root,near){
   if(!near)return set
   const watch=group(root);box(watch,0x15161a,0,0,.004,.15,.15,.05,.024);box(watch,lit(0x7fe0ff),0,0,.03,.105,.105,.008,.003)
   const out=new T.Vector3(),along=new T.Vector3()
-  return (a,b,c)=>{
-    set(a,b,c);watch.position.copy(set.at(a,b,c,1.725));along.copy(set.dir)
+  return (a,b,c,inner)=>{
+    set(a,b,c,inner);watch.position.copy(set.at(a,b,c,1.725));along.copy(set.dir)
     out.set(-.25,.2,1).addScaledVector(along,-out.dot(along)).normalize();watch.position.addScaledVector(out,.112)
     M.makeBasis(P.crossVectors(along,out).normalize(),along,out);watch.quaternion.setFromRotationMatrix(M)
   }
@@ -284,7 +323,7 @@ export function shoe(root,{stripe=red,line=yellow,tread:base=0x14151f}={}){
 }
 export function outfit(waist,head,side,color,extras){
   shirt(waist,side)
-  const {hair}=headOf(head)
+  makeHead(head)
   // Шея, ворот резинкой, пояс и шорты.
   sheet(waist,paint(skin,.52,0),24,8,(u,v)=>{const a=(u-.5)*2*pi,r=lerp(.19,.172,smooth(v*2));return [r*Math.sin(a),lerp(.86,1.14,v),lerp(-.012,.035,v)+r*Math.cos(a)]})
   const ring=(y,w,d,z,thick,mat)=>{const o=hoop(waist,mat,0,y,z,1,thick);o.rotation.x=pi/2;o.scale.set(w,d,.22);return o}
@@ -298,9 +337,70 @@ export function outfit(waist,head,side,color,extras){
   box(gun,0x191a24,0,-.02,0,.24,.33,.13,.06);box(gun,yellow,0,.13,0,.262,.07,.15,.032);box(gun,0x2c2e3b,0,.24,0,.2,.2,.12,.045)
   box(gun,lit(0x49d27a),0,.255,.058,.14,.11,.012,.005);box(gun,0x15161a,0,.245,.065,.1,.012,.004);box(gun,0x15161a,-.02,.275,.065,.06,.012,.004)
   ball(gun,0x15161a,.065,.36,-.02,.016,.06);ball(gun,red,0,-.06,.066,.03,.03,.012)
-  return {...extras,hair}
+  return extras
 }
-const headOf=head
+const makeHead=head
+
+// ———————————————————————— Вещи Павла ————————————————————————
+const round=(k,power)=>Math.sign(k)*Math.abs(k)**power
+// Егермейстер: приплюснутая бутылка с покатыми плечами. Ноль посередине корпуса, дно на −.25, горлышко от .33, край на .6.
+const flask=spline([[-.25,0,0,2.4],[-.249,.09,.066,3],[-.238,.126,.1,4],[-.2,.137,.112,4.6],[-.06,.138,.113,4.8],[.08,.138,.113,4.8],[.18,.136,.111,4.4],[.24,.118,.1,3.3],[.285,.08,.076,2.5],[.33,.056,.056,2],[.4,.05,.05,2],[.5,.05,.05,2],[.585,.05,.05,2]])
+const flaskAt=(a,v,out=0)=>{const [y,w,d,e]=flask(v),s=Math.sin(a),c=Math.cos(a),r=(Math.abs(s)**e+Math.abs(c)**e)**(-1/e);return [(w+out)*s*r,y,(d+out)*c*r]}
+let etiquette,glassy,herbs
+function jaegerLabel(){
+  return etiquette??=new T.MeshStandardMaterial({roughness:.7,metalness:0,map:texture((c,w,h)=>{
+    c.fillStyle='#e5701f';c.fillRect(0,0,w,h);c.fillStyle='#f0c25a';c.fillRect(16,16,w-32,h-32);c.fillStyle='#f7ebca';c.fillRect(24,24,w-48,h-48)
+    // Олень с сиянием между рогами в зелёном круге.
+    const x=w/2,y=h*.34,r=h*.255;c.fillStyle='#143a22';c.beginPath();c.arc(x,y,r,0,7);c.fill();c.strokeStyle='#e5a92f';c.lineWidth=9;c.stroke()
+    c.save();c.beginPath();c.arc(x,y,r-6,0,7);c.clip();c.translate(x,y-r*.42);c.fillStyle='#f5d77a';for(let k=0;k<16;k++){c.rotate(pi/8);c.globalAlpha=k%2?.5:.85;c.beginPath();c.moveTo(-3,0);c.lineTo(0,-r*(k%2?.42:.62));c.lineTo(3,0);c.fill()}c.globalAlpha=1;c.fillStyle='#fffbe6';c.beginPath();c.arc(0,0,r*.13,0,7);c.fill();c.restore()
+    c.fillStyle=c.strokeStyle='#f3d38a';c.lineCap='round';c.lineWidth=11
+    for(const q of [-1,1]){
+      c.beginPath();c.moveTo(x+q*13,y+r*.1);c.quadraticCurveTo(x+q*r*.62,y-r*.02,x+q*r*.52,y-r*.62);c.stroke();c.lineWidth=8
+      for(const [a,b,d,e] of [[.42,-.02,.2,-.34],[.555,-.2,.82,-.42]]){c.beginPath();c.moveTo(x+q*r*a,y+r*b);c.lineTo(x+q*r*d,y+r*e);c.stroke()}
+      c.lineWidth=11;c.beginPath();c.ellipse(x+q*r*.3,y+r*.2,r*.16,r*.07,q*-.35,0,7);c.fill()
+    }
+    c.beginPath();c.moveTo(x-r*.2,y+r*.1);c.quadraticCurveTo(x,y-r*.04,x+r*.2,y+r*.1);c.quadraticCurveTo(x+r*.16,y+r*.5,x+r*.08,y+r*.74);c.quadraticCurveTo(x,y+r*.86,x-r*.08,y+r*.74);c.quadraticCurveTo(x-r*.16,y+r*.5,x-r*.2,y+r*.1);c.fill()
+    c.fillStyle='#143a22';for(const q of [-1,1]){c.beginPath();c.arc(x+q*r*.1,y+r*.32,r*.035,0,7);c.fill()}c.beginPath();c.ellipse(x,y+r*.72,r*.055,r*.04,0,0,7);c.fill()
+    c.fillStyle='#143a22';c.textAlign='center';c.textBaseline='middle';c.font='900 136px Georgia, "Times New Roman", serif';c.fillText('JÄGER',x,h*.745,w-70)
+    c.fillStyle='#e5701f';c.fillRect(48,h*.838,w-96,7);c.fillStyle='#7a3410';c.font='bold 40px Georgia, "Times New Roman", serif';c.fillText('KRÄUTERLIKÖR',x,h*.895,w-96)
+  },512,620)})
+}
+// Настойка внутри: стоит на дне, а в перевёрнутой бутылке стекает к горлышку. keep — сколько осталось, tilt — на сколько бутылка наклонена, 0 стоит.
+// Верх настойки всегда ровный, как у настоящей.
+function liquid(g){
+  const N=26,M=16,count=(N+1)*(M+1),pos=new Float32Array(count*3),nor=new Float32Array(count*3),index=[],girth=Array.from({length:86},(_,k)=>{const y=-.25+k*.01;let j=0;while(j<399&&flask(j/400)[0]<y)j++;return flask(j/400)})
+  const at=y=>girth[Math.max(1,Math.min(83,Math.round((y+.25)*100)))]
+  for(let j=0;j<M;j++)for(let i=0;i<N;i++){const k=j*(N+1)+i;index.push(k,k+1,k+N+2,k,k+N+2,k+N+1)}
+  const geo=new T.BufferGeometry(),P0=new T.BufferAttribute(pos,3),N0=new T.BufferAttribute(nor,3);geo.setAttribute('position',P0);geo.setAttribute('normal',N0);geo.setAttribute('uv',new T.BufferAttribute(new Float32Array(count*2),2));geo.setIndex(index)
+  const m=mesh(g,geo,herbs,0,0,0),LOW=-.232,FULL=.3;m.frustumCulled=false;let known=''
+  return (keep,tilt)=>{
+    const key=keep.toFixed(2)+tilt.toFixed(2);m.visible=keep>.015;if(key===known||!m.visible)return;known=key
+    const over=Math.cos(tilt)<0,slope=Math.max(-1.3,Math.min(1.3,Math.tan(tilt))),level=over?FULL-keep*(FULL-LOW):LOW+keep*(FULL-LOW)
+    for(let i=0;i<=N;i++){
+      const a=(i/N-.5)*2*pi,s=Math.sin(a),c=Math.cos(a),spread=y=>{const [,w,d,e]=at(y),r=(Math.abs(s)**e+Math.abs(c)**e)**(-1/e);return [Math.max(.001,w-.016)*s*r,Math.max(.001,d-.016)*c*r]}
+      const top=Math.max(LOW+.01,Math.min(.56,level+slope*spread(level)[0])),lo=over?top:LOW,hi=over?.575:top
+      for(let j=0;j<=M;j++){
+        const y=lerp(lo,hi,clamp((j-2)/(M-4))),[x,z]=spread(y),k=(j*(N+1)+i)*3,centre=j===0||j===M,flat=j<2?-1:j>M-2?1:0,l=Math.hypot(x,z)||1
+        pos[k]=centre?0:x;pos[k+1]=centre?(j?over?.575:level:over?level:LOW):y;pos[k+2]=centre?0:z;nor[k]=flat?0:x/l;nor[k+1]=flat;nor[k+2]=flat?0:z/l
+      }
+    }
+    P0.needsUpdate=N0.needsUpdate=true
+  }
+}
+export function jaeger(g){
+  glassy??=new T.MeshStandardMaterial({color:0x1f6a34,roughness:.1,metalness:.05,transparent:true,opacity:.6});herbs??=paint(0x3b1807,.25,.05)
+  const drink=liquid(g)
+  sheet(g,glassy,44,60,(u,v)=>flaskAt((u-.5)*2*pi,v))
+  // Этикетка лежит по корпусу с обеих сторон, поэтому читается и у второго игрока.
+  for(const q of [1,-1])sheet(g,jaegerLabel(),18,2,(u,v)=>{const x=(u-.5)*.232,[y,w,d,e]=flask(lerp(.3,.485,v));return [q*x,lerp(-.165,.165,v),q*(d+.004)*(1-Math.abs(x/(w+.004))**e)**(1/e)]})
+  // Красная сургучная лента на горлышке, стеклянный ободок и блик, чтобы читалось стекло.
+  sheet(g,paint(0xe5a92f,.35,.4),28,3,(u,v)=>flaskAt((u-.5)*2*pi,lerp(.735,.775,v),.004+.006*Math.sin(v*pi)))
+  const ring=hoop(g,paint(0x1d5a2c,.15,.1),0,.592,0,.047,.012);ring.rotation.x=pi/2
+  const shine=new T.MeshBasicMaterial({color:0xd9ffe0,transparent:true,opacity:.42,depthWrite:false});for(const q of [0,pi])sheet(g,shine,3,20,(u,v)=>flaskAt(q-.86+.07*(u-.5)*Math.sin(v*pi)**.4,lerp(.24,.66,v),.003))
+  g.userData.fill=drink;drink(.94,0)
+}
+// Пробка: открутил большим пальцем, и она улетела. Ноль у края горлышка.
+export function cork(g){tube(g,paint(0xd9952b,.3,.5),0,.035,0,.062,.095,.062,20);for(let j=0;j<10;j++){const a=j*pi/5;box(g,paint(0xa86a16,.4,.4),.062*Math.cos(a),.03,.062*Math.sin(a),.012,.07,.012)}tube(g,paint(0xf3c04a,.25,.5),0,.088,0,.05,.012,.06,20)}
 
 // ———————————————————————— Юля Твикс ————————————————————————
 // Дутая жёлтая куртка, тёмные брюки по фигуре, вишнёвые манжеты. Голова, хвост и сумка в portraits.js.

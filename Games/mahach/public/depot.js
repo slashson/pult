@@ -22,7 +22,7 @@ const cartons=()=>skins??=[0,1].map(own=>new T.MeshStandardMaterial({roughness:.
   if(own){mark(c,w/2,w*.46,w*.2,0);c.fillStyle='#d40511';c.fillRect(0,w*.7,w,w*.035)}
   else{c.fillStyle='#e8c690cc';c.fillRect(w*.42,0,w*.16,w);c.fillStyle='#fdfbf4';c.fillRect(w*.6,w*.12,w*.32,w*.4);c.fillStyle='#ffcc00';c.fillRect(w*.6,w*.12,w*.32,w*.085);c.fillStyle='#d40511';c.font='900 '+w*.075+'px Arial';c.textAlign='center';c.fillText('DHL',w*.76,w*.19);c.fillStyle='#1a1a1e';for(let i=0;i<15;i++)c.fillRect(w*(.625+i*.018),w*.34,w*(.004+r()*.008),w*.14);c.fillRect(w*.63,w*.24,w*.2,2);c.fillRect(w*.63,w*.28,w*.15,2)}
 },256,256)}))
-const parcel=(g,x,y,z,k=1,r=Math.random)=>{const own=r()<.36?1:0,m=add(g,new T.Mesh(cube,cartons()[own]),x,y,z);m.scale.set(k*(.8+r()*.35),k*(.6+r()*.25),k*(.62+r()*.2));m.rotation.y=(r()-.5)*.3;return m}
+export const parcel=(g,x,y,z,k=1,r=Math.random)=>{const own=r()<.36?1:0,m=add(g,new T.Mesh(cube,cartons()[own]),x,y,z);m.scale.set(k*(.8+r()*.35),k*(.6+r()*.25),k*(.62+r()*.2));m.rotation.y=(r()-.5)*.3;return m}
 const cube=new T.BoxGeometry()
 
 function hall(g){
@@ -113,15 +113,15 @@ function chute(g,dyn,x,s,phase){
     p.quaternion.copy(slide.quaternion);p.rotateY(Math.sin(o*20+k*3)*.5);p.visible=u<.97;const grow=u>.8?1-(u-.8)/.17:1;p.position.z+=(1-grow)*.7;p.position.y-=(1-grow)*.12
   })
 }
-// Сетка на колёсах, полная посылок.
-function cage(g,x,z,turn,n,mode){
+// Сетка на колёсах, полная посылок. Отдаёт саму сетку и посылки: у края арены они подпрыгивают отдельно от неё, см. kraya.js.
+export function cage(g,x,z,turn,n,mode){
   const o=group(g,x,0,z);o.rotation.y=turn
   const w=1.05,d=.85,h=1.95;box(o,steel,0,.24,0,w,.06,d);for(const a of [-1,1])for(const b of [-1,1]){tube(o,rubber,a*.42,.09,b*.32,.09,.07,.09,12).rotation.x=pi/2;box(o,amber,a*w/2,.24+h/2,b*d/2,.055,h,.055)}
   for(const y of [.27,1.2,.24+h]){for(const b of [-1,1])if(b<0||y<2)box(o,amber,0,y,b*d/2,w,.045,.045);for(const a of [-1,1])box(o,amber,a*w/2,y,0,.045,.045,d)}
   for(let i=1;i<6;i++){box(o,steel,-w/2+i*w/6,.24+h/2,-d/2,.014,h,.014);if(i<5)for(const a of [-1,1])box(o,steel,a*w/2,.24+h/2,-d/2+i*d/5,.014,h,.014)}for(let i=1;i<7;i++){box(o,steel,0,.24+i*h/7,-d/2,w,.014,.014);for(const a of [-1,1])box(o,steel,a*w/2,.24+i*h/7,0,.014,.014,d)}
   for(let i=1;i<6;i++)box(o,steel,-w/2+i*w/6,.73,d/2,.014,.94,.014)
-  const r=seed(mode);let y=.27;for(let i=0;i<n;i++){const k=.62+r()*.14,p=parcel(o,(r()-.5)*.24,0,(r()-.5)*.1,k,r);p.position.y=y+p.scale.y/2;y+=p.scale.y}
-  shadow(o,0,.012,0,1.7,1.5,.7)
+  const r=seed(mode),load=[];let y=.27;for(let i=0;i<n;i++){const k=.62+r()*.14,p=parcel(o,(r()-.5)*.24,0,(r()-.5)*.1,k,r);p.position.y=y+p.scale.y/2;y+=p.scale.y;load.push(p)}
+  shadow(o,0,.012,0,1.7,1.5,.7);return {o,load}
 }
 function yard(g){
   cage(g,-6.6,-3.62,.25,4,5);cage(g,-8.05,-3.75,.1,3,6);cage(g,6.7,-3.62,-.25,4,7);cage(g,8.1,-3.75,-.12,4,8)

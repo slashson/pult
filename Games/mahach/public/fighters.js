@@ -9,9 +9,10 @@ import * as Liza from './liza.js'
 import {extra as walkOn} from './extras.js'
 import {customLook,skinTone,fence,packet} from './portraits.js'
 import {build,palm} from './body.js'
-import {shape,bruise} from './sculpt.js'
+import {shape,bruise,plaster} from './sculpt.js'
 import {T,pi,clamp,smooth,group,box,ball,lit,hoop,glow,shadow} from './model.js'
 import {moves,reacts,sample,headstart,moment} from './moves.js'
+import {holds,things as grabs,holdOf,align,gripOf,SIP} from './hvat.js'
 import {suds,planted,stub} from './splash.js'
 import {manner,enter,spring,span,tread} from './motion.js'
 import {stunts,pricetag} from './stunts.js'
@@ -51,10 +52,12 @@ export function fighter(root,i,color,hero,helper=false){
     else if(voviko)Voviko.flightClub(shoe,i)
     else Pavel.shoe(shoe,yulia?{stripe:0xb5204e,line:0xffc42c}:{})
     palm(hand,{skin:mat,size:fig.hand,finger:fig.finger,slim:fig.slim,nail:fig.nail,side:-s})
-    if(ira){if(s>0)props.peace={visible:false};else props.mug=Ira.mug(hand)}
+    const {socket}=hand.userData // то, что лежит в кулаке, см. hvat.js
+    if(voviko)socket.add(hand.userData.prop)
+    if(ira){if(s>0)props.peace={visible:false};else props.mug=Ira.mug(socket)}
     if(nastya){props.nails.push(Nastya.nails(hand));if(s>0)props.file=Nastya.file(hand)}
-    if(albina&&s>0)props.water=Albina.water(hand)
-    if(pasha&&s>0){props.call={visible:false};props.packet=packet(body,i)}
+    if(albina&&s>0)props.water=Albina.water(socket)
+    if(pasha&&s>0){props.call={visible:false};props.packet=packet(base,i)}
     arms.push({s,hand,arm});legs.push({s,shoe,leg})
   }
   const shell=guardShell(body,color) // выгнутое поле с сотами, рисует udar.js
@@ -84,6 +87,8 @@ export function fighter(root,i,color,hero,helper=false){
   const way=manner[hero]??manner.yulia,foot={rf:new T.Vector3(),lf:new T.Vector3()},squash=spring(520,17),whip=spring(210,13),locks=spring(120,7.5),trailing=spring(95,8.5) // trailing — руки и одежда, доезжают последними
   shell.root.position.x+=way.wall
   const late={R:new T.Vector3(),L:new T.Vector3()},grip=[{to:'relax',k:0},{to:'relax',k:0}],wrist=new T.Vector3(),wring=[.45,.45];let struck=-9,begun=-9
+  // Хват: чем занята каждая рука, см. hvat.js. hug — насколько кисть уже повёрнута по вещи, turned — как именно.
+  const grips={R:gripOf(arms[1].hand),L:gripOf(arms[0].hand)},hug=[0,0],turned=[new T.Quaternion(),new T.Quaternion()],fore=new T.Vector3();let lately=-9,stash=0
   const stars=dizzy(root),drops=helper||cameo?null:sweat(root,{voviko:1.32,nastya:1.05,albina:1.16,ira:1.05}[hero]??1),wounds=cameo?null:bruises(head,hero)
   const ridden={x:0,y:0} // где Дима, пока он в машине
   let wound=0
@@ -113,7 +118,7 @@ export function fighter(root,i,color,hero,helper=false){
   // Лиза: прибегает из-за спины Насти, та поднимает её за шкирку, кидает, Лиза бьёт и убегает обратно.
   // Ростом она 1,30 м: взрослая фигура, уменьшенная целиком (LITTLE).
   // Поднятой Лизой Настя прицеливается, как дротиком: Лиза всё время лежит боком к зрителю, головой к сопернику.
-  const GRAB=.24,LIFT=.36,LOOSE=.735,LITTLE=.8,NAPE=[-.2,.93,-.19] // NAPE — загривок от её пояса
+  const GRAB=.24,LIFT=.36,LOOSE=.735,LITTLE=.8,NAPE=[-.2,.93,-.19],SIDE=[.02,.74,-.37] // загривок и бок от её пояса: за капюшон берёт, на ладони держит
   const E2=new T.Euler(0,0,0,'ZYX'),fist=new T.Vector3(),chest=new T.Vector3(),spin3=new T.Vector3()
   let opened=-9,fled=-9,spun=0,hurry=0,loft=null // fled — когда приём сорвали, а spun — где тогда была Лиза; hurry — насколько Лиза торопится уйти, если соперник уже отвечает супером; loft — откуда её отпустили
   // Сдвиг тела, при котором её точка q (в её росте) попадёт в место at. Тело крутится вокруг пояса.
@@ -142,9 +147,8 @@ export function fighter(root,i,color,hero,helper=false){
     else if(a<LOOSE){
       // Висит лицом к зрителю и качается маятником, потом ложится головой к сопернику: ею целятся, как дротиком.
       stage.rx=(-1.45+.1*shake*Math.sin(a*30))*up;stage.ry=T.MathUtils.lerp(-1.05,-pi/2,u);stage.rz=(1-up)*.14*Math.sin(a*34)
-      fist.copy(limbs.R).applyEuler(body.rotation).add(body.position).setX(fist.x-spot);pin(fist,...NAPE)
-      stage.x*=held;stage.y*=held;stage.z=T.MathUtils.lerp(.5,stage.z,held)-.6*up // держит её за своей головой: видно оба лица
-      stage.y+=.36*up // выше пышной причёски: Лизу видно целиком
+      fist.copy(limbs.R).applyEuler(body.rotation).add(body.position).setX(fist.x-spot);pin(fist,...NAPE.map((v,k)=>T.MathUtils.lerp(v,SIDE[k],up)))
+      stage.x*=held;stage.y*=held;stage.z=T.MathUtils.lerp(.5,stage.z,held)
       chest.set(0,(guest.hip+.7)*LITTLE-guest.hip,0).applyEuler(E2);loft=[stage.x+chest.x+spot,stage.y+guest.hip+chest.y,stage.z+chest.z]
     }else{
       // Летит боком к зрителю, кулаками вперёд, и встаёт на ноги уже у соперника.
@@ -176,7 +180,7 @@ export function fighter(root,i,color,hero,helper=false){
   // Следующий крупный план останавливает бой: помощник не застывает в кадре, а убегает по обычным часам. from — с какой секунды ему уже пора.
   const hasten=(run,from,g)=>{if(run>from&&g.cine&&g.real<g.cine.until)hurry+=Math.min(.05,Math.max(0,g.real-seen));seen=g.real;return run+hurry}
   let now=null
-  const GRIP=new T.Vector3(.3,-.66,.26) // кулак с айкосом держит так, чтобы конец стика был в губах
+  const GRIP=new T.Vector3(.39,-.86,.34).setLength(SIP) // кулак с айкосом держит так, чтобы конец стика был в губах
   const lips=v=>{head.updateWorldMatrix(true,false);return head.localToWorld(v.set(0,...head.userData.lips??[-.26,.5]))}
   function update(f,g,pos,move,aim){
     const t=g.time,calm=Pult.settings.calm,phase=g.phase,pick=phase==='pick';now=g
@@ -230,12 +234,12 @@ export function fighter(root,i,color,hero,helper=false){
           p.y*=1-worn;p.rs*=1-.8*worn;p.ls*=1-.8*worn;foot.rf.multiplyScalar(1-.85*worn);foot.lf.multiplyScalar(1-.85*worn)
           way.tire(pose,worn,b);pose.brow=.8*worn;pose.angry=-.7*worn;pose.pant=worn>.4?b:null
         }
-        if(worn>.4||m||r||guard>.05||Math.abs(f.walk??0)>.2||phase!=='fight'||calm||t-(f.dashed??-9)<.6)quiet=t
+        if(worn>.4||m||r||f.item||guard>.05||Math.abs(f.walk??0)>.2||phase!=='fight'||calm||t-(f.dashed??-9)<.6)quiet=t
         const idle=(t-quiet-2.4)%4
         pose.turn=Math.floor((t-quiet-2.4)/4) // которая по счёту забава
         if(idle>0&&idle<1.2)way.fidget?.(pose,idle,span(idle,0,1.2,.2))
       }
-      if(f.item)rest.R.set(.46,.2+.03*Math.sin(beat),.6) // вещь держит у пояса: лицо видно
+      if(f.item)rest.R.set(...grabs[f.item].at).y+=.03*Math.sin(beat)
       if(guard>.001&&!beaten)(way.guard??manner.pasha.guard)({...pose,jolt:r&&f.react.name==='block'&&!calm?Math.exp(-hurt*11):0},guard)
       // Рывок: ноги шагают, а не едут. gone — сколько боец уже проехал с начала рывка, far — сколько проедет всего: main.js гасит скорость как exp(−7t).
       if((f.dashed??-9)!==leap.at){leap.at=f.dashed??-9;leap.way=(i?-1:1)*Math.sign(f.kick||(i?-1:1))}
@@ -368,10 +372,10 @@ export function fighter(root,i,color,hero,helper=false){
     if(m?.hits.length&&!m.prep&&!m.tracks.rf&&p.y<.05){const k=clamp(p.x);rest.rf.x-=.4*k;p.rs-=.75*k*Number(!m.tracks.rs)}
     const point=(c,v,out)=>{
       if(v===null||v===undefined)return out.copy(rest[c])
-      if(v==='bar')return inside(rail,fence.top+.1,c==='R'?.34:-.3,out)
+      if(v==='bar'){const [x,y,z]=fence.grip[c];return inside(rail+x,y,z,out)} // верх доски в кулаке
       const foot=c==='rf'||c==='lf',[x,y,z]=v
       if(x==='lips'){body.updateWorldMatrix(true,false);return body.worldToLocal(lips(out)).add(GRIP)}
-      if(x==='pour')return inside(aim.dist-1.5,aim.head+.8,z,out)
+      if(x==='pour'){const to=mouths[1-i];return inside(Math.min((to.x-pos)*(i?-1:1),aim.dist-.2)+y[0],to.y+y[1],z,out)} // y — отступ от губ соперника
       if(x==='hit')return inside(aim.dist-(foot ? 0.66:.46),aim[y]-(foot ? 0.1:0),z,out)
       return out.set(x,foot?y:hip+y,z)
     }
@@ -400,7 +404,7 @@ export function fighter(root,i,color,hero,helper=false){
     if(hoist>0){const k=clamp(hoist*2.4)*(m.tracks.rf?.4:1);limbs.rf.x-=.3*k;limbs.rf.y+=.3*k;limbs.lf.x-=.12*k;limbs.lf.y+=.16*k;p.rs-=.8*k;p.ls-=.7*k} // в прыжке ноги поджаты
     if(act)for(const c in limbs)if(act[c]){const [x,y,z]=act[c];limbs[c].lerp(a3.set(x,c==='rf'||c==='lf'?y:h+y,z),act.k??1)}
     // Вовико стучит по клавишам, пока печатается просьба.
-    if(voviko&&m===moves.voviko&&show>.26&&show<1.04&&!calm){limbs.R.y+=.05*Math.abs(Math.sin(show*31));limbs.L.y+=.05*Math.abs(Math.sin(show*31+1.6));limbs.R.x+=.05*Math.sin(show*17);limbs.L.x+=.05*Math.sin(show*13)}
+    if(voviko&&m===moves.voviko&&show>.26&&show<1.04&&!calm){limbs.R.y+=.06*Math.abs(Math.sin(show*31));limbs.R.x+=.09*Math.sin(show*17)} // печатает ближней: на дальней лежит ноутбук
     if(carry<1)for(const c in limbs)limbs[c].lerpVectors(old[c],b3.copy(limbs[c]),carry)
     // Руки догоняют тело: свободная рука отстаёт на рывке и мягко возвращается.
     const drag=lively*Math.max(-.3,Math.min(.3,trailing.x))
@@ -433,48 +437,59 @@ export function fighter(root,i,color,hero,helper=false){
     const poke=ira&&m===moves.iraUp // два пальца «виктория» прямо в лицо
     if(ira){props.peace.visible=pick||winner||entry>1.05&&entry<2.1||poke;props.mug.visible=pick||winner}
     if(albina)props.water.visible=winner
+    // Пальцы и кисть живут по часам картинки: на крупном плане бой стоит, а вещь в руке уже лежит. leapt — время прыгнуло, плавного перехода нет.
+    const since1=g.real-lately,leapt=since1<0||since1>.25,dh=clamp(since1/.1)*.1;lately=g.real
+    // Что сейчас держит: в добивании говорит сцена, в приёме и в позах — holds, вещь с арены остаётся в руке и в стойке.
+    const named=m&&(moves[hero+f.move.name[0].toUpperCase()+f.move.name.slice(1)]===m?hero+f.move.name[0].toUpperCase()+f.move.name.slice(1):f.move.name)
+    const own=act?act.hold:m?holds[named]:pick?holds['pick:'+hero]:winner?holds['win:'+hero]:pose.hold,away=!!act||pick||winner||!!m?.big&&m!==moves.toss,load=away?0:m&&f.move.name==='toss'?age<.21&&f.move.item:f.item
+    stash+=(Number(away)-stash)*(1-Math.exp(-dh*22)) // в супере, в победе и в добивании руки заняты своим: вещь с арены убрана
+    const sec=m?moment(m,show):age // секунда приёма: как в stunts.js, идёт и на крупном плане
+    // Вещь между ладонями: руки ровно на её ширине.
+    if(own?.wide&&holdOf(own.R,show,sec)){const w=typeof own.wide==='function'?own.wide(show,sec):own.wide;if(w){a3.subVectors(limbs.L,limbs.R).normalize();b3.lerpVectors(limbs.R,limbs.L,.5);const half=w/2+.068*fig.hand;limbs.R.copy(b3).addScaledVector(a3,-half);limbs.L.copy(b3).addScaledVector(a3,half)}}
     for(const {s,hand,arm} of arms){
-      const near=s===1,fist=near?limbs.R:limbs.L
+      const near=s===1,fist=near?limbs.R:limbs.L,spec=holdOf(own?.[near?'R':'L'],show,sec)??(near&&load?grabs[load]?.R:null)
+      hand.userData.hold=spec
       const shoulder=new T.Vector3(-s*fig.shoulder[0],fig.shoulder[1],0).applyEuler(waist.rotation).add(waist.position)
       const elbow=bend(shoulder,fist,reach,a3.set(-.5,-1,s*.72),b3).clone()
       wrist.copy(fist).lerp(elbow,.075*fig.hand/Math.max(.2,fist.distanceTo(elbow))) // рука кончается у запястья, а не посреди ладони
       arm(shoulder,elbow,wrist,pelvis.set(-s*fig.shoulder[0]*.3,fig.shoulder[1]+.04,0).applyEuler(waist.rotation).add(waist.position));hand.position.copy(fist)
       hand.scale.setScalar(hand.userData.size*(1+swell(near?'R':'L')))
-      a3.subVectors(fist,elbow).normalize();palmX.copy(a3);palmY.copy(flex)
+      a3.subVectors(fist,elbow).normalize();fore.copy(a3);palmX.copy(a3);palmY.copy(flex)
       const line=Math.atan2(a3.y,Math.max(.05,a3.x)),far=clamp((fist.distanceTo(shoulder)-.72)/.34)
       hand.rotation.set(near?-.14*(1-far):.186*(1-far),0,T.MathUtils.lerp(near?-.486:-.311,line,far))
       if((winner||pick)&&near&&!(voviko&&pick))hand.rotation.set(0,pick&&f.locked?0:-.72,pick&&f.locked?.2:-1.396)
       if(near&&props.call){const neck=pose.call&&!m&&!r&&!act;props.call.visible=!!act?.call||!!neck;if(props.call.visible)hand.rotation.set(...neck?[0,.75,1.45]:act.palm)}
-      if(albina&&near&&winner){hand.rotation.set(0,0,0);props.water.rotation.z=-.12+1.35*smooth((fist.z-.685)/.045)} // поднесла к губам — наклоняет
-      if(ira&&(near?props.peace:props.mug).visible&&!(near&&poke))hand.rotation.set(near?pi:0,near?-.3:.1,near?-1.6:.04) // «виктория» ладонью к зрителю
+      if(near&&props.peace?.visible&&!poke)hand.rotation.set(pi,-.3,-1.6) // «виктория» ладонью к зрителю
       const sign=!m&&!r&&!act&&(near?p.palm:p.palmL)||null // жест из motion.js: [поза, поворот кисти, сила], palmL — для дальней руки
       if(sign)hand.quaternion.slerp(Q.setFromEuler(E.set(...sign[1])),sign[2])
       // Кисть: в ударе кулак сжат, в стойке чуть расслаблен, вещь держит хватом.
       {
-        const j=near?0:1,hold=near&&(f.item||m===moves.nastyaMini||props.water?.visible||dimos&&pick||props.bouquet?.root.visible||ira&&(m===moves.iraMid||m?.purse||props.purse.root.visible))||!near&&props.mug?.visible||voviko&&hand.userData.prop.visible
-        const goal=act?.grasp?[act.grasp,1]:sign?[sign[0],sign[2]]:near&&props.call?.visible?['call',1]:near&&props.peace?.visible?['peace',1]:hold?['grip',1]:props.packet?.visible?['open',.8]:m?.open?.includes(near?'R':'L')?['open',.9]:nastya?m?.claws||m?.big?['open',1]:['claw',1]:r&&f.react.name!=='block'?['open',.75]:m?['fist',0]:guard>.3?['relax',.3]:['relax',beaten?1:.55],g1=grip[j]
-        const same=g1.to===goal[0],speed=dt*(m?22:11);if(!same&&(g1.k<=.05||nastya)){g1.to=goal[0];if(nastya)g1.k=1}else{const to=same?goal[1]:0;g1.k+=Math.max(-speed,Math.min(speed,to-g1.k))}
+        const j=near?0:1,hold=near&&(load||m===moves.nastyaMini||ira&&(m===moves.iraMid||m?.purse||props.purse.root.visible))
+        if(spec&&!spec.pose&&spec.r)hand.userData.pose.wrap(spec.r/(hand.scale.x*move.scale||1))
+        const goal=spec?[spec.pose??(spec.r?'hold':'open'),1]:act?.grasp?[act.grasp,1]:sign?[sign[0],sign[2]]:near&&props.call?.visible?['call',1]:near&&props.peace?.visible?['peace',1]:hold?['grip',1]:m?.open?.includes(near?'R':'L')?['open',.9]:nastya?m?.claws||m?.big?['open',1]:['claw',1]:r&&f.react.name!=='block'?['open',.75]:m?['fist',0]:guard>.3?['relax',.3]:['relax',beaten?1:.55],g1=grip[j]
+        const same=g1.to===goal[0],speed=leapt?9:dh*(spec?30:m?22:11);if(!same&&(g1.k<=.05||nastya||leapt||spec)){g1.to=goal[0];if(nastya)g1.k=1}else{const to=same?goal[1]:0;g1.k+=Math.max(-speed,Math.min(speed,to-g1.k))}
         hand.userData.pose(nastya?'claw':'fist',g1.to,nastya&&g1.to==='claw'?0:g1.k)
       }
       if(voviko){
-        // Бутылки: на выборе держит за горлышки, в победе чокается ими как положено, а в ударе вверх бьёт донышком.
-        const {prop}=hand.userData,swig=near&&m===moves.vovikoUp;prop.visible=pick||winner||swig
-        if(pick||winner)hand.rotation.set(0,0,near?-.192:.161)
-        prop.position.y=winner?.42:0;prop.rotation.z=swig?pi:0;prop.scale.setScalar(swig?1.35*smooth(age/.05)*(1-smooth((age-.38)/.1))+.001:1) // в рукав, пока рука не поднялась к лицу
-        if(swig)hand.rotation.set(0,0,T.MathUtils.lerp(1.5,-.55,smooth((age-.06)/.1))+.5*smooth((age-.28)/.2))
+        // Бутылка: в ударе вверх перевёрнута и бьёт донышком. В рукав уходит, пока рука не поднялась к лицу.
+        const {prop}=hand.userData,swig=near&&m===moves.vovikoUp,neck=swig||pick&&!near,k=swig?1.35*smooth(age/.05)*(1-smooth((age-.38)/.1))+.001:1
+        prop.visible=pick||winner||swig;prop.scale.setScalar(k);prop.rotation.z=swig?pi:0;prop.position.y=(neck?swig?.1:-.09:.42)*k // за что держит: горлышко или донышко
       }
       // Кисть продолжает предплечье, как у человека: большой палец со стороны сгиба локтя, ладонь внутрь. wring — насколько она довёрнута ладонью вниз.
       {
-        const {flesh}=hand.userData.pose,j=near?0:1,own=m&&(m.trail===(near?'R':'L')||m.then===(near?'R':'L')),posed=sign?sign[2]:near&&(props.call?.visible||props.peace?.visible&&!poke)?1:0,held=voviko&&hand.userData.prop.visible||near&&props.water?.visible||!near&&props.mug?.visible
+        const {flesh}=hand.userData.pose,j=near?0:1,own=m&&(m.trail===(near?'R':'L')||m.then===(near?'R':'L')),posed=sign?sign[2]:near&&(props.call?.visible||props.peace?.visible&&!poke)?1:0
         // Прямой удар приходит ладонью вниз, апперкот ладонью к себе.
-        wring[j]+=((near&&poke?.1:own?T.MathUtils.lerp(1.05,-.7,smooth((palmX.y-.5)/.35)):.45)-wring[j])*(dt>0?1-Math.exp(-dt*30):0)
-        if(held){palmY.set(0,1,0).applyQuaternion(hand.quaternion);palmX.addScaledVector(palmY,-palmX.dot(palmY)).normalize()} // держит вещь: пальцы вокруг неё
-        else{palmY.addScaledVector(palmX,-palmX.dot(palmY)).normalize();inner.crossVectors(palmX,palmY).multiplyScalar(-s);palmY.multiplyScalar(Math.cos(wring[j])).addScaledVector(inner,Math.sin(wring[j]))}
+        wring[j]+=((near&&poke?.1:own?T.MathUtils.lerp(1.05,-.7,smooth((palmX.y-.5)/.35)):.45)-wring[j])*(1-Math.exp(-dh*30))
+        palmY.addScaledVector(palmX,-palmX.dot(palmY)).normalize();inner.crossVectors(palmX,palmY).multiplyScalar(-s);palmY.multiplyScalar(Math.cos(wring[j])).addScaledVector(inner,Math.sin(wring[j]))
         flesh.quaternion.setFromRotationMatrix(PM.makeBasis(palmX,palmY,palmZ.crossVectors(palmX,palmY))).premultiply(PQ.copy(hand.quaternion).invert())
         if(posed)flesh.quaternion.slerp(PQ.identity(),posed) // жест: поворот задан целиком
+        // Держит вещь: кисть повёрнута по ней, но не дальше, чем гнётся запястье.
+        hug[j]=leapt?Number(!!spec):hug[j]+((spec?1:0)-hug[j])*(1-Math.exp(-dh*30))
+        if(spec){align(spec,fore,-s,show,sec,p,limbs,palmX,palmY);turned[j].setFromRotationMatrix(PM.makeBasis(palmX,palmY,palmZ.crossVectors(palmX,palmY)))}
+        if(hug[j]>.01)flesh.quaternion.slerp(PQ.copy(hand.quaternion).invert().multiply(turned[j]),hug[j])
       }
     }
-    p.palm=p.palmL=null
+    p.palm=p.palmL=null;p.sip=0
     // Синяки: первые после 55 здоровья, вторые после 25.
     if(wounds){wound=pick||phase==='menu'||phase==='select'||phase==='intro'||f.hp>55?0:f.hp>25?1:2;wounds(wound,f.injury)}
     // Лицо: моргание, прищур в замахе, открытый рот от удара.
@@ -511,11 +526,7 @@ export function fighter(root,i,color,hero,helper=false){
       mule.position.set(.8*arc,(calm?.4:1.85)*arc,.35*arc);mule.rotation.set(0,0,fly<1&&!calm?fly*4*pi:0)
       props.record.visible=pick
       if(pick){
-        props.record.position.copy(limbs.R)
-        props.record.position.x-=.147
-        props.record.position.y+=.286
-        props.record.position.z+=.042
-        props.record.rotation.set(-.12,.36,calm?0:.14*Math.sin(t*5.675))
+        grips.R.put(props.record,{at:[0,-.33,0],axis:[0,0,1],front:[0,1,0]})
       }
     }
     if(yanchik){
@@ -523,10 +534,8 @@ export function fighter(root,i,color,hero,helper=false){
       const {root:flowers,strip}=props.bouquet,power=m&&f.move.name===hero,hit=m===moves.yanchikUp||power
       flowers.visible=!!(pick||winner||hit)
       if(flowers.visible){
-        const at=hit?m.hits[0][0]:0,swing=hit?smooth((age-at+.1)/.1):0,rest1=hit?smooth((age-at-.16)/.3):0
-        flowers.position.copy(limbs.R)
-        flowers.rotation.set(pick?.16:.1,0,hit?T.MathUtils.lerp(T.MathUtils.lerp(power?.12+.75*smooth((show-m.prep+.2)/.2):.75,-.52,swing),-.05,rest1):calm?0:.07*Math.sin(t*3))
-        flowers.scale.setScalar(hit?(power?1.3*smooth((show-.12)/.14):smooth(age/.05))*(1-smooth((age-(power?m.dur-.1:.4))/.1))+.001:.9)
+        const at=hit?m.hits[0][0]:0
+        flowers.scale.setScalar(hit?(power?1.3*smooth((show-.12)/.14):smooth(age/.05))*(1-smooth((age-(power?m.dur-.1:.4))/.1))+.001:.9);grips.R.put(flowers,-.19)
         strip(power&&age>=at?.12:1)
       }
       // Нюхает букет: глаза закрыты.
@@ -546,7 +555,7 @@ export function fighter(root,i,color,hero,helper=false){
       const power=m&&f.move.name===hero,claws=m?.claws,first=claws?.[0][0],done=claws?.at(-1)[0]
       const claw=power?smooth((show-.34)/.24)*(1-smooth((age-1)/.2)):claws?smooth((age-first+.12)/.08)*(1-smooth((age-done-.2)/.16)):0
       for(const grow of props.nails)grow((pick||winner?1.3:1)+claw*(power?2.1+(show<m.prep&&!calm?.25*Math.sin(clamp((show-.34)/.3)*pi):0):1))
-      props.file.visible=p.file>.35;p.file=0
+      props.file.visible=p.file>.35;p.file=0;if(props.file.visible)grips.R.put(props.file,{at:[.05,0,0]})
       props.marks.forEach((mark,k)=>{const c=claws?.[k];c?mark(age-c[0]+.03,c[1],aim.dist-.3,aim.head-.05,c[2],c[3]):mark(-1,0,0,0)})
     }
     // Следы «Я мастер»: царапины на лице две с половиной секунды. Ногтей у соперника быть не должно: Вова принял их за ошибку.
@@ -559,10 +568,11 @@ export function fighter(root,i,color,hero,helper=false){
     }
     // Брови: злые в ударе и в блоке, домиком от боли, вверх от радости.
     if(head.userData.brows){
-      const hurtNow=pain>.05||beaten||gasp,want=hurtNow?-1:pose.angry??(smug?.2:m?1:f.rage||guard>.3?.7:0),lift=hurtNow?gasp?1.1:.5:smug?.9:pose.brow??(winner||pick&&f.locked?.9:0),ease=1-Math.exp(-dt*(hurtNow||m?26:11))
+      const hurtNow=pain>.05||beaten||gasp,want=hurtNow?-1:pose.angry??(smug?.2:m?m.mood?.[0]??1:f.rage||guard>.3?.7:0),lift=hurtNow?gasp?1.1:.5:smug?.9:pose.brow??m?.mood?.[1]??(winner||pick&&f.locked?.9:0),ease=1-Math.exp(-dt*(hurtNow||m?26:11))
       frown+=(want-frown)*ease;raised+=(lift-raised)*ease
-      head.userData.brows.forEach((o,k)=>{const s=k?1:-1,one=pose.brow&&!winner&&k===0?.35:1;o.rotation.z=s*(.3*frown-.08*raised);o.position.y=.17-.028*Math.max(0,frown)+.055*raised*one})
+      head.userData.brows.forEach((o,k)=>{const s=k?1:-1,one=(pose.brow||m?.mood)&&!winner&&k===0?.35:1;o.rotation.z=s*(.3*frown-.08*raised);o.position.y=.17-.028*Math.max(0,frown)+.055*raised*one})
     }
+    head.userData.cheer?.(winner||pick&&f.locked||smug||m&&(!m.big||m.mood&&show>m.prep)) // в ударе и в победе видны зубы, в остальное время улыбка сомкнутыми губами
     if(pasha){
       const a=hasten(t-began,1.95,g),live=a>=0&&a<3.3&&(phase==='fight'||phase==='knock'),S=a+headstart(moves.pasha,g,i)-.16 // S — забор вылезает из земли ещё на крупном плане
       climbing=live&&a<2;props.fence.visible=climbing&&S>0&&a<1.95
@@ -572,14 +582,13 @@ export function fighter(root,i,color,hero,helper=false){
       props.fence.rotation.z=calm?0:.035*Math.sin(a*46)*(Math.exp(-Math.max(0,a-.33)*7)*Number(a>.3)+Math.exp(-Math.max(0,a-1.09)*7)*Number(a>1.06)+down)
       props.cap.visible=m===moves.pashaMid;if(props.cap.visible)props.cap.scale.setScalar(smooth((show-.08)/.12)*(1-smooth((show-m.prep-m.dur+.14)/.12))+.001)
       props.badge.rotation.set(.07*Math.sin(t*2.6),0,.1*Math.sin(t*3.1)-clamp(p.x)*.5+.4*Math.max(-.6,Math.min(.6,locks.x)))
-      props.packet.visible=m===moves.pashaUp&&age>.015&&age<.56
-      if(props.packet.visible){props.packet.position.lerpVectors(limbs.R,limbs.L,.5);props.packet.position.x+=.14;props.packet.position.y+=.1;const hit=age-m.hits[0][0]-.03,fly=Math.max(0,hit);props.packet.rotation.set(fly*5,.15,.5*smooth(age/.15)+fly*9)
-        if(hit>0)props.packet.position.set(aim.dist-.6-1.1*fly,aim.head+.35+5.6*fly-11*fly*fly,.3+1.2*fly);props.packet.scale.setScalar(1.2*smooth(age/.05)*(1-smooth((age-.44)/.12))+.001)} // подбросило ударом
+      props.packet.userData.carry(t,m===moves.pashaUp?age:-1,grips.R)
       follow(live&&a>.2?a:-1,g,pos,aim)
     }
+    if(!cameo)lips(mouths[i])
     if(extra){
-      const dir=i?-1:1,out=(c,v)=>v.copy(limbs[c]).add(a3.set(body.position.x,p.y,0)).setX(pos+dir*(limbs[c].x+body.position.x)).setZ(limbs[c].z+base.position.z)
-      extra.update(f,g,pos,aim.far??aim.dist,aim,out('R',handAt),out('L',otherAt),ira&&m?lips(lipsAt):lipsAt)
+      aim.lips=mouths[1-i];const dir=i?-1:1,out=(c,v)=>v.copy(limbs[c]).add(a3.set(body.position.x,p.y,0)).setX(pos+dir*(limbs[c].x+body.position.x)).setZ(limbs[c].z+base.position.z)
+      extra.update(f,g,pos,aim.far??aim.dist,aim,out('R',handAt),out('L',otherAt),ira&&m?lips(lipsAt):lipsAt,grips)
       // Ценник держится на лбу полторы секунды.
       const old=t-(f.tagged??-9);tag.visible=old>=0&&old<1.5&&(phase==='fight'||phase==='knock')
       if(tag.visible){head.updateWorldMatrix(true,false);head.localToWorld(tag.position.set(.1,.3,0));tag.position.z+=voviko?1.12:.8;tag.position.y=Math.min(tag.position.y,3.12);tag.rotation.z=.1*dir+.25*Math.exp(-old*7)*Math.sin(old*34);tag.scale.setScalar(1.25+.9*Math.exp(-old*14))}
@@ -612,7 +621,7 @@ export function fighter(root,i,color,hero,helper=false){
       }
     }
     if(ira){
-      props.bag.rotation.set(.05*Math.sin(t*2.2)+clamp(p.x)*.3,0,.05*Math.sin(t*2.9)-clamp(p.x)*.35)
+      props.bag.rotation.set(.05*Math.sin(t*2.2)+clamp(p.x)*.3,0,.05*Math.sin(t*2.9)-clamp(p.x)*.35);props.strap.userData.tie()
       // Снимает сумку с плеча и бьёт ею, а в блоке держит её за ремень перед лицом.
       const swing=m?.purse,cover=!swing&&!m&&!act&&guard>.25&&phase==='fight'
       if(cover)props.purse.swing(limbs.R,a3.set(limbs.R.x+.06,limbs.R.y-.6,limbs.R.z-.02),1,1,99,false)
@@ -653,18 +662,13 @@ export function fighter(root,i,color,hero,helper=false){
   }
   // Для портрета: глаза открыты, рот закрыт, какой бы кадр ни застали.
   function calmFace(){for(const eye of eyes)eye.userData.squint(1);shout.visible=false;mouth.visible=true;if(grin)grin.visible=false;stars(false,head,0,true);drops?.step(0,head,0,true);if(tag)for(const g of [posy.root,boozy.root,tag,stained.root,veil,mop,froth,bloom,butt,memento,gash,shiner])g.visible=false;look.uFlash.value=0}
-  return {update,calmFace,shell,hand:arms[1].hand,get wound(){return wound},spots,guest,spare:[shell.root,aura.root,...drops?[drops.root]:[],...guest?[guest.root]:[],...pasha?[props.fence,props.cap,props.packet]:[],...extra?.items??[],...comet?[comet]:[],...tag?[posy.root,boozy.root,tag,stained.root,veil,mop,froth,bloom,butt,memento,gash,shiner]:[]],get driving(){return !!extra?.driving},get wheels(){return extra?.wheels??null},get club(){return extra?.club??0},get beat(){return extra?.beat??0},get climbing(){return climbing},head,root,hip,get trail(){return trail},get tall(){return hip+1.42}}
+  return {update,calmFace,shell,grips,hand:arms[1].hand,get stash(){return stash},get wound(){return wound},spots,guest,spare:[shell.root,aura.root,...drops?[drops.root]:[],...guest?[guest.root]:[],...pasha?[props.fence,props.cap,props.packet]:[],...extra?.items??[],...comet?[comet]:[],...tag?[posy.root,boozy.root,tag,stained.root,veil,mop,froth,bloom,butt,memento,gash,shiner]:[]],get driving(){return !!extra?.driving},get wheels(){return extra?.wheels??null},get club(){return extra?.club??0},get beat(){return extra?.beat??0},get climbing(){return climbing},head,root,hip,get trail(){return trail},get tall(){return hip+1.42}}
 }
 // Следы боя на лице: пластырь и ссадина, потом фингал и повязка на лбу. Место берём от глаз, поэтому подходит всем.
-const cheeks={pasha:{y:-.21,z:.03},voviko:{y:-.17,z:.02},dimos:{y:-.2,z:.02},yanchik:{y:-.2,z:.02},nastya:{y:-.2,z:.02},albina:{y:-.2,z:.02},ira:{y:-.2,z:.02}}
 function bruises(head,hero){
   const eyes=head.userData.eyes??[];if(eyes.length<2)return ()=>{}
-  head.updateWorldMatrix(true,true)
-  const spot=e=>head.worldToLocal(e.getWorldPosition(new T.Vector3())),[l]=eyes.map(spot).sort((a,b)=>a.x-b.x),c=cheeks[hero]
-  const one=group(head),two=bruise(head,[[0x571f6b,-.01,-.03,.24,.22,1],[0x3f1857,-.01,-.05,.21,.18,1],[0x8a2a55,-.05,-.12,.17,.1,.8]])
-  const patch=group(one,l.x*1.2,l.y+c.y,l.z+c.z);patch.rotation.set(-.1,-.42,-.5)
-  box(patch,0xe8b98a,0,0,0,.21,.075,.02,.008);box(patch,0xf6dcc0,0,0,.006,.07,.06,.02)
-  return n=>{one.visible=n>0;two.visible=n>1}
+  const one=plaster(head,{pasha:-.21,voviko:-.17}[hero]??-.2),two=bruise(head,[[0x571f6b,-.01,-.03,.24,.22,1],[0x3f1857,-.01,-.05,.21,.18,1],[0x8a2a55,-.05,-.12,.17,.1,.8]])
+  return n=>{one.visible=n>0;two.visible=n>1;one.userData.eye?.userData.sore?.(n>1)}
 }
 // Звёздочки вокруг головы.
 function dizzy(root){
@@ -699,6 +703,7 @@ export function aimAt(hero,dist,far=dist){
   const h=statures[hero]??1.166
   return {dist,far,head:h+1.4,chest:h+.66,belly:h+.2,shin:.34,toe:.16}
 }
+const mouths=[new T.Vector3(),new T.Vector3()] // где сейчас губы у каждого из двух бойцов: туда льют
 const TOE=.34 // от щиколотки до носка: на столько поднимается стопа, которая стоит на носке
 const E=new T.Euler(),E4=new T.Matrix4(),gilt=new T.Color(0xffc14a),ember=new T.Color(0xff3a2a),along=new T.Vector3(),side=new T.Vector3(),flex=new T.Vector3(),palmX=new T.Vector3(),palmY=new T.Vector3(),palmZ=new T.Vector3(),inner=new T.Vector3(),PM=new T.Matrix4(),PQ=new T.Quaternion()
 // Сустав между двумя костями длины l. Сгибается в сторону pole, а при нехватке длины рука чуть вытягивается.

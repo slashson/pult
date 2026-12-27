@@ -97,6 +97,12 @@ export function sign(g,str,x,y,z,w,h,color,bg,font='900',italic=false){
   },1024,Math.min(512,Math.round(1024*h/w)))
   return mesh(g,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,transparent:!bg}),x,y,z)
 }
+// Наклейка на бутылке: плоскую вывеску гнём по стеклу радиуса r. Ставить её надо на это же расстояние от оси.
+export function roll(plate,r){
+  const {width,height}=plate.geometry.parameters,geo=new T.PlaneGeometry(width,height,14,1),p=geo.attributes.position
+  for(let j=0;j<p.count;j++){const a=p.getX(j)/r;p.setXYZ(j,r*Math.sin(a),p.getY(j),r*(Math.cos(a)-1))}
+  geo.computeVertexNormals();plate.geometry=geo;return plate
+}
 // Неподвижные детали с общей геометрией рисуются одним вызовом.
 export function batch(root){
   root.updateWorldMatrix(true,true)

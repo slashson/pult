@@ -1,7 +1,8 @@
 // Янчик: рыжие волны, брекеты, ветка на левой руке и букет, которым бьют по лицу.
 import {T,pi,clamp,smooth,group,mesh,ball,box,tube,hoop,paint,lit,texture} from './model.js'
-import {curve,surface,shape,mane,eye,brow,nose,mouth,blush,yell,dice} from './sculpt.js'
+import {curve,surface,shape,mane,eye,arch,nose,mouth,blush,yell,dice} from './sculpt.js'
 import {skull,limb} from './body.js'
+import {drape as follow,under} from './vykroyka.js'
 
 export const skin=0xf7bd9c
 const {lerp}=T.MathUtils
@@ -31,7 +32,7 @@ function fabrics(){
     c.strokeStyle='#b9ae9a';c.lineWidth=2;c.setLineDash([9,6]);for(const x of [250,262]){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke()}
   },512,256)
   weave.wrapS=weave.wrapT=T.RepeatWrapping;weave.repeat.set(3,2)
-  return cloth={linen:new T.MeshStandardMaterial({map:weave,roughness:.92}),twill:new T.MeshStandardMaterial({map:twill,roughness:.86})}
+  return cloth={linen:new T.MeshStandardMaterial({map:weave,roughness:.92,side:T.DoubleSide}),twill:new T.MeshStandardMaterial({map:twill,roughness:.86,side:T.DoubleSide})}
 }
 
 /* ---------- мягкая лепка ---------- */
@@ -63,8 +64,8 @@ function portrait(head){
   head.userData.eyes=[]
   for(const s of [-1,1]){
     hoop(head,gold,.49*s,-.2,.02,.042,.015).rotation.y=s*.6
-    head.userData.eyes.push(eye(head,face,s,{x:.188,y:-.005,turn:.36,w:.134,h:.138,open:.76,low:.8,tilt:.13,skin,lid:0xf5b897,iris:0x869a72,size:.09,px:-.012,lash:.015,wing:.045}));head.userData.eyes.at(-1).position.z-=.024
-    brow(head,face,s,{col:0x9a5426,from:[.085,.2],peak:[.215,.262],to:[.345,.196],thick:.03,depth:.022})
+    head.userData.eyes.push(eye(head,face,s,{x:.188,y:-.005,turn:.36,w:.134,h:.138,open:.76,low:.8,tilt:.13,skin,melt:true,lid:0xf0a588,iris:0x869a72,size:.09,px:-.012,lash:.015,wing:.045}));head.userData.eyes.at(-1).position.z-=.024
+    arch(head,face,s,{col:0x9a5426,from:[.085,.2],peak:[.215,.262],to:[.345,.196],thick:.03,depth:.022})
     blush(head,face,s,0xff6f76,{x:.315,y:-.155,w:.13,h:.1,power:.5})
   }
   nose(head,face,skin,{top:-.03,end:-.165,tip:.082,wide:.05,bridge:.01,round:.052,lift:.02})
@@ -75,12 +76,16 @@ function portrait(head){
   return grin
 }
 // Волосы крупными мягкими локонами. Каждый локон: лента с двумя бороздками, от корня к круглому кончику, цвет темнее в бороздках.
-const silk=new T.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:.02,side:T.DoubleSide});silk.userData.rim=.45
+const threads=(()=>{const rand=dice(12),map=texture((c,w,h)=>{
+  c.fillStyle='#f3f3f3';c.fillRect(0,0,w,h)
+  for(let j=0;j<330;j++){const x=rand()*w,g=Math.round(168+87*rand());c.strokeStyle=`rgba(${g},${g},${g},.55)`;c.lineWidth=.7+rand()*2.4;c.beginPath();c.moveTo(x,-4);c.bezierCurveTo(x+6*rand(),h*.3,x-6*rand(),h*.6,x,h+4);c.stroke()}
+},256,256);map.wrapS=map.wrapT=T.RepeatWrapping;return map})()
+const silk=new T.MeshStandardMaterial({vertexColors:true,map:threads,bumpMap:threads,bumpScale:1.9,roughness:.46,metalness:.02,side:T.DoubleSide});silk.userData.rim=.45
 function curls(){
-  const verts=[],shades=[],index=[],c=new T.Vector3(),t=new T.Vector3(),n=new T.Vector3(),b=new T.Vector3(),h=new T.Vector3(),col=new T.Color(),rand=dice(31)
+  const verts=[],shades=[],uvs=[],index=[],c=new T.Vector3(),t=new T.Vector3(),n=new T.Vector3(),b=new T.Vector3(),h=new T.Vector3(),col=new T.Color(),rand=dice(31)
   return {
     // tip: с какой доли локон сужается, curl и turns: размах и число волн.
-    lock({points,r,flat=.55,colors,rings=34,sides=16,root=.55,centre=[0,.05,-.06],lobes=3,curl=.04,turns=1.5,phase=0,tip=.5}){
+    lock({points,r,flat=.55,colors,rings=34,sides=18,root=.55,centre=[0,.05,-.06],lobes=3,curl=.04,turns=1.5,phase=0,tip=.5}){
       const raw=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),mid=new T.Vector3(...centre),first=verts.length/3,list=colors.map(x=>new T.Color(x)),light=.94+.12*rand(),turn=rand()*2
       // Рамка едет вдоль оси и только подправляется к середине головы: на завитке она не переворачивается.
       const frame=(line,u,start)=>{
@@ -94,16 +99,16 @@ function curls(){
       for(let j=0;j<=rings;j++){
         const u=j/rings;frame(line,u,!j)
         const e=clamp((u-tip)/(1-tip)),w=r*lerp(root,1,smooth(u*3.4))*lerp(1,.1,e**1.5)*Math.sqrt(Math.max(.0004,1-Math.max(0,(u-.91)/.09)**2)),x=u*(list.length-1),k=Math.min(list.length-2,Math.floor(x)),f=lerp(flat,.7,e)
-        for(let q=0;q<sides;q++){
-          const a=2*pi*q/sides,groove=(.5+.5*Math.cos(a*lobes+turn))*(1-e),out=1-.12*groove,X=Math.cos(a)*w*out,Y=Math.sin(a)*w*f*out
+        for(let q=0;q<=sides;q++){
+          const a=2*pi*q/sides,groove=(.5+.5*Math.cos(a*lobes+turn))*(1-.7*e),out=1-.17*groove,X=Math.cos(a)*w*out,Y=Math.sin(a)*w*f*out
           verts.push(c.x+b.x*X+n.x*Y,c.y+b.y*X+n.y*Y,c.z+b.z*X+n.z*Y)
-          col.copy(list[k]).lerp(list[k+1],x-k).multiplyScalar(light*(1.05-.26*groove)*(.82+.18*Math.max(0,Math.sin(a))));shades.push(col.r,col.g,col.b)
-          if(j<rings){const e0=first+j*sides,q1=(q+1)%sides;index.push(e0+q,e0+q1,e0+sides+q,e0+q1,e0+sides+q1,e0+sides+q)}
+          col.copy(list[k]).lerp(list[k+1],x-k).multiplyScalar(1.12*light*(1.05-.34*groove)*(.8+.2*Math.max(0,Math.sin(a))));shades.push(col.r,col.g,col.b);uvs.push(q/sides*Math.max(1,Math.round(r*13)),u*1.3+turn)
+          if(j<rings&&q<sides){const e0=first+j*(sides+1)+q,e1=e0+sides+1;index.push(e0,e0+1,e1,e0+1,e1+1,e1)}
         }
       }
     },
     build(root){
-      const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setAttribute('color',new T.Float32BufferAttribute(shades,3));geo.setIndex(index);geo.computeVertexNormals()
+      const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setAttribute('color',new T.Float32BufferAttribute(shades,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));geo.setIndex(index);geo.computeVertexNormals()
       const obj=mesh(root,geo,silk,0,0,0);obj.userData.soft=true;return obj // концы качаются, см. enliven в fighters.js
     }
   }
@@ -145,18 +150,18 @@ export function outfit(waist,head,side,color){
   // Песочные часы: узкая талия и короткая волнистая баска, бёдра под ней свободны.
   const lines=[[-.16,.475,.425,.01],[-.1,.44,.385,.005],[-.03,.38,.32],[.05,.318,.264],[.13,.284,.236],[.28,.305,.246,.006],[.44,.345,.27,.015],[.56,.352,.27,.012],[.665,.33,.245,.004]]
   const wave=(a,y)=>1+.05*smooth((.06-y)/.2)*Math.sin(a*9)
-  drape(waist,linen,lines,wave)
+  const peplum=drape(waist,linen,lines,wave),worn=[]
   const list=plump(lines,40),top=(x,y,off=0)=>{let k=1;while(k<list.length-1&&y>list[k][0])k++;const [y0,w0,d0,z0]=list[k-1],[y1,w1,d1,z1]=list[k],u=clamp((y-y0)/(y1-y0)),w=lerp(w0,w1,u),a=Math.asin(clamp(Math.abs(x)/w))*Math.sign(x);return [x,y,lerp(z0,z1,u)+lerp(d0,d1,u)*Math.cos(a)*wave(a,y)+off]}
   shape(waist,skin,[[.56,.3,.21],[.66,.342,.236],[.74,.31,.215],[.81,.2,.165],[.87,.13,.13],[.95,.1,.1],[.96,0,0]])
   for(const s of [-1,1]){
     // Пухлые бретели и вытачки.
     curve(waist,linen,[[s*.21,.64,.23],[s*.225,.745,.19],[s*.235,.81,.02],[s*.222,.745,-.16],[s*.2,.63,-.225]],.036)
-    curve(waist,seam,[top(s*.19,.65,.004),top(s*.18,.45,.004),top(s*.14,.16,.004),top(s*.19,-.04,.004)],.006)
+    worn.push(curve(waist,seam,[top(s*.19,.65,.004),top(s*.18,.45,.004),top(s*.14,.16,.004),top(s*.19,-.04,.004)],.006))
   }
   // Планка с крючками, мягкий кант сверху и снизу.
   for(let j=0;j<6;j++)ball(waist,gold,...top(0,.58-j*.1,.008),.019,.016,.013)
   const ring=(y,grow,r,mat)=>{const u=list.reduce((b,q)=>Math.abs(q[0]-y)<Math.abs(b[0]-y)?q:b),pts=Array.from({length:48},(_,j)=>{const a=j/48*2*pi,k=wave(a,y);return new T.Vector3(Math.sin(a)*(u[1]*k+grow),y,(u[3]??0)+Math.cos(a)*(u[2]*k+grow))});return mesh(waist,new T.TubeGeometry(new T.CatmullRomCurve3(pts,true),96,r,8,true),mat,0,0,0)}
-  ring(.665,-.004,.022,linen);ring(-.16,-.006,.02,linen)
+  ring(.665,-.004,.022,linen);worn.push(ring(-.16,-.006,.02,linen));follow(waist,peplum,72,26,worn,{top:.135,fade:.07,thick:[.208,.2],back:.5})
   // Бёдра в белых брюках под баской.
   shape(waist,twill,[[-.31,0,0,-.01],[-.295,.15,.14,-.01],[-.24,.28,.24,-.01],[-.16,.34,.285,-.005],[-.08,.345,.285],[.02,.31,.255],[.04,0,0]])
   // Пояс цвета игрока с бантом сбоку.
@@ -203,7 +208,7 @@ export function arm(body,s){
 // Широкие белые брюки, книзу шире: видно, что штанина пустая.
 export function leg(body){
   const {twill}=fabrics(),r=[[-.2,.09],[0,.165],[.2,.186],[.42,.158],[.52,.156],[.7,.185],[.86,.222],[1,.25]]
-  return limb(body,{r,sides:28,parts:[{mat:twill,to:.985,out:.012,cloth:.02,relief:(v,a)=>.035*smooth((v-.55)/.45)*Math.sin(a*5)},{from:.925,to:.94,mat:seam,out:.015,relief:(v,a)=>.035*smooth((v-.55)/.45)*Math.sin(a*5)},{from:.8,mat:skin,r:[[.8,.1],[1,.075]]}]})
+  return under(body,limb(body,{r,sides:44,parts:[{mat:twill,to:.985,out:.012,cloth:.006,relief:(v,a)=>.035*smooth((v-.55)/.45)*Math.sin(a*5)},{from:.925,to:.94,mat:seam,out:.015,relief:(v,a)=>.035*smooth((v-.55)/.45)*Math.sin(a*5)},{from:.8,mat:skin,r:[[.8,.1],[1,.075]]}]}))
 }
 
 // Пухлые белые кеды: круглый носок, толстая мягкая подошва, шнурки бантиком и бежевый задник.

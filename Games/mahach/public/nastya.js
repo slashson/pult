@@ -1,9 +1,9 @@
 // Настя: длинные тёмные волосы со светлыми прядями, чёрный пуховик, змея и доберман на руках и ногти, которыми она бьёт.
 import {T,pi,group,mesh,ball,box,tube,hoop,paint,lit,texture,clamp,smooth} from './model.js'
-import {curve,surface,mane,eye,brow,nose,mouth,blush,yell} from './sculpt.js'
+import {curve,surface,mane,eye,arch,moods,nose,mouth,blush,yell} from './sculpt.js'
 import {fuse} from './kit.js'
 import {limb} from './body.js'
-import {shell,last,bust,bump} from './vykroyka.js'
+import {shell,last,bust,bump,drape,under} from './vykroyka.js'
 
 export const skin=0xf3b896
 // Песочные часы: узкие плечи под пышными рукавами, видна шея, голова крупнее.
@@ -23,14 +23,15 @@ function portrait(head){
   ],(x,y)=>.04*bump(Math.abs(x),y,.235,-.2,.13,.12)-.024*bump(Math.abs(x),y,.2,.02,.12,.09)+.028*bump(x,y,0,-.52,.09,.07)+.012*bump(x,y,0,.2,.2,.12))
   head.userData.eyes=[]
   for(const s of [-1,1]){
-    head.userData.eyes.push(eye(head,face,s,{x:.198,y:.012,turn:.42,w:.142,h:.122,open:.6,low:.62,tilt:.2,skin,lid:0xc07f77,iris:0x7fa6c4,size:.08,lash:.021,wing:.055}))
+    head.userData.eyes.push(eye(head,face,s,{x:.198,y:.012,turn:.42,w:.142,h:.122,open:.6,low:.62,tilt:.2,skin,melt:true,lid:0xb06a68,iris:0x7fa6c4,size:.08,lash:.021,wing:.055}))
     // Густые тёмные брови, обе одинаковые.
-    brow(head,face,s,{col:0x38241d,from:[.078,.176],peak:[.265,.24],to:[.385,.166],thick:.036,depth:.022})
+    arch(head,face,s,{col:0x38241d,from:[.078,.176],peak:[.265,.24],to:[.385,.166],thick:.036,depth:.022})
     blush(head,face,s,0xe8705f,{x:.29,y:-.15,w:.14,h:.1,power:.5})
   }
   const {tip}=nose(head,face,skin,{top:.03,end:-.165,tip:.092,wide:.066,bridge:.018,round:.045,lift:.03})
   // Ровная улыбка с закрытым ртом: уголки на одной высоте. Наклон (tilt) издалека выглядит как перекошенный рот.
-  const smile=mouth(head,face,{y:-.305,w:.15,curve:.06,upper:.034,lower:.05,bow:.014,lips:gloss,line:0x74323a,puff:.032})
+  const smile=moods(head,mouth(head,face,{y:-.305,w:.15,curve:.06,upper:.034,lower:.05,bow:.014,lips:gloss,line:0x74323a,puff:.032}),
+    mouth(head,face,{y:-.285,w:.168,curve:.085,gap:.066,teeth:.05,upper:.03,lower:.042,bow:.012,lips:gloss,puff:.03}))
   yell(head,face,{y:-.31,w:.125,h:.115,lips:gloss})
   // Пирсинг: ноздря и под губой.
   ball(head,steel,tip[0]+.054,tip[1]+.0,tip[2]-.05,.0135);ball(smile,steel,...face(.045,-.395,.012),.014)
@@ -42,7 +43,7 @@ function hair(head){
   const m=mane(),part=.05,plain=[root,brown,brown,chestnut],face=[bronde,wheat,wheat,gold,bronde],mix=[root,bronde,bronde,gold,brown],deep=[root,root,chestnut]
   m.cap((u,v)=>{
     const a=(u-.5)*2*pi,c=Math.cos(a),front=Math.max(0,c),end=2.15-1.28*front**.7,t=(1-v)*end,r=Math.sin(t)**.8
-    return [.51*r*Math.sin(a),.06+.585*Math.cos(t),-.04+.53*r*c]
+    return [.51*r*Math.sin(a),.06+.585*Math.cos(t)-.035*smooth((Math.cos(t)-.86)/.14),-.04+.53*r*c]
   },[root,brown])
   for(const s of [-1,1]){
     // Чёлка шторкой закрывает углы лба: лицо выходит сердечком.
@@ -52,14 +53,16 @@ function hair(head){
       m.lock({points:[
         [part+s*.01,.6-.015*t,.12-.34*t],[part+s*(.19+.02*t),.63,.25-.42*t],[s*(.44+.03*t),.42+.04*t,.3-.45*t],
         [s*(.545+.03*t),.08,.17-.36*t],[s*(.54+.04*t),-.25,.06-.34*t],[s*(.5+.05*t+out),-.55,-.08-.3*t],[s*(.5+.05*t+out),-.84-.05*(j%3),-.2-.26*t],[s*(.52+.05*t+out),-1.03-.06*(j%3),-.27-.24*t]
-      ],r:.125+.02*(j%2),flat:.52,colors:j<2?face:j<4?mix:j%2?plain:deep,curl:.07,turns:1.55,phase:.5+t*.7,rings:40,sides:12,tip:.2})
+      ],r:.125+.02*(j%2),flat:.52,colors:j<2?face:j<4?mix:j%2?plain:deep,curl:.07,turns:1.55,phase:.5+t*.7,rings:40,sides:12,tip:.1})
     }
   }
   for(let layer=0;layer<2;layer++)for(let j=0;j<8;j++){
-    const a=pi*(.6+.8*(j+.5*layer)/7.5),x=Math.sin(a),z=Math.cos(a),k=layer?1.05:.95,low=.055*((j+layer)%3)
+    const a=pi*(.6+.8*(j+.5*layer)/7.5),x=Math.sin(a),z=Math.cos(a),ray=layer&&j%3===1,k=ray?1.1:layer?1.05:.95,low=.055*((j+layer)%3)
     m.lock({points:[[.02+.12*x,.61,-.06+.14*z],[.43*x*k,.5,.43*z*k-.05],[.57*x*k,.17,.56*z*k-.05],[.575*x*k,-.24,.54*z*k-.05],[.58*x*k,-.56,.52*z*k-.06],[.66*x*k,-.88-low,.59*z*k-.07],[.71*x*k,-1.1-low,.62*z*k-.07]],
-      r:.17,flat:.46,colors:layer&&j%3===1?[root,brown,bronde,gold,brown]:layer?plain:deep,curl:.07,turns:1.55,phase:1.2+j*.22+layer*.5,rings:40,sides:12,tip:.3})
+      r:ray?.115:.17,flat:.46,colors:ray?[root,brown,bronde,gold,brown]:layer?plain:deep,curl:.07,turns:1.55,phase:1.2+j*.22+layer*.5,rings:40,sides:12,tip:.16})
   }
+  // Макушка: две пряди ложатся назад и закрывают место, где сходится пробор.
+  for(const [a,b,c,r,tones] of [[-.03,-.06,-.07,.15,plain],[.17,.23,.26,.13,mix]])m.lock({points:[[part+a*.3,.585,.17],[part+a,.655,.0],[b,.635,-.2],[c,.47,-.42],[c*1.1,.2,-.535]],r,flat:.36,colors:tones,rings:26,sides:12,tip:.12,root:.35})
   // Подложка сзади: между прядями не видно просветов.
   m.cap((u,v)=>{const a=pi*(.44+1.12*u),y=lerp(-.93+.06*Math.sin(u*31),.3,v),k=.5+.05*Math.cos((y+.9)*3.6)+.02*Math.sin(u*31);return [k*Math.sin(a)*1.02,y,k*Math.cos(a)-.05]},[root,root,chestnut],60,18)
   m.build(head)
@@ -87,57 +90,9 @@ export function outfit(waist,head,side,color){
   skirt.cloth.userData.soft=[-.12,-1]
   tube(waist,lit(color),0,.045,0,.302,.03,.302).scale.z=.853
   shell(waist,ink,[[-.2,.05,.06],[-.17,.16,.15],[-.08,.26,.21],[.04,.262,.222]],{n:28,m:8}) // под юбкой чёрные шорты: на высоком ударе ногой всё закрыто
-  skirts.set(waist.parent,drape(waist,skirt.cloth,64,12,hardware(waist,coat,skirt)))
+  drape(waist,skirt.cloth,64,12,hardware(waist,coat,skirt))
   badge(waist,coat,side)
   return {smile}
-}
-// Юбка ложится по бёдрам: там, где нога вышла за ткань, ткань отходит наружу вместе с ней, соседние точки тянутся следом. Без этого бедро торчит сквозь кожу.
-const skirts=new WeakMap(),D=new T.Vector3(),turned=new T.Matrix4()
-function drape(waist,cloth,n,m,metal){
-  const {position}=cloth.geometry.attributes,out=position.array,rest=out.slice(),count=position.count,row=n+1,thighs=[],push=new Float32Array(count),even=new Float32Array(count)
-  // Направление от оси наружу, расстояние до неё и насколько точка свободна: у пояса ткань закреплена.
-  const far=new Float32Array(count),ex=new Float32Array(count),ez=new Float32Array(count),free=new Float32Array(count)
-  for(let k=0;k<count;k++){const x=rest[3*k],z=rest[3*k+2];far[k]=Math.hypot(x,z);ex[k]=x/far[k];ez[k]=z/far[k];free[k]=smooth((.095-rest[3*k+1])/.09)}
-  // Цепочки и пряжка висят на ткани и отходят вместе с ней: для каждой точки помним место на развёртке.
-  const hung=metal.map(({geometry})=>{
-    const q=geometry.attributes.position,at=q.array.slice(),cell=new Uint16Array(q.count),part=new Float32Array(q.count),span=new Float32Array(q.count)
-    for(let k=0;k<q.count;k++){
-      const x=at[3*k],z=at[3*k+2],u=((Math.atan2(x,z)/(2*pi)+1)%1)*n,v=clamp((rest[1]-at[3*k+1])/(rest[1]-rest[3*count-2]))*m
-      cell[k]=Math.min(m,Math.round(v))*row+Math.floor(u);part[k]=u%1;span[k]=1/Math.hypot(x,z)
-    }
-    return {q,at,cell,part,span}
-  })
-  return (leg,a,b)=>{
-    const own=thighs[leg]??=[new T.Vector3(),new T.Vector3()];waist.updateMatrix();turned.copy(waist.matrix).invert()
-    own[0].copy(a).applyMatrix4(turned);own[1].copy(b).applyMatrix4(turned)
-    if(!leg)return
-    push.fill(0)
-    for(const [from,to] of thighs){
-      D.subVectors(to,from);const long=D.length(),dx=D.x/long,dy=D.y/long,dz=D.z/long
-      for(let k=0;k<count;k++){
-        if(!free[k])continue
-        const px=rest[3*k]-from.x,py=rest[3*k+1]-from.y,pz=rest[3*k+2]-from.z,along=px*dx+py*dy+pz*dz,e=ex[k]*dx+ez[k]*dz
-        const wx=px-dx*along,wy=py-dy*along,wz=pz-dz*along,qx=ex[k]-dx*e,qy=-dy*e,qz=ez[k]-dz*e
-        const need=lerp(.228,.17,clamp(along/long*1.5)),A=qx*qx+qy*qy+qz*qz,B=wx*qx+wy*qy+wz*qz,q=B*B-A*(wx*wx+wy*wy+wz*wz-need*need)
-        if(q>0){const s=(Math.sqrt(q)-B)/A;if(s>0&&along+s*e>-.12)push[k]=Math.max(push[k],Math.min(.42,s*free[k]))}
-      }
-    }
-    for(let pass=0;pass<3;pass++){ // натяжение: рядом с ногой ткань уходит плавно
-      for(let o=0;o<count;o+=row)for(let c=0;c<=n;c++)even[o+c]=Math.max(push[o+c],.46*(push[o+(c?c-1:n-1)]+push[o+(c<n?c+1:1)]))
-      push.set(even)
-    }
-    for(let k=0;k<count;k++){out[3*k]=ex[k]*(far[k]+push[k]);out[3*k+2]=ez[k]*(far[k]+push[k])}
-    position.needsUpdate=true;cloth.geometry.computeVertexNormals()
-    const N=cloth.geometry.attributes.normal.array
-    for(let o=0;o<count;o+=row){ // шов спереди не виден: у его краёв общая нормаль
-      const i=3*o,j=3*(o+n),x=N[i]+N[j],y=N[i+1]+N[j+1],z=N[i+2]+N[j+2],l=Math.hypot(x,y,z)||1;N[i]=N[j]=x/l;N[i+1]=N[j+1]=y/l;N[i+2]=N[j+2]=z/l
-    }
-    for(const {q,at,cell,part,span} of hung){
-      const to=q.array
-      for(let k=0;k<q.count;k++){const c=cell[k],u=1+(push[c]*(1-part[k])+push[c+1]*part[k])*span[k];to[3*k]=at[3*k]*u;to[3*k+2]=at[3*k+2]*u}
-      q.needsUpdate=true
-    }
-  }
 }
 // Металл и швы: цепочка на юбке, пряжка, строчки на бомбере. Всё неподвижное, поэтому склеено по материалам.
 const chain=new T.TorusGeometry(.0205,.0068,5,12),stud=new T.SphereGeometry(.0155,8,6)
@@ -237,8 +192,7 @@ export function leg(body){
     for(const [x,h,w,q] of [[0,.028,.08,.013],[0,-.028,.08,.013],[-.036,0,.013,.06],[.036,0,.013,.06]])box(plate,steel,x,h,0,w,q,.018,.004)
     box(plate,steel,.01,0,.004,.05,.009,.014,.003);bend.at(v,g)
   }
-  const skirt=skirts.get(body),n=skirt?(skirt.legs=(skirt.legs??-1)+1):0
-  return (a,b,d,c)=>{bend(a,b,d,c);skirt?.(n,a,b)}
+  return under(body,bend)
 }
 // Ботинок на толстой платформе: круглый носок, жёлтая строчка, протектор.
 export function shoe(root){
@@ -246,7 +200,8 @@ export function shoe(root){
   last(root,welt,[[.142,.045,.366,.204],[.15,.045,.374,.21],[.162,.045,.374,.21],[.17,.045,.362,.2]],{n:48,m:4})
   const upper=last(root,leather,[[.15,.045,.35,.19],[.19,.047,.358,.196],[.25,.035,.335,.193],[.31,-.005,.275,.178],[.36,-.05,.21,.168],[.41,-.075,.165,.152],[.45,-.08,.12,.115],[.465,-.08,.05,.05]],{n:48,m:22})
   for(let j=0;j<4;j++){const y=.27+j*.037;curve(root,welt,[-.95,-.5,0,.5,.95].map(a=>upper(a,y+.012*Math.cos(a*1.6),.007)),.0095)}
-  for(let j=0;j<7;j++)box(root,ink,-.26+j*.1,.022,0,.055,.044,.425,.012)
+  // Зубцы не шире подошвы: у носка и пятки она закругляется.
+  for(let j=0;j<7;j++){const x=-.26+j*.1,c=((Math.abs(x-.035)+.028)/.365)**1.25*Math.sign(x-.035);box(root,ink,x,.022,0,.055,.044,.02+.41*(1-c*c)**.4*(1+.13*c),.012)}
 }
 
 // Маникюр. Ноготь — миндаль: у корня светлый, к кончику горячий розовый, чуть загнут. Вся форма в одной сетке, цвет в вершинах.
@@ -263,7 +218,7 @@ function talon(){
 // Ногти на кулаке. grow(1) — обычные, больше — когти для удара: длинные и чуть толще.
 // Пилка: достаёт, когда стоять скучно.
 export function file(hand){
-  const g=group(hand.userData.pose.flesh,.1,.02,.24);g.rotation.set(0,-.2,.3);g.visible=false
+  const g=group(hand.userData.pose.flesh);g.visible=false
   box(g,paint(0xffd21a,.5,.05),.3,0,0,.62,.085,.018,.008);box(g,paint(0xd3141c,.5,.05),.3,0,.0,.56,.05,.024,.008);return g
 }
 export function nails(hand){

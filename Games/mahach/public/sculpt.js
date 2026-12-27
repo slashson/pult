@@ -139,7 +139,7 @@ export function mane(){
         const u=j/rings,ahead=wavy(Math.min(1,u+.01)).clone(),behind=wavy(Math.max(0,u-.01)).clone()
         wavy(u);t.subVectors(ahead,behind).normalize()
         n.copy(c).sub(mid);n.addScaledVector(t,-n.dot(t)).normalize();b.crossVectors(t,n)
-        const w=r*(lerp(root,1,smooth(u*3.2)))*lerp(1,tip,smooth((u-.62)/.38)**1.3)
+        const w=r*(lerp(root,1,smooth(u*3.2)))*lerp(1,tip,smooth((u-.62)/.38)**1.3)*Math.sqrt(Math.max(.003,1-Math.max(0,(u-.9)/.1)**2)) // конец сходится, а не обрублен
         tint(cols,u)
         for(let k=0;k<=sides;k++){
           const a=2*pi*k/sides,s=ridge[k%sides],x=Math.cos(a),y=Math.sin(a)
@@ -183,11 +183,11 @@ export function mane(){
 const n0=new T.Vector3()
 
 // Валик переменной ширины по точкам лица: бровь, ресницы.
-function stroke(root,col,points,width,depth){
-  const line=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),rings=18,sides=8
+function stroke(root,col,points,width,depth,ends=false){
+  const line=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),rings=ends?30:18,sides=ends?12:8
   const geo=new T.TubeGeometry(line,rings,1,sides,false),{position}=geo.attributes,c=new T.Vector3(),p=new T.Vector3(),t=new T.Vector3(),side=new T.Vector3(),out=new T.Vector3()
   for(let j=0;j<=rings;j++){
-    const u=j/rings
+    const u=ends?.5-.5*Math.cos(pi*j/rings):j/rings // у концов кольца чаще, чтобы скругление было гладким
     line.getPointAt(u,c);line.getTangentAt(u,t)
     out.set(c.x*.9,0,1);out.addScaledVector(t,-out.dot(t)).normalize();side.crossVectors(out,t)
     for(let k=0;k<=sides;k++){
@@ -199,13 +199,24 @@ function stroke(root,col,points,width,depth){
   geo.computeVertexNormals()
   return mesh(root,geo,col,0,0,0)
 }
-// Бровь s-стороны: from/peak/to — точки [x,y] от переносицы к виску, thick — полутолщина.
-export function brow(head,face,s,{col,from,peak,to,thick,depth=.017}){
+// Бровь s-стороны: from/peak/to — точки [x,y] от переносицы к виску, thick — полутолщина, round — концы скруглены, а не обрублены.
+export function brow(head,face,s,{col,from,peak,to,thick,depth=.017,round=false}){
   const mid=[(from[0]+peak[0])/2,(from[1]+peak[1])/2+.008]
-  return stroke(head,paint(col,.8,0),[from,mid,peak,to].map(([x,y],j)=>face(s*x,y,j===3?.003:.007)),u=>thick*(.62+.5*smooth(u*4))*(1-.86*smooth((u-.55)/.45)),depth)
+  return stroke(head,paint(col,.8,0),[from,mid,peak,to].map(([x,y],j)=>face(s*x,y,j===3?.003:.007)),u=>thick*(.62+.5*smooth(u*4))*(1-.86*smooth((u-.55)/.45))*(round?Math.sqrt(Math.max(0,1-Math.max(0,1-u/.07)**2))*Math.sqrt(Math.max(0,1-Math.max(0,(u-.95)/.05)**2)):1),depth,round)
 }
 
-const irises=new Map()
+// Бровь на петле: в покое стоит на месте, а fighters.js хмурит её и поднимает (head.userData.brows, сначала дальняя сторона −1, потом 1).
+export function arch(head,face,s,look){
+  const hinge=group(head,s*.2,.17,0),own=group(hinge,-s*.2,-.17,0);(head.userData.brows??=[]).push(hinge)
+  return brow(own,face,s,{round:true,...look})
+}
+// Два рта: спокойный сомкнут, во втором видны зубы. fighters.js показывает второй в ударе и в победе: head.userData.cheer(да).
+export function moods(head,calm,teeth){
+  const both=group(head);both.add(calm,teeth);head.userData.mouth=both;head.userData.cheer=on=>{teeth.visible=!!on;calm.visible=!on};head.userData.cheer(false)
+  return both
+}
+
+const irises=new Map(),veil=new T.MeshStandardMaterial({vertexColors:true,roughness:.58,metalness:0}),BRUISED=new T.Color(0x7c57c4),swollen=veil.clone();swollen.color.copy(BRUISED)
 function iris(col){
   if(!irises.has(col)){
     const base=new T.Color(col),css=(k,add=0)=>'#'+base.clone().multiplyScalar(k).lerp(new T.Color(0xffffff),add).getHexString(),rand=dice(9)
@@ -223,7 +234,7 @@ function iris(col){
   return irises.get(col)
 }
 // Глаз с веками. w,h — размер белка, open/low — доля высоты над и под серединой, tilt — приподнятый внешний угол.
-export function eye(head,face,s,{x=.18,y=.012,turn=.4,w=.116,h=.092,open=.62,low=.66,tilt=.1,skin,lid=skin,iris:col,size=.064,px=0,lash=.011,wing=0,ink=0x1d1620}){
+export function eye(head,face,s,{x=.18,y=.012,turn=.4,w=.116,h=.092,open=.62,low=.66,tilt=.1,skin,lid=skin,iris:col,size=.064,px=0,lash=.011,wing=0,ink=0x1d1620,melt=false}){
   const whole=group(head,...face(s*x,y,.0)),g=group(whole),shut=group(whole);whole.rotation.y=s*turn
   const D=.042,z0=.004,depth=(a,b,k=1,q=1,e=0)=>z0+e+D*q*Math.sqrt(Math.max(0,1-(a/(w*k))**2-(b/(h*k))**2))
   ball(g,paint(0xfbf7f2,.3,0),0,0,z0,w,h,D)
@@ -233,28 +244,43 @@ export function eye(head,face,s,{x=.18,y=.012,turn=.4,w=.116,h=.092,open=.62,low
   ball(g,lit(0xffffff),px*s-.02,.03,depth(px*s-.02,.03)+.008,.0135)
   ball(g,lit(0xffffff),px*s+.022,-.022,depth(px*s+.022,-.022)+.007,.006)
   // Края век сходятся в углах глаза, внешний угол выше внутреннего.
-  const corner=a=>tilt*h*a*s,top=a=>corner(a)+h*open*(1-Math.abs(a)**2.3),bottom=a=>corner(a)-h*low*(1-Math.abs(a)**2.1)
-  const cover=(edge,dir,puff,reach)=>surface(g,paint(lid,.62,0),24,7,(u,v)=>{
+  const corner=a=>tilt*h*a*s,top=a=>corner(a)+h*open*(1-Math.abs(a)**2.3),bottom=a=>corner(a)-h*low*(melt?1.15:1)*(1-Math.abs(a)**2.1)
+  // melt: у края веко получает цвет и нормаль кожи под ним и сливается с лицом, накладки не видно. far(u,v) — близость к краю, pale — сколько кожи в самом веке.
+  const turned=whole.rotation.y,C=Math.cos(turned),S=Math.sin(turned),blend=(part,far,pale=0)=>{
+    if(!melt)return part
+    const {position,normal,uv}=part.geometry.attributes,shades=new Float32Array(position.count*3),bare=new T.Color(skin),own=new T.Color(lid).lerp(bare,pale),tone=new T.Color(),a=new T.Vector3(),b=new T.Vector3(),e=.008
+    for(let j=0;j<position.count;j++){
+      const k=far(uv.getX(j),uv.getY(j)),px=position.getX(j),pz=position.getZ(j),X=whole.position.x+px*C+pz*S,Y=whole.position.y+position.getY(j)
+      tone.copy(own).lerp(bare,smooth((k-.05)/.65)).toArray(shades,j*3)
+      b.set((face(X-e,Y,0)[2]-face(X+e,Y,0)[2])/(2*e),(face(X,Y-e,0)[2]-face(X,Y+e,0)[2])/(2*e),1).normalize();b.set(b.x*C-b.z*S,b.y,b.x*S+b.z*C)
+      a.fromBufferAttribute(normal,j).lerp(b,smooth((k-.2)/.6)).normalize();normal.setXYZ(j,a.x,a.y,a.z)
+    }
+    part.geometry.setAttribute('color',new T.BufferAttribute(shades,3));part.material=veil;return part
+  }
+  // Подбитый глаз: у каждого века есть лиловый двойник, whole.userData.sore(да) меняет их местами.
+  const lids=[],twin=part=>{const sore=mesh(part.parent,part.geometry,melt?swollen:paint(new T.Color(lid).multiply(BRUISED).getHex(),.62,0),0,0,0);sore.visible=false;lids.push([part,sore])}
+  const cover=(edge,dir,puff,reach)=>twin(blend(surface(g,paint(lid,.62,0),24,melt?12:7,(u,v)=>{
     const a=(dir>0?u:1-u)*2-1,X=a*w*1.13,from=edge(a),end=dir*h*reach*Math.sqrt(Math.max(0,1-a*a*.98)),Y=lerp(from,dir>0?Math.max(end,from):Math.min(end,from),v)
     const rim=Math.sqrt(Math.max(0,1-(X/(w*1.18))**2-(Y/(h*reach*1.05))**2))
     return [X,Y,z0-.012+(D+puff)*rim]
-  })
-  cover(top,1,.016,1.36);cover(bottom,-1,.002,1.12)
+  }),(u,v)=>Math.max(v,smooth((Math.abs(u*2-1)-.8)/.2)),dir>0?0:.5))
+  cover(top,1,.016,1.36);cover(bottom,-1,melt?.0145:.002,1.12) // нижнее веко лежит поверх белка, иначе край глаза идёт зубцами
   const rim=(edge,lift)=>[-1,-.7,-.35,0,.35,.7,1].map(a=>{const X=a*w*1.02,Y=edge(a);return [X,Y,Math.max(.012,depth(X,Y,1.16,1.3)+lift)]})
   const line=rim(top,.004);if(s<0)line.reverse()
   if(wing)line.push([s*(w*1.02+wing),line.at(-1)[1]+wing*.62,.002])
   const list=line.map(p=>new T.Vector3(...p)),geo=new T.CatmullRomCurve3(list),pts=geo.getPoints(12).map(p=>p.toArray())
   stroke(g,ink,pts,u=>lash*(.45+.75*smooth(u*1.6))*(1-.82*smooth((u-.8)/.2)),.008)
   // Закрытый глаз: веко целиком и тёмная складка дугой вниз.
-  surface(shut,paint(lid,.62,0),20,12,(u,v)=>{
+  twin(blend(surface(shut,paint(lid,.62,0),20,12,(u,v)=>{
     const a=u*2-1,b=v*2-1,k=Math.sqrt(1-a*a*.96),X=a*w*1.12,Y=corner(a)*.6+b*h*1.02*k
     return [X,Y,z0-.012+(D+.012)*Math.sqrt(Math.max(0,1-(X/(w*1.16))**2-(b*k/1.06)**2))]
-  })
+  }),(u,v)=>Math.max(Math.abs(u*2-1),Math.abs(v*2-1))))
   const crease=[-1,-.6,-.2,.2,.6,1].map(a=>{const X=a*w*.98,Y=corner(a)*.6-h*.3*(1-a*a);return [X*s,Y,z0-.004+(D+.014)*Math.sqrt(Math.max(0,1-(X/(w*1.16))**2-(Y/(h*1.06))**2))]}).map(([X,Y,Z])=>[X*s,Y,Z])
   if(s<0)crease.reverse()
   stroke(shut,ink,crease,u=>lash*(.5+.7*u)*(1-.7*smooth((u-.86)/.14)),.008)
   shut.visible=false
   // k: 1 — открыт, меньше .45 — закрыт.
+  whole.userData.sore=on=>{for(const [well,sore] of lids){well.visible=!on;sore.visible=on}}
   whole.userData.squint=k=>{shut.visible=k<.45;g.visible=!shut.visible;g.scale.y=Math.max(.45,k)}
   return whole
 }
@@ -267,15 +293,30 @@ export function blush(head,face,s,col,{x=.27,y=-.13,w=.13,h=.1,power=.55}={}){
   },128,128)
   surface(head,new T.MeshStandardMaterial({map:blushMap,color:col,transparent:true,opacity:power,depthWrite:false,roughness:.6}),10,8,(u,v)=>face(s*x+(u-.5)*2*w,y+(v-.5)*2*h,.009))
 }
+// Место на лице у ближнего к камере глаза: группа, точка на коже и сам глаз.
+function cheek(head){
+  let owner=head;head.traverse(o=>{if(o.userData.face)owner=o})
+  const {face}=owner.userData,eyes=head.userData.eyes??[],place=group(owner);place.visible=false
+  if(eyes.length<2||!face)return {place}
+  head.updateWorldMatrix(true,true)
+  const [[l,eye]]=eyes.map(e=>[owner.worldToLocal(e.getWorldPosition(new T.Vector3())),e]).sort((a,b)=>a[0].x-b[0].x)
+  return {place,face,l,eye}
+}
+// Пластырь лежит по щеке, как бы она ни была вылеплена. dy — насколько ниже глаза.
+export function plaster(head,dy,turn=-.5,w=.235,h=.084){
+  const {place,face,l,eye}=cheek(head);if(!l)return place
+  const C=Math.cos(turn),S=Math.sin(turn),strip=(W,H,lift,col,power)=>surface(place,paint(col,.75,0),18,8,(u,v)=>{
+    const a=u*2-1,b=v*2-1,x=a*W/2,y=b*H/2*(1-.4*Math.abs(a)**power)
+    return face(l.x*1.2+x*C-y*S,l.y+dy+x*S+y*C,-.004+lift*(1-Math.abs(a)**10)*(1-Math.abs(b)**6))
+  })
+  strip(w,h,.017,0xe8b98a,7);strip(w*.32,h*.74,.024,0xf6dcc0,12)
+  place.userData.eye=eye;return place
+}
 // Синяк под глазом, что ближе к камере: ложится на лицо, какой бы ни была лепка. spots — [цвет, вбок от глаза, вверх, ширина, высота, сила].
 // Лицо берём из head.userData.face: его оставляет skull, а своя лепка пусть положит туда свою функцию точки на лице.
 export function bruise(head,spots){
-  let owner=head;head.traverse(o=>{if(o.userData.face)owner=o})
-  const {face}=owner.userData,eyes=head.userData.eyes??[],place=group(owner);place.visible=false
-  if(eyes.length<2||!face)return place
-  head.updateWorldMatrix(true,true)
-  const [l]=eyes.map(e=>owner.worldToLocal(e.getWorldPosition(new T.Vector3()))).sort((a,b)=>a.x-b.x)
-  for(const [color,x,y,w,h,power] of spots)blush(place,face,1,color,{x:l.x+x,y:l.y+y,w,h,power})
+  const {place,face,l}=cheek(head)
+  if(l)for(const [color,x,y,w,h,power] of spots)blush(place,face,1,color,{x:l.x+x,y:l.y+y,w,h,power})
   return place
 }
 // Нос одной поверхностью: спинка, кончик и крылья. tip — вылет, wide — полуширина у ноздрей.

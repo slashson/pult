@@ -1,7 +1,7 @@
-import {stages,bout,finishers,words,heroes,profile,ring,ahead,facing,sections,things,drops,clash,chip,habit,miss,rush} from './rules.js'
+import {stages,borders,corner,crash,bout,finishers,words,heroes,profile,ring,ahead,facing,sections,things,drops,clash,chip,habit,miss,rush} from './rules.js'
 import {moves,reacts,TAP} from './moves.js'
 import {sceneOf} from './cues.js'
-import {finale,cutFinale,tone,impact,bell,ending,whoosh,clang,roar,beat,rainfall,rustle,oink,shatter,foley,riser,neverFake,loadTrack,loadTapes} from './sound.js'
+import {finale,cutFinale,tone,impact,bump,bell,ending,whoosh,clang,roar,beat,rainfall,rustle,oink,shatter,foley,riser,neverFake,loadTrack,loadTapes} from './sound.js'
 import {prepare,render} from './scene.js'
 import {pairUp,think,levels} from './bot.js'
 import {lobby} from './lobby.js'
@@ -216,17 +216,25 @@ function walking(dt){
     a.x-=lack*p;b.x+=lack*q
   }
   a.x=within(a.x,-ring.edge,ring.edge-ring.near);b.x=within(b.x,a.x+ring.near,ring.edge);a.x=Math.min(a.x,b.x-ring.near)
-  if(phase==='fight'||phase==='knock')for(const f of fighters)ropes(f)
+  if(phase==='fight')for(const f of fighters)slam(f)
+  if(phase==='knock')for(const f of fighters)thud(f)
 }
-// Отлетел от удара до самого края: канаты пружинят и добавляют. Свой рывок к краю не вредит, и насмерть канаты не бьют.
-function ropes(f){
+// Первый игрок бьётся спиной только о левый край, второй только о правый: каждый стоит со своей стороны.
+const border=f=>borders[game.stage][f.id]
+// Отлетел от удара до самого края: спиной об колонку, посылки, стену. Край добавляет и толкает обратно. Свой рывок к краю не вредит, и насмерть край не бьёт.
+function slam(f){
   const t=game.time,out=-ahead(f)*f.kick
   if(Math.abs(f.x)<ring.edge-.02||out<1.6||t-f.hit>.7||f.dashed>f.hit||t-f.walled<1.2)return
-  f.walled=t;f.kick*=-.75;impact('heavy');tell('ropes',{to:f.id})
-  if(game.phase!=='fight')return
+  f.walled=t;f.kick*=-.75;impact('heavy');bump(border(f).sound);tell('slam',{to:f.id})
   const damage=Math.min(3,f.hp-1);f.hp-=damage
   if(!worse(f))f.player.vibrate(70)
-  f.dazed=Math.max(f.dazed,t+.3);freeze(.07);pop(f,'ОБ КАНАТЫ!'+(damage?' −'+damage:''),'red',under(f)) // урон в той же строке: отдельное число вытеснило бы число самого удара
+  f.dazed=Math.max(f.dazed,t+.3);freeze(.07);pop(f,border(f).into+(damage?' −'+damage:''),'red',under(f)) // урон в той же строке: отдельное число вытеснило бы число самого удара
+}
+// Нокаут у края: в миг, когда спина встречает вещь, она гремит. Здоровья уже нет, назад не толкает.
+function thud(f){
+  const {react}=f
+  if(!react?.wall||react.hit||game.time-react.at<crash)return
+  react.hit=true;f.kick=0;impact('heavy');bump(border(f).sound);tell('slam',{to:f.id})
 }
 // Увернулся рывком. В последний миг: время замедляется, и ответный удар сильнее.
 function dodge(b){
@@ -244,7 +252,7 @@ function dash(f,way){
   // Просят, пока боец оглушён или ещё не остановился: рывок выйдет сам, если ждать недолго.
   if(game.time<f.dashed+.45||stunned(f))return void(f.hop={way,until:game.time+.35})
   const t=game.time,on=way*ahead(f)>0
-  // Стоял спиной к канатам и рванул вперёд: они выстреливают бойца, как рогатка.
+  // Стоял спиной к краю и рванул вперёд: оттолкнулся от того, что за спиной, и летит дальше обычного.
   f.slung=on&&-ahead(f)*f.x>ring.edge-rush.back;f.rush=on?t+rush.time:0
   f.hop=null;f.dashed=t;f.from=f.x;if(!on)other(f).step=0;f.kick=way*(f.slung?rush.kick:9.5);whoosh(f.slung);f.player.vibrate(f.slung?45:20)
   tell('dash',{by:f.id,way,slung:f.slung})
@@ -344,7 +352,7 @@ function strike(f,dir,{power=false,mini=false,until=game.time+1}={}){
   }
   if(plain&&f.item)return toss(f,dir)
   const own=facing(f,dir),side=own==='left'||own==='right'
-  // Рывок вперёд, и сразу удар: с разбега больнее, а оттолкнулся от канатов — сразу сильный.
+  // Рывок вперёд, и сразу удар: с разбега больнее, а оттолкнулся от края — сразу сильный.
   const running=plain&&f.rush>t
   f.chain=running&&f.slung?3:plain&&t-f.last<1.7&&dir!==f.dir?f.chain%3+1:1
   const third=plain&&f.chain===3
@@ -534,7 +542,7 @@ function soak(f,h){
   if(last){b.stamina=0;b.counter=t+1.4;charge(b,8);pop(b,'БЛОК','say',under(b));clang(true);roar(.5)}
   tell('block',{by:f.id,to:b.id,perfect:false,name:h.name,power:true,last})
 }
-// Здоровье падает не только от ударов: ещё сквозь щит, об канаты и в сцепке. Травма и «На пределе» наступают от любого урона.
+// Здоровье падает не только от ударов: ещё сквозь щит, об край и в сцепке. Травма и «На пределе» наступают от любого урона.
 function maim(b,side=false){
   if(!b.hp||b.hp>55||b.injury)return false
   b.injury=side?'Кисть':'Плечо';b.player.vibrate([70,45,90]);pop(b,'ТРАВМА: '+b.injury.toUpperCase(),'red',under(b));return true
@@ -578,7 +586,7 @@ function land(f,h){
   if(h.name==='ira'&&!h.last)pop(b,'БУМ!','word',low)
   if(h.slap){pop(b,'ЛЕЩ!','word');tone(1500,.05,'square',420,.12);tone(700,.09,'triangle',160,.2);roar(.4)}
   if(h.counter)pop(f,'КОНТРА!','gold')
-  else if(h.running)pop(f,h.heavy?'ОТ КАНАТОВ!':'С РАЗБЕГА!','gold')
+  else if(h.running)pop(f,h.heavy?border(f).off:'С РАЗБЕГА!','gold')
   if(h.weak)pop(f,'СЛАБО')
   if(big||last)pop(b,h.toss?things[h.toss-1].word:h.mini?({pashaMini:'ПЕЙ!',vovikoMini:'ШЛЁП!',dimosMini:'ДЗЫНЬ!',yanchikMini:'БАМ!',nastyaMini:'ПИП!',albinaMini:'ПШШШ!',iraMini:'МОКРО!',iraMid:'ДОКУРИЛА!',pashaMid:'С МОРКОВКОЙ!',dimosMid:'ПОДВЁЗ!',nastyaMid:'ФИНГАЛ!',vovikoMid:b.hero==='nastya'?'САМА СЕБЯ!':'НЕ ТРОГАЙ ЕГО!',albinaMid:'ТРУСИКИ!',yanchikMid:'ПЕЙ ДО ДНА!'})[h.name]:last?({dimos:'БАСЫ!',voviko:'ОШИБКА!',yanchik:'НА, НЮХАЙ!',nastya:'ПОД КОРЕНЬ!',albina:'КАБАНЫ!'}[h.name]??'БА-БАХ!'):words[h.dir],'word',low)
   if(!maim(b,side))b.player.vibrate(h.power?105:h.light?20:45)
@@ -597,6 +605,8 @@ function land(f,h){
     game.phase='knock';game.victor=f;game.left=1.9;game.since=t;game.sinceReal=game.real
     slow(1.5,.28);pop(null,f.hp===100?'ИДЕАЛЬНО!':'НОКАУТ!','big');tell('knock',{by:f.id,to:b.id});roar(1)
     for(const x of fighters){x.pending=[];x.queue=[]}
+    // Долетит до края: бьётся о вещь спиной и сползает по ней, см. slump в kraya.js.
+    if(Math.min(ring.edge,ahead(f)*(b.x+b.kick/7))>corner)b.react.wall=true
   }
 }
 

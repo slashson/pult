@@ -115,8 +115,14 @@ function speaker(g){
   })
   g.userData.halo=glow(g,neon[0],0,1.5,.6,2.6,.5)
 }
+// Машина всегда впереди декораций: сначала её силуэт стирает глубину арены, потом рисуется она сама. Иначе такси, колонка или стена у края протыкала бы её на ходу.
+const clear=new T.ShaderMaterial({colorWrite:false,depthFunc:T.AlwaysDepth,fragmentShader:'void main(){gl_FragColor=vec4(0.);}',vertexShader:'void main(){vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\np=instanceMatrix*p;\n#endif\ngl_Position=projectionMatrix*modelViewMatrix*p;gl_Position.z=gl_Position.w*.99999;}'})
+function wayFor(g){
+  const list=[];g.traverse(o=>{if(o.isMesh&&!o.material.transparent)list.push(o)})
+  for(const o of list){const m=o.isInstancedMesh?new T.InstancedMesh(o.geometry,clear,o.count):new T.Mesh(o.geometry,clear);if(o.isInstancedMesh)m.instanceMatrix=o.instanceMatrix;m.renderOrder=-5;m.name='просвет';o.add(m)}
+}
 export function dimosActs(thing,s,i,def){
-  const ride=thing(g=>subaru(g,i)),table=thing(booth),towers=[-1,1].map(()=>thing(speaker))
+  const ride=thing(g=>{subaru(g,i);wayFor(g)}),table=thing(booth),towers=[-1,1].map(()=>thing(speaker))
   // Звук из колонок: по волне из каждой, живут по тому, что играет.
   const sound=[0,1].map(j=>thing(g=>{g.userData.wave=volna(g,{colors:j?[neon[0],neon[1],neon[2]]:[neon[2],neon[1],neon[0]]})}))
   // Дым из-под колёс: [секунда приёма, с какой оси, сколько держится].
@@ -169,7 +175,7 @@ export function dimosActs(thing,s,i,def){
       })
       const {plates,pads,fader,button,bars}=table.userData,busy=show>.84&&show<1.2
       // Пластинка под рукой ходит вместе с ней, вторая крутится сама.
-      const own=s>0?0:1;plates[own].rotation.y=busy?-(hand.x-near)*3.2:-show*3;plates[1-own].rotation.y=-show*3
+      const own=s>0?0:1;plates[own].rotation.y=busy?-(hand.x-near)*4.6:-show*3;plates[1-own].rotation.y=-show*3
       fader.position.x=clamp((show-.66)/.1)*.36*s-.18*s;button.position.y=.05-.045*Math.max(0,...[.52,2.06].map(at=>show>at-.02?Math.exp(-(show-at)*9):0))
       pads.forEach((p,j)=>{p.scale.y=.03*(1+2.2*(Math.sin(show*17+j*2.4)>.2?1:0)*(.3+pulse))})
       bars.forEach((b,j)=>{const h=.07+.26*(.25+pulse)*(.55+.45*Math.sin(j*1.9+show*26));b.scale.y=h;b.position.y=.09+h/2})
@@ -194,6 +200,6 @@ export function dimosActs(thing,s,i,def){
         g.children[0].material.opacity=lit*(.28+.6*boom)
       })
     },
-    get rushing(){return rushing},get lead(){return rushing?ride.position.x:null}
+    get rushing(){return rushing}
   }
 }

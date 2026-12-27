@@ -19,7 +19,7 @@ export const tread=g=>{const u=((g/pi)%2+2)%2,q=u-1;return u<1?[1-2*u,0,.34*(1-s
 //
 // tire(поза, сила, вдох) — как переводит дух, когда здоровья почти нет.
 // guard(поза, сила) — как закрывается. pose.jolt: 1 в миг, когда в блок попали, дальше гаснет. wall — насколько щит отнесён вперёд: ладонь, козырёк и сумка остаются за ним.
-// dash(поза, {u, k, way, foot, arc, hard}) — рывок: u — секунд от начала, k — сила позы, way — вперёд 1 или назад −1, hard — выстрелили канаты.
+// dash(поза, {u, k, way, foot, arc, hard}) — рывок: u — секунд от начала, k — сила позы, way — вперёд 1 или назад −1, hard — оттолкнулся от края арены.
 //   foot(стопа, [[с какой секунды, по какую, доля пути]], высота) — перенести ногу: до и после она стоит на полу. arc(a, b) — горка от a до b.
 const plain={wall:0,stride:.4,lift:.24,bob:.05,lean:.13,roll:.05,narrow:0,wide:.5,enter:'flip'}
 export const manner={
@@ -165,7 +165,7 @@ export const manner={
     // Показала маникюр: рука выплывает снизу, пальцы перебирают.
     dare({p,R,L},a,k){const wave=Math.sin(a*13);p.look-=.14*k;p.nod+=(.02+.03*wave)*k;p.yaw-=.12*k;p.lean+=.06*k;to(R,.5+.02*wave,.94+.05*Math.sin(a*13-.8),.7,k);to(L,.1,.14,-.46,k)},
     // Достала пилку и подпиливает ногти: соперник подождёт. Саму пилку показывает fighters.js по p.file.
-    fidget({p,R,L},a,k){const saw=Math.sin(a*24),blow=smooth((a-.72)/.1);p.look-=(.12-.1*blow)*k;p.nod-=(.12-.08*blow)*k;p.lean+=.07*k;p.yaw-=.1*k;p.file=k;to(L,.8,.92+.1*blow,.42-.05*blow,k);to(R,.42+.1*saw*(1-blow)-.16*blow,.84+.05*saw*(1-blow)-.1*blow,.72,k)},
+    fidget(pose,a,k){const {p,R,L}=pose,saw=Math.sin(a*24),blow=smooth((a-.72)/.1);p.look-=(.12-.1*blow)*k;p.nod-=(.12-.08*blow)*k;p.lean+=.07*k;p.yaw-=.1*k;p.file=k;pose.hold=k>.35?filing:null;to(L,.8,.92+.1*blow,.42-.05*blow,k);to(R,.42+.1*saw*(1-blow)-.16*blow,.84+.05*saw*(1-blow)-.1*blow,.72,k)},
     // Отвернулась и выставила ладонь: «поговори с рукой».
     guard({p,R,L,jolt=0},k){p.h-=(.06+.06*jolt)*k;p.lean+=(.12+.08*jolt)*k;p.yaw+=.5*k;p.look-=.34*k;p.nod+=.04*k;to(R,.92-.16*jolt,1.2,.3,k);to(L,.16,.12,-.5,k);p.palm=k>.02?['open',[0,-1.2,.1],k]:p.palm},
     // Вперёд — длинный шаг по подиуму, волосы летят. Назад — пируэт на носке, волосы хлещут по кругу.
@@ -209,7 +209,7 @@ manner.albina={...plain,wall:.36,stride:.42,lift:.24,bob:.06,lean:.12,roll:.09,w
   },
   // Пьёт воду залпом, «восстанавливает водный баланс», выдыхает, а потом скачет с бутылкой: норма выполнена, кабанов нет.
   win({p,R,L,rf,lf},a,k){
-    const sip=span(a,.3,1.45,.2),gulp=sip*Math.abs(Math.sin(a*9)),phew=span(a,1.45,1.8,.12),toast=smooth((a-1.75)/.22),u=(a-1.75)*7.2,h=Math.max(0,Math.sin(u))*toast,sink=Math.max(0,-Math.sin(u))**1.5*toast,s=Math.sin(u/2)*toast
+    const sip=p.sip=span(a,.3,1.45,.2)*k,gulp=sip*Math.abs(Math.sin(a*9)),phew=span(a,1.45,1.8,.12),toast=smooth((a-1.75)/.22),u=(a-1.75)*7.2,h=Math.max(0,Math.sin(u))*toast,sink=Math.max(0,-Math.sin(u))**1.5*toast,s=Math.sin(u/2)*toast
     p.lean+=(.05+.13*sip-.16*phew+.05*h)*k;p.nod+=(.04+.24*sip+.05*gulp-.2*phew+.08*h)*k;p.h+=(.02-.05*gulp-.14*phew-.12*sink)*k;p.y+=.24*h*k;p.yaw+=.2*s*k;p.roll+=.05*s*k
     rf.y+=(.1+.24*Math.max(0,s))*h*k;lf.y+=(.1+.24*Math.max(0,-s))*h*k;p.rs-=.5*h*k;p.ls-=.5*h*k
     to(R,T.MathUtils.lerp(T.MathUtils.lerp(.62,.47,sip),-.9+.06*s,toast),T.MathUtils.lerp(T.MathUtils.lerp(.42,1.0,sip),1.34+.2*h,toast),T.MathUtils.lerp(T.MathUtils.lerp(.66,.74,sip),.46,toast),k);to(L,.44+.4*toast,.12+(1.24+.2*h)*toast,-.4+.3*toast,k)
@@ -241,7 +241,7 @@ manner.ira={...plain,wall:.4,stride:.45,lift:.17,bob:.035,lean:.04,roll:.18,narr
   },
   // Танцует с бокалом: качает бёдрами с ноги на ногу, отпивает, потом кружится, и пальто летит следом.
   win({p,R,L,rf,lf},a,k){
-    const at=w=>Math.sin(a*BEAT/2-w),b=at(0),d=Math.abs(at(.2)),sip=span(a,1.5,2.4,.25),spin=smooth(clamp((a-2.75)/.8)),fly=span(a,2.75,3.55,.2)
+    const at=w=>Math.sin(a*BEAT/2-w),b=at(0),d=Math.abs(at(.2)),sip=p.sip=span(a,1.5,2.4,.25)*k,spin=smooth(clamp((a-2.75)/.8)),fly=span(a,2.75,3.55,.2)
     p.h-=(.02+.1*d)*k;p.x+=.12*b*k*(1-sip);p.yaw+=.22*at(.5)*k*(1-sip*.7);p.roll+=.08*b*k*(1-sip*.6);p.look+=.12*at(.9)*k;p.nod+=(.14*sip-.05*d)*k;p.lean+=.05*k
     rf.y+=.12*Math.max(0,b)*k;lf.y+=.12*Math.max(0,-b)*k;p.turn+=6.283*spin;p.y+=.1*Math.sin(pi*spin)*k
     to(R,-.62+.1*at(.9)+.2*fly,1.3+.12*d-.3*fly,.5,k);to(L,T.MathUtils.lerp(.8+.1*at(.9),.42,sip),T.MathUtils.lerp(1.36+.18*Math.abs(at(.7)),.98,sip),T.MathUtils.lerp(.2,.72,sip),k)
@@ -249,6 +249,7 @@ manner.ira={...plain,wall:.4,stride:.45,lift:.17,bob:.035,lean:.04,roll:.18,narr
 }
 manner.yulia=manner.liza=plain
 
+const filing={R:{pose:'pinch',up:[-.3,1,.35]}} // пилка в щепоти, см. hvat.js
 // Руки на выходе: u — сколько пройдено, k — сила позы, к приземлению гаснет.
 manner.voviko.come=({p,R,L},u,k)=>{const s=Math.sin(3.4*u*pi/.8);p.lean-=.06*k;p.nod-=.1*k;p.roll+=.05*s*k;to(R,.1-.42*s,.12+.05*Math.abs(s),.62,k);to(L,.3+.42*s,.14,-.52,k)}
 manner.dimos.come=({p,R,L},u,k)=>{p.nod-=.08*k;to(R,-.86,.96,.5,k);to(L,.94,1.06,-.4,k)}

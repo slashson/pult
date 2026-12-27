@@ -1,4 +1,4 @@
-// Выкройка Анастейши и Лизы: одежда, ботинки и головы из сечений, без труб, шариков и коробок. Руки и ноги гнёт body.js.
+// Выкройка Анастейши и Лизы, юбка и баска Янчика: одежда, ботинки и головы из сечений, без труб, шариков и коробок. Руки и ноги гнёт body.js.
 import {T,pi,mesh,clamp,smooth} from './model.js'
 
 const lerp=T.MathUtils.lerp
@@ -34,6 +34,61 @@ export function shell(root,material,rows,{n=52,m=26,fold=()=>1}={}){
   const cloth=across(root,material,n,m,(u,v)=>point(2*pi*u,lerp(low,high,v)),true)
   const on=(x,y,off=0)=>{const [w]=at(y);return point(Math.asin(Math.max(-1,Math.min(1,x/w))),y,off)}
   return {cloth,point,on,at}
+}
+// Юбка и баска ложатся по бёдрам: там, где нога вышла за ткань, ткань отходит наружу вместе с ней, соседние точки тянутся следом. Без этого бедро торчит насквозь.
+// cloth — сетка n на m вокруг пояса. worn — канты, цепочки и швы на ней: отходят вместе с тканью. Выше top ткань закреплена, thick — толщина бедра у паха и у колена, back — доля круга, где у сетки шов.
+const skirts=new WeakMap(),D=new T.Vector3(),turned=new T.Matrix4()
+export function drape(waist,cloth,n,m,worn=[],{top=.095,fade=.09,thick=[.228,.17],back=0}={}){
+  const {position}=cloth.geometry.attributes,out=position.array,rest=out.slice(),count=position.count,row=n+1,thighs=[],push=new Float32Array(count),even=new Float32Array(count)
+  // Направление от оси наружу, расстояние до неё и насколько точка свободна: у пояса ткань закреплена.
+  const far=new Float32Array(count),ex=new Float32Array(count),ez=new Float32Array(count),free=new Float32Array(count)
+  for(let k=0;k<count;k++){const x=rest[3*k],z=rest[3*k+2];far[k]=Math.hypot(x,z);ex[k]=x/far[k];ez[k]=z/far[k];free[k]=smooth((top-rest[3*k+1])/fade)}
+  // Цепочки и пряжка висят на ткани и отходят вместе с ней: для каждой точки помним место на развёртке.
+  const level=y=>{let r=0;for(let j=1;j<=m;j++)if(Math.abs(rest[3*j*row+1]-y)<Math.abs(rest[3*r*row+1]-y))r=j;return r}
+  const hung=worn.map(({geometry})=>{
+    const q=geometry.attributes.position,at=q.array.slice(),cell=new Uint16Array(q.count),part=new Float32Array(q.count),span=new Float32Array(q.count)
+    for(let k=0;k<q.count;k++){
+      const x=at[3*k],z=at[3*k+2],u=((Math.atan2(x,z)/(2*pi)+1+back)%1)*n
+      cell[k]=level(at[3*k+1])*row+Math.floor(u);part[k]=u%1;span[k]=1/Math.hypot(x,z)
+    }
+    return {q,at,cell,part,span}
+  })
+  skirts.set(waist.parent,{legs:0,lay:(leg,a,b)=>{
+    const own=thighs[leg]??=[new T.Vector3(),new T.Vector3()];waist.updateMatrix();turned.copy(waist.matrix).invert()
+    own[0].copy(a).applyMatrix4(turned);own[1].copy(b).applyMatrix4(turned)
+    if(!leg)return
+    push.fill(0)
+    for(const [from,to] of thighs){
+      D.subVectors(to,from);const long=D.length(),dx=D.x/long,dy=D.y/long,dz=D.z/long
+      for(let k=0;k<count;k++){
+        if(!free[k])continue
+        const px=rest[3*k]-from.x,py=rest[3*k+1]-from.y,pz=rest[3*k+2]-from.z,along=px*dx+py*dy+pz*dz,e=ex[k]*dx+ez[k]*dz
+        const wx=px-dx*along,wy=py-dy*along,wz=pz-dz*along,qx=ex[k]-dx*e,qy=-dy*e,qz=ez[k]-dz*e
+        const need=lerp(...thick,clamp(along/long*1.5)),A=qx*qx+qy*qy+qz*qz,B=wx*qx+wy*qy+wz*qz,q=B*B-A*(wx*wx+wy*wy+wz*wz-need*need)
+        if(q>0){const s=(Math.sqrt(q)-B)/A;if(s>0&&along+s*e>-.12)push[k]=Math.max(push[k],Math.min(.42,s*free[k]))}
+      }
+    }
+    for(let pass=0;pass<3;pass++){ // натяжение: рядом с ногой ткань уходит плавно
+      for(let o=0;o<count;o+=row)for(let c=0;c<=n;c++)even[o+c]=Math.max(push[o+c],.46*(push[o+(c?c-1:n-1)]+push[o+(c<n?c+1:1)]))
+      push.set(even)
+    }
+    for(let k=0;k<count;k++){out[3*k]=ex[k]*(far[k]+push[k]);out[3*k+2]=ez[k]*(far[k]+push[k])}
+    position.needsUpdate=true;cloth.geometry.computeVertexNormals()
+    const N=cloth.geometry.attributes.normal.array
+    for(let o=0;o<count;o+=row){ // шов спереди не виден: у его краёв общая нормаль
+      const i=3*o,j=3*(o+n),x=N[i]+N[j],y=N[i+1]+N[j+1],z=N[i+2]+N[j+2],l=Math.hypot(x,y,z)||1;N[i]=N[j]=x/l;N[i+1]=N[j+1]=y/l;N[i+2]=N[j+2]=z/l
+    }
+    for(const {q,at,cell,part,span} of hung){
+      const to=q.array
+      for(let k=0;k<q.count;k++){const c=cell[k],u=1+(push[c]*(1-part[k])+push[c+1]*part[k])*span[k];to[3*k]=at[3*k]*u;to[3*k+2]=at[3*k+2]*u}
+      q.needsUpdate=true
+    }
+  }})
+}
+// Нога под юбкой: согнулась сама и подвинула ткань.
+export function under(body,bend){
+  const skirt=skirts.get(body),n=skirt?skirt.legs++:0
+  return skirt?(a,b,d,c)=>{bend(a,b,d,c);skirt.lay(n,a,b)}:bend
 }
 // Подошва и ботинок: сечения [высота, центр, полудлина, полуширина]. Носок круглый и шире пятки.
 export function last(root,material,rows,{n=40,m=18,round=1.25}={}){

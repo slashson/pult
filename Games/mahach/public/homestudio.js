@@ -5,6 +5,8 @@ import {T,pi,clamp,smooth,group,add,box,ball,tube,link,hoop,paint,sign,shadow,te
 import {wet} from './post.js'
 import {ray,motes,clock} from './air.js'
 import {unstick,thump} from './sound.js'
+import {recoil} from './kraya.js'
+import {fuse} from './kit.js'
 
 const BACK=-5.2,LOW=3.8,RISE=.24 // задняя стена, высота потолка у неё и его подъём к зрителю
 const tone=(color,k=1)=>new T.MeshBasicMaterial({color:new T.Color(color).multiplyScalar(k)})
@@ -66,9 +68,12 @@ function floorMap(){
   },1024,1024)
   map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(5.5,4);return map
 }
-// Боковая стена раскрыта к зрителю, как в театре. Местный x идёт вдоль стены от дальнего угла, z смотрит в комнату.
-const side=(root,s)=>{const g=group(root,s<0?-4.75:4.95,0,BACK);g.rotation.y=-s*1.031;return g}
-function room(scene,g){
+// Боковая стена чуть раскрыта к зрителю, как в театре. Местный x идёт вдоль стены от дальнего угла, z смотрит в комнату.
+// В бою стены подходят к самому краю: отлетевший боец бьётся спиной слева о стену, справа о шкаф. Отдельных ограждений в комнате нет.
+// В добиваниях по бокам нужно место, чтобы укатить тележку или утащить тело: там стены раскрыты шире.
+let swung=[]
+const stands=(s,wide)=>-s*(wide?1.031:s<0?1.35:1.3),side=(root,s)=>{const g=group(root,s<0?-4.75:4.95,0,BACK);g.rotation.y=stands(s);swung.push([g,s]);return g}
+function room(scene,g,walls){
   scene.background=new T.Color(0x2c2e33)
   const ground=mesh(g,new T.PlaneGeometry(33,24),wet(new T.MeshStandardMaterial({map:floorMap(),roughness:.5,metalness:.06}),.42,.009),0,0,6.7)
   ground.rotation.x=-pi/2;ground.receiveShadow=true
@@ -83,8 +88,9 @@ function room(scene,g){
   },256,256)
   mesh(top,new T.PlaneGeometry(20,7.9),new T.MeshBasicMaterial({map:wash,color:new T.Color(.74,.74,.74)}),0,3.6,.004)
   for(const s of [-1,1]){
-    const p=side(g,s);box(p,wall,s*3.1,3.1,-.12,6.6,6.4,.24)
-    box(p,0xb9babb,s*3.1,.1,.03,6.6,.2,.05);box(g,wall,s*8.3,3.1,9.5,.24,6.4,19)
+    const p=side(walls,s);box(p,wall,s*4.3,3.1,-.12,9,6.4,.24);box(p,0xb9babb,s*4.3,.1,.03,9,.2,.05);fuse(p)
+    // Ближе к зрителю комната шире: там встаёт камера нокаута.
+    box(walls,wall,s*7.65,3.1,3.36,1.6,6.4,.24);box(walls,wall,s*8.3,3.1,11.4,.24,6.4,16)
   }
   box(g,0xb9babb,0,.1,BACK+.03,10,.2,.05)
   // Карниз с дорожками и сам тюль.
@@ -94,8 +100,8 @@ function room(scene,g){
   shadow(g,0,.012,BACK+.25,10.5,1.1,.5)
 }
 // Чёрный глянцевый шкаф справа. В дверцах отражается окно.
-function wardrobe(g){
-  const p=side(g,1),w=5.4,h=3.5
+function wardrobe(root){
+  const out=group(root),p=side(out,1),w=5.4,h=3.5
   box(p,black,.35+w/2,h/2,.42,w,h,.8)
   const map=texture((c,W,H)=>{
     const g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,'#1e2329');g.addColorStop(.5,'#14171c');g.addColorStop(1,'#0c0d11');c.fillStyle=g;c.fillRect(0,0,W,H)
@@ -104,9 +110,30 @@ function wardrobe(g){
     c.fillStyle='#8f9aa4';for(const y of [.25,.5,.75])c.fillRect(0,H*y-1.5,W,3)
     c.fillStyle='#b4bec7';for(const x of [.5])c.fillRect(W*x-4,0,8,H)
   },1024,768)
-  mesh(p,new T.PlaneGeometry(w-.08,h-.08),new T.MeshStandardMaterial({map,roughness:.22,metalness:.35}),.35+w/2,h/2,.83)
+  // Две дверцы: ближняя от удара распахивается и хлопает.
+  const face=new T.MeshStandardMaterial({map,roughness:.22,metalness:.35}),half=w/2-.04,door=k=>{const q=new T.PlaneGeometry(half,h-.08),uv=q.attributes.uv;for(let i=0;i<4;i++)uv.setX(i,(uv.getX(i)+k)/2);return q}
+  mesh(p,door(0),face,.35+w*.25+.02,h/2,.83);const flap=group(p,.31+w,h/2,.83);mesh(flap,door(1),face,-half/2,0,0);box(flap,black,-half/2,0,-.03,half,h-.08,.04)
   for(const x of [.38,.33+w])box(p,metal,x,h/2,.84,.05,h,.05)
   shadow(p,.35+w/2,.014,1,w+1,1.5,.6)
+  // На шкафу сидит третья утка: от удара подскакивает.
+  const d=duck(group(p,4.5,h,.42));d.scale.setScalar(.42);d.rotation.y=-.35;batch(d)
+  const body=recoil(260,11),swing=recoil(70,5),hop=recoil(150,6)
+  return {hit(k){body.hit(k);swing.hit(k);hop.hit(k)},step(dt){
+    const v=body.step(dt);out.position.x=v*.12;out.rotation.z=-v*.018
+    flap.rotation.y=Math.abs(swing.step(dt))*.5;const j=hop.step(dt);d.position.y=Math.abs(j)*.5;d.rotation.z=j*.4
+  }}
+}
+// Золотая пластинка в рамке висит на стене там, куда бьются спиной: качается на гвозде.
+function record(root){
+  const nail=group(side(root,-1),-5.15,3.0,.03);nail.rotation.z=.03
+  box(nail,black,0,-.62,.03,1.16,1.24,.06,.012);const card=mesh(nail,new T.PlaneGeometry(1.04,1.12),new T.MeshStandardMaterial({roughness:.5,map:texture((c,w,h)=>{
+    c.fillStyle='#17181d';c.fillRect(0,0,w,h);c.translate(w/2,h*.42)
+    const shine=c.createConicGradient(.5,0,0);for(const [k,v] of [[0,'#8a5a12'],[.1,'#ffe9a0'],[.22,'#b57d1c'],[.4,'#8a5a12'],[.6,'#ffe9a0'],[.74,'#b57d1c'],[1,'#8a5a12']])shine.addColorStop(k,v)
+    c.fillStyle=shine;c.beginPath();c.arc(0,0,w*.4,0,7);c.fill();c.strokeStyle='#5a3a0a66';c.lineWidth=1.5;for(let r=w*.17;r<w*.39;r+=6){c.beginPath();c.arc(0,0,r,0,7);c.stroke()}
+    c.fillStyle='#d23a55';c.beginPath();c.arc(0,0,w*.14,0,7);c.fill();c.fillStyle='#17181d';c.beginPath();c.arc(0,0,w*.018,0,7);c.fill()
+    c.fillStyle='#d9a93a';c.fillRect(-w*.24,h*.44,w*.48,h*.075);c.fillStyle='#17181d';c.font='800 '+w*.055+'px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('DiMos · GOLD',0,h*.479)
+  },416,448)}),0,-.62,.062)
+  batch(nail);const b=recoil(46,1.5);return {hit:b.hit,step(dt){nail.rotation.z=.03+b.step(dt)*.3}}
 }
 // Стол с электрическими ножками, на нём экран, колонки, клавиатура, карта и провода во все стороны.
 function desk(g){
@@ -170,7 +197,7 @@ const wedge=(()=>{
   const geo=new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false});geo.rotateX(pi/2);geo.translate(0,.5,0);return geo
 })()
 // Куда ложатся куски: за бойцами, вокруг кресла. Каждый следующий на новое место.
-const spots=[[.9,-1.75],[-4.4,-1.5],[2.9,-1.6],[-3.5,-1.2],[4.6,-1.7],[-.4,-1.3],[-5.3,-2],[2,-1.25],[-4.9,-1.05],[3.8,-1.15],[-3.9,-2.1],[.2,-2.05],[-5.9,-1.4],[5.4,-1.2],[-4.2,-1.8],[1.5,-1.9],[-5.1,-1.6]]
+const spots=[[.9,-1.75],[-4.4,-1.5],[2.9,-1.6],[-3.5,-1.2],[4.2,-1.7],[-.4,-1.3],[-4.6,-2.3],[2,-1.25],[-4.8,-1],[3.8,-1.05],[-3.6,-2.1],[.2,-2.05],[-2.4,-1.5],[4.5,-1.3],[-4.1,-1.8],[1.5,-1.9],[-1.4,-1.95]]
 function panels(root,dyn,calm){
   const tiles=[],roof=group(root,0,LOW,BACK);roof.rotation.x=pi/2-RISE
   const left=side(root,-1),rnd=seed(9)
@@ -226,7 +253,7 @@ function panels(root,dyn,calm){
 /* ---------- арена ---------- */
 export function homestudio(scene,g,dyn){
   const calm=Pult.settings.calm
-  room(scene,g);wardrobe(g);desk(g);chair(g)
+  const turns=swung=[],walls=group(dyn);room(scene,g,walls);desk(g);chair(g);const closet=wardrobe(walls),disc=record(walls)
   const veil=new T.PlaneGeometry(8.1,3.7,90,1),still=veil.attributes.position.array.slice(),hang=mesh(dyn,veil,new T.MeshBasicMaterial({map:curtain(),color:DAY.clone()}),.1,LOW-1.88,BACK+.36)
   glow(dyn,0xfff2dc,-.3,1.75,BACK+.5,5.4,.12);glow(dyn,0xfff2dc,2.2,1.75,BACK+.5,3.6,.1)
   // Лучи из-под рольставен: видны благодаря пыли в воздухе, за облаком гаснут. Стоят между столом и спинкой кресла: стол не режут, а кресло на них темнеет силуэтом.
@@ -254,7 +281,7 @@ export function homestudio(scene,g,dyn){
   const sponge=panels(dyn,dyn,calm)
   let shake=0
   function tick(t,dt){
-    clock.value=t;shake*=Math.exp(-dt*3.4);sponge.step(dt)
+    clock.value=t;shake*=Math.exp(-dt*3.4);sponge.step(dt);closet.step(dt);disc.step(dt)
     // За окном плывут облака: комната то светлеет, то темнеет.
     const sun=.93+.1*Math.sin(t*.31+1)+.05*Math.sin(t*.83);hang.material.color.copy(DAY).multiplyScalar(sun);rays.forEach((m,i)=>{m.material.uniforms.power.value=m.power*clamp(.15+1.5*(sun-.5)+.12*Math.sin(t*.5+i*1.9))})
     // Тюль чуть дышит, от ударов по нему идёт волна.
@@ -277,6 +304,8 @@ export function homestudio(scene,g,dyn){
   }
   // Пока листают меню, поролон держится: в бой все куски выходят на своих местах.
   tick.jolt=(k,round)=>{shake=Math.max(shake,k);if(round)sponge.jolt(k)}
+  // Спиной о стену: слева тут же отстаёт кусок поролона, справа хлопает дверца шкафа.
+  tick.bump=(i,k)=>{if(i)closet.hit(k);else{disc.hit(k);if(k>.8)sponge.jolt(1)}};tick.walls=walls;tick.wide=on=>{for(const [g,s] of turns)g.rotation.y=stands(s,on)}
   return tick
 }
 

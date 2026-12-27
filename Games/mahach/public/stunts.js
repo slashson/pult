@@ -8,17 +8,14 @@ import {record} from './dimos.js'
 import {albinaActs} from './kabany.js'
 import {yanchikActs} from './larek.js'
 import {pashaActs} from './hotdogs.js'
+import {jaeger,cork} from './pavel.js'
 import {dimosActs} from './booth.js'
 import {iraActs} from './ult.js'
 import {volna} from './volny.js'
+import {between,thrown,FLIP} from './hvat.js'
 const lerp=T.MathUtils.lerp
 export const clay=[0xb5562f,0xd0703f,0x8f3f22,0x4a3122],panes=[0xe9edf5,0x2b6be0,0xe0392f]
 
-function bottle(g){
-  const glass=paint(0x1d5a2c,.12,.25)
-  box(g,glass,0,0,0,.27,.5,.22,.05);tube(g,glass,0,.32,0,.05,.16,.12);tube(g,glass,0,.46,0,.048,.18);tube(g,0xd9a436,0,.57,0,.056,.07)
-  box(g,0xe8861c,0,-.02,0,.275,.3,.2);for(const s of [-1,1])sign(g,'JÄGER',0,-.02,s*.113,.26,.12,'#1c2f16','#f3dfae').rotation.y=s<0?pi:0
-}
 export function brush(g){
   tube(g,0xf4f6fa,0,.34,0,.045,.9);ball(g,0xf4f6fa,0,-.1,0,.075)
   tube(g,0xdfe7f2,0,1.02,0,.2,.46);for(let j=0;j<5;j++)hoop(g,0x9db4d6,0,.84+j*.09,0,.2,.03).rotation.x=pi/2
@@ -101,43 +98,60 @@ function verdict(hero){
 
 export function stunts(root,i,hero){
   const s=i?-1:1,all=group(root),items=[],thing=make=>{const g=group(all);make(g);g.visible=false;items.push(g);return g}
-  const item=thing({pasha:bottle,voviko:brush,dimos:g=>{record(g,0);hoop(g,lit(0xff5fb0),0,0,0,.388,.02)},yanchik:pot,nastya:scanner}[hero]??(()=>{}))
+  const item=thing({pasha:jaeger,voviko:brush,dimos:g=>{record(g,0);hoop(g,lit(0xff5fb0),0,0,0,.388,.02)},yanchik:pot,nastya:scanner}[hero]??(()=>{}))
   const beam=hero==='nastya'?thing(g=>box(g,lit(0xff2418),0,0,0,1,.03,.03)):null,fan=beam?thing(rays):null,lap=beam?thing(ring):null
-  const gulp=hero==='pasha'?thing(g=>hose(g,[0xb8621a,0xffb347],12,8)):null,bowls=hero==='voviko'?[0,1].map(()=>thing(toilet)):[]
+  const gulp=hero==='pasha'?thing(g=>hose(g,[0xb8621a,0xffb347],12,8)):null,plug=gulp?thing(cork):null,NECK=.46,POP=.92,DROP=.8,bowls=hero==='voviko'?[0,1].map(()=>thing(toilet)):[]
   // Труба под полом у ёршика и фонтан из чужого унитаза.
   const pipe=bowls[0]?thing(g=>hose(g,[0xe8eef8,0xe8eef8],44,12)):null,geyser=pipe?thing(g=>hose(g,[0x4fb4f0,0xe6f6ff],14,10)):null
   // Хвост за пластинкой: те же кольца, где она была мгновение назад.
   const tail=hero==='dimos'?Array.from({length:6},(_,j)=>thing(g=>{hoop(g,new T.MeshBasicMaterial({color:0xff5fb0,transparent:true,opacity:.5-.07*j,depthWrite:false}),0,0,0,.36,.05)})):[]
   const groove=hero==='dimos'?thing(g=>{g.userData.wave=volna(g,{kind:'rings',colors:[0xff5fb0,0x8e66ff,0x4feaff]})}):null // круги звука от пластинки, пока он ею скретчит
-  const TIP=new T.Vector3(),LIPS=new T.Vector3(),mid3=new T.Vector3()
+  const TIP=new T.Vector3(),LIPS=new T.Vector3(),mid3=new T.Vector3(),LOW=new T.Vector3(),AHEAD=new T.Vector3(0,0,1),over=new T.Quaternion(),UP=new T.Vector3(),FACE=new T.Vector3(),shot=new T.Vector3(),loose=new T.Quaternion(),turned=new T.Matrix4()
   const pc=hero==='voviko'?thing(laptop):null,falls=pc?errors.map((_,j)=>thing(g=>pane(g,j))):[],last=pc?thing(g=>{g.userData.face=mesh(g,new T.PlaneGeometry(2.3,1.366),views[0],0,0,0)}):null
   const acts={pasha:pashaActs,albina:albinaActs,yanchik:yanchikActs,dimos:dimosActs,ira:iraActs}[hero]?.(thing,s,i)
   // Лучи за вещью на крупном плане: сразу видно, на что смотреть.
   const halo=thing(shine),gleam={pasha:0xffb84a,voviko:0x8fd0ff,dimos:0xff5fb0,yanchik:0xff9fc0,nastya:0xffd84a,albina:0x9dff8a,ira:0xffd36a}[hero]
+  const flight=thrown() // пока вещь в руке, она в хвате, а летит оттуда, где её отпустили
   let move=null,began=-9,name='',first=false
   // hand — ближний кулак, other — дальний, lips — губы, в координатах арены. dist — честное расстояние до соперника.
-  function update(f,g,pos,dist,aim,hand,other,lips){
+  // grip — хват обеих рук, см. hvat.js: grip.R.put(вещь, y) кладёт вещь прямо в кулак.
+  function update(f,g,pos,dist,aim,hand,other,lips,grip){
     for(const it of items)it.visible=false
     acts?.hide();first=false
     const m=f.move,t=g.time
-    if(m&&m!==move&&[hero,hero+'Mini',hero+'Mid'].includes(m.name)){move=m;began=m.at;name=m.name;first=true}
+    if(m&&m!==move&&[hero,hero+'Mini',hero+'Mid'].includes(m.name)){move=m;began=m.at;name=m.name;first=true;flight.forget()}
     const raw=t-began,def=moves[name],show=def?raw+headstart(def,g,i):raw,a=def?moment(def,show):raw // a — секунда приёма: по ней стоят вещи, show — часы картинки вместе с крупным планом
     // Сорвали до удара: вещь пропадает вместе с приёмом.
     if(!def||raw<0||raw>2.6||g.phase!=='fight'&&g.phase!=='knock'||raw<def.hits[0][0]-.02&&f.move!==move)return
     const mini=name===hero+'Mini',mid=name===hero+'Mid',main=name===hero,X=d=>pos+s*d,hit=def.hits[0][0]
     if(acts){
-      if(mini)acts.mini?.(a,def,began,X,dist,aim,hand,other,show)
-      if(mid)acts.mid?.(a,def,X,dist,aim,hand,other,first,pos,lips,show)
-      if(main)acts.main?.(raw,show,def,X,dist,first,pos,aim,hand,other)
+      if(mini)acts.mini?.(a,def,began,X,dist,aim,hand,other,show,grip,first)
+      if(mid)acts.mid?.(a,def,X,dist,aim,hand,other,first,pos,lips,show,grip)
+      if(main)acts.main?.(raw,show,def,X,dist,first,pos,aim,hand,other,grip)
     }
     const {prep=0}=def,ready=show<prep // ещё крупный план
-    if(mini&&hero==='pasha'&&show>.1&&a<def.dur){
-      // Поднял бутылку, как тост, и опрокинул её горлышком сопернику в рот.
-      const BIG=1.8,k=BIG*smooth((show-.1)/.12)*(1-smooth((a-def.dur+.12)/.12))+.001,tip=ready?0:smooth((a-.14)/.2)*(1-smooth((a-.8)/.14)),back=a>hit?.14*smooth((a-hit)/.08):0
-      LIPS.set(X(dist-.47+back),aim.head-.12,.46);TIP.set(LIPS.x-s*.34,LIPS.y+.38,LIPS.z+.06)
-      item.visible=true;item.scale.setScalar(k);mid3.set(TIP.x-s*.93*.6*BIG,TIP.y+.36*.6*BIG,TIP.z)
-      item.position.set(lerp(hand.x+s*.05,mid3.x,tip),lerp(hand.y+.3,mid3.y,tip),lerp(hand.z+.14,mid3.z,tip));item.rotation.set(0,0,-s*(.08+1.94*tip+(tip>.9?.05*Math.sin(a*55):0)))
-      gulp.visible=tip>.96&&a>hit-.06&&a<.8;if(gulp.visible)gulp.userData.pour(TIP,LIPS,.05,0,1,u=>.1+.025*Math.sin(a*60+u*9),a)
+    if(mini&&hero==='pasha'&&show>.1&&a<DROP+1){
+      // Бутылка стоит на дальней ладони, ближняя держит за горлышко. Открутил пробку, опрокинул сопернику в рот: струя идёт точно в губы. Пустую выкинул через голову.
+      const BIG=1.7,k=BIG*smooth((show-.1)/.14)+.001,away=a-DROP,off=show-POP,flow=smooth((a-hit+.05)/.05)*(1-smooth((a-.72)/.05))
+      item.visible=true
+      if(away<0||first){
+        item.scale.setScalar(k);grip.R.put(item,NECK)
+        // Горлышко круглое, поэтому бутылку в кулаке можно повернуть этикеткой к зрителю.
+        UP.set(0,1,0).applyQuaternion(item.quaternion);FACE.set(0,0,1).addScaledVector(UP,-UP.z).normalize();item.quaternion.setFromRotationMatrix(turned.makeBasis(mid3.crossVectors(UP,FACE),UP,FACE))
+        item.position.copy(grip.R.at(LOW)).addScaledVector(UP,-NECK*k);TIP.copy(item.position).addScaledVector(UP,.6*k);LOW.copy(item.position);over.copy(item.quaternion)
+        item.userData.fill(ready?.94:.94-.9*smooth((a-hit+.04)/.36),Math.atan2(UP.x,UP.y))
+      }else{item.position.set(LOW.x-s*3.9*away,Math.max(.4,LOW.y+5.6*away-9.8*away*away),LOW.z-.5*away);item.quaternion.setFromAxisAngle(AHEAD,s*11*away).multiply(over);item.scale.setScalar(BIG*(1-smooth((away-.84)/.12))+.001)}
+      if(off<0||first){
+        // Пробку крутит ладонью сверху, на .84 сорвал (там же хлопок в sound.js), и она остаётся в этой ладони.
+        plug.scale.setScalar(k);const pull=smooth((show-.81)/.05),twist=smooth((show-.6)/.2)
+        if(pull>0){grip.L.put(plug,{at:[0,.1,0],axis:[0,-1,0]});shot.copy(plug.position);loose.copy(plug.quaternion)}
+        plug.position.copy(TIP).addScaledVector(UP,.05*k*twist);plug.quaternion.copy(item.quaternion);plug.rotateY(-s*4*twist)
+        if(pull>0){plug.position.lerp(shot,pull);plug.quaternion.slerp(loose,pull)}
+        shot.copy(plug.position)
+      }
+      else{plug.position.set(shot.x-s*.7*off,shot.y+7.5*off-7*off*off,shot.z+.6*off);plug.rotation.set(off*17,0,-s*off*11)} // вверх за кадр, чтобы не упала перед лицом
+      plug.visible=off<.6;plug.scale.setScalar(k)
+      gulp.visible=flow>.05;if(gulp.visible)gulp.userData.pour(TIP,aim.lips,.03,0,1,u=>(.1+.06*u+.024*Math.sin(a*62+u*9))*flow,a)
     }
     if(mini&&hero==='voviko'&&show>.1){
       // Показал ёршик, макнул в свой унитаз, а вылетел он из чужого.
@@ -151,8 +165,15 @@ export function stunts(root,i,hero){
       const gush=smooth((a-hit+.1)/.07)*(1-smooth((a-hit-.2)/.2));geyser.visible=gush>.02
       if(geyser.visible){LIPS.set(there.position.x,.66,Z);TIP.set(there.position.x-s*.04,.7+(aim.head-1.75)*gush,Z+.02);geyser.userData.pour(LIPS,TIP,0,0,1,u=>.26-.03*u+.2*u*u*u,a)}
       if(ready||a<.3){
-        const flip=smooth((show-.46)/.22),sink=ready?0:smooth((a-.02)/.12)
-        const wide=BIG*smooth((show-.1)/.12)+.001;item.visible=sink<.98;item.scale.set(wide*(1-.5*smooth(sink*3)),wide,wide*(1-.5*smooth(sink*3)));item.position.set(lerp(hand.x,X(1.02),flip),hand.y+.05-1.6*sink,lerp(hand.z+.1,.4,flip));item.rotation.set(0,0,-s*(.1*(1-flip)+pi*flip))
+        const sink=ready?0:smooth((a-.02)/.12) // отпустил, и он ушёл в трубу
+        const wide=BIG*smooth((show-.1)/.12)+.001;item.visible=sink<.98;item.scale.set(wide*(1-.5*smooth(sink*3)),wide,wide*(1-.5*smooth(sink*3)));
+        const flip=clamp((show-FLIP[0])/(FLIP[1]-FLIP[0]))
+        if(flip<=0)flight.go(item,()=>grip.R.put(item,.14),0)
+        else{
+          // Подбросил: летит от прежнего хвата к новому и переворачивается щёткой вниз.
+          if(!sink){grip.R.put(item,{at:[0,.42,0],axis:[0,-1,0]});if(flip<1){item.position.lerpVectors(flight.p,mid3.copy(item.position),flip);item.position.y+=.6*Math.sin(pi*flip);item.quaternion.premultiply(over.setFromAxisAngle(AHEAD,s*pi*(1-flip)))};LOW.copy(item.position)}
+          else item.position.set(LOW.x,LOW.y-1.6*sink,LOW.z)
+        }
       }else if(a>.34&&a<1.05){
         const k=smooth((a-.34)/.1)-smooth((a-.62)/.36),up=smooth((a-.34)/.1) // k — насколько ёршик вылез; внутри унитаза он тоньше, чтобы не торчал сквозь стенки
         // Щётка торчит над водой и толкает соперника вверх: видно, что ударило.
@@ -162,16 +183,17 @@ export function stunts(root,i,hero){
     if(mini&&hero==='dimos'&&show>.1&&a<def.dur){
       const h=aim.head+.02,[one,two]=def.hits.map(h=>h[0]),far=X(dist+2.5),head=X(dist-.25),back=X(dist+.3)
       const way=(a,out)=>{
-        if(a<one){const u=(a-.22)/(one-.22);return out.set(lerp(hand.x,head,u),lerp(hand.y+.2,h,u),.4)}
+        if(a<one){const u=(a-.22)/(one-.22);return out.set(lerp(flight.p.x,head,u),lerp(flight.p.y,h,u),lerp(flight.p.z,.4,u))}
         if(a<two){const u=(a-one)/(two-one),k=Math.sin(pi*u);return out.set(u<.5?lerp(head,far,k):lerp(back,far,k),h+.35*k,.4-1.1*Math.sin(2*pi*u))}
-        const u=smooth((a-two)/.2);return out.set(lerp(back,hand.x+s*.1,u),lerp(h,hand.y+.2,u)+.5*Math.sin(pi*u),.45)
+        const u=smooth((a-two)/.2);grip.R.at(LIPS);return out.set(lerp(back,LIPS.x,u),lerp(h,LIPS.y,u)+.5*Math.sin(pi*u),lerp(.45,LIPS.z,u)) // обратно прямо в ладонь
       }
       item.visible=true
       // Четыре скретча стоят в foley: на каждый пластинка даёт волну.
-      const spin=smooth((show-.2)/.1)*(1-smooth((a-.16)/.1));if(first)groove.userData.wave.hide();if(spin>.01){let hit=0;for(let k=0;k<4;k++){const old=show-.28-k*.11;if(old>=0)hit=Math.max(hit,Math.exp(-old*9))};groove.visible=true;groove.userData.wave.show({t:show,beat:hit,power:spin,size:1.7,travel:.26,push:.5,dir:[s*.2,.1,1],from:[hand.x+s*.3,hand.y+.5,-.55]})}
-      if(a<=.22){
-        // Крутит на пальце лицом к зрителю.
-        const flat=smooth((show-prep+.12)/.14);item.position.set(hand.x+s*(.3-.12*flat),hand.y+.56-.5*flat,hand.z+.3+.2*flat);item.scale.setScalar(1.7*smooth((show-.1)/.14)+.001);item.rotation.set(-.12-.75*flat,s*.25*(1-flat),-s*show*7,'XYZ')
+      const spin=smooth((show-.2)/.1)*(1-smooth((a-.16)/.1));if(first)groove.userData.wave.hide();if(spin>.01){let hit=0;for(let k=0;k<4;k++){const old=show-.28-k*.11;if(old>=0)hit=Math.max(hit,Math.exp(-old*9))};groove.visible=true;groove.userData.wave.show({t:show,beat:hit,power:spin,size:1.7,travel:.26,push:.5,dir:[s*.2,.1,1],from:[hand.x,hand.y+.3,-.55]})}
+      if(a<=.22||a>two+.2){
+        // Лежит на ладони и ходит под пальцами другой руки: четыре скретча вперёд-назад, потом раскрутил.
+        const pull=smooth((show-.24)/.06)*(1-smooth((show-.72)/.06));item.scale.setScalar(lerp(1.7,1.8,clamp(a/.22))*smooth((show-.1)/.14)+.001)
+        flight.go(item,()=>grip.R.put(item,{at:[0,0,-.02],axis:[0,0,1],front:[0,1,0]}),0);item.rotateZ(-s*(show*5-1.5*pull*Math.sin((show-.28)*pi/.11)))
       }else{
         way(a,item.position);item.scale.setScalar(1.8);item.rotation.set(a<two+.14?-.85:0,0,-s*a*26,'XYZ')
         tail.forEach((g,j)=>{const b=a-.022*(j+1);if(b<.22||a>two+.12)return;g.visible=true;way(b,g.position);g.scale.setScalar(1.8*(1-.1*j));g.rotation.set(-.85,0,0)})
@@ -180,18 +202,18 @@ export function stunts(root,i,hero){
     if(mini&&hero==='yanchik'&&show>.1&&a<hit){
       // Держит горшок двумя руками, нюхает цветок, поднимает над головой и бросает.
       // Замахивается сбоку, на уровне пояса, и кидает дном вперёд: цветок тянется сзади и не уходит под шкалы.
-      const u=clamp((a-.24)/(hit-.24)),k=ready?1.5:1.35,back=smooth((show-.76)/.18);item.visible=true;item.scale.setScalar(k*smooth((show-.1)/.14)+.001)
-      mid3.lerpVectors(hand,other,.5);item.position.set(lerp(mid3.x+s*.06,X(dist-.06),u),lerp(mid3.y+.2,aim.head+.62,u)+.2*Math.sin(pi*u),lerp(mid3.z+.14,.3,u));item.rotation.set(0,0,s*lerp(1.05*back,pi,u))
+      const u=clamp((a-.24)/(hit-.24)),back=.95*smooth((show-.76)/.18);item.visible=true;item.scale.setScalar(1.32*smooth((show-.1)/.14)+.001)
+      flight.go(item,()=>between(grip,item,{at:[0,-.01,0],lift:[-s*Math.sin(back),Math.cos(back),0]}),u,mid3.set(X(dist-.06),aim.head+.62,.3),.2,s*(pi-.95)*u)
     }
     if(mini&&hero==='nastya'&&show>.1&&a<def.dur){
-      const k=1.95*smooth((show-.1)/.14)*(1-smooth((a-def.dur+.1)/.1))+.001,aimed=smooth((show-prep+.14)/.14)
-      item.visible=true;item.scale.setScalar(k);item.position.set(hand.x+s*.16,hand.y+.2,hand.z+.14);item.rotation.set(0,(i?pi:0)-s*.5*(1-aimed),0)
-      const x0=item.position.x+s*.52,y0=item.position.y+.13,y1=aim.head+.1
+      const k=1.95*smooth((show-.1)/.14)*(1-smooth((a-def.dur+.1)/.1))+.001
+      item.visible=true;item.scale.setScalar(k);grip.R.put(item,{at:[-.11,-.16,0]})
+      const muzzle=TIP.set(.27,.07,0).multiplyScalar(k).applyQuaternion(item.quaternion).add(item.position),x0=muzzle.x,y0=muzzle.y,y1=aim.head+.1
       // Кольцо идёт от макушки к ботинкам и обратно ко лбу, луч держится за него: видно, что соперника пробивают, как товар.
       const u=clamp((a-.03)/(hit-.05)),y2=lerp(lerp(aim.head+.42,.3,Math.sin(pi*u)),y1,smooth((u-.8)/.2)),x2=X(dist-.5),far=Math.hypot(x2-x0,y2-y0),way=Math.atan2(y2-y0,x2-x0)
       beam.visible=fan.visible=a>0&&a<.56&&(a<hit||Math.sin(a*90)>-.3);lap.visible=a>0&&a<hit+.05
-      beam.position.set((x0+x2)/2,(y0+y2)/2,item.position.z+.02);beam.scale.set(far,a>hit-.02&&a<hit+.07?3.4:1.5,1);beam.rotation.z=way
-      fan.position.set(x0,y0,item.position.z-.02);fan.scale.set(far,.55,1);fan.rotation.z=way
+      beam.position.set((x0+x2)/2,(y0+y2)/2,muzzle.z+.02);beam.scale.set(far,a>hit-.02&&a<hit+.07?3.4:1.5,1);beam.rotation.z=way
+      fan.position.set(x0,y0,muzzle.z-.02);fan.scale.set(far,.55,1);fan.rotation.z=way
       lap.position.set(X(dist),y2,.06);lap.scale.setScalar(smooth(a/.05)*(1+.25*smooth((a-hit+.02)/.06)));lap.scale.z*=.8
     }
     // Сияние разгорается, когда вещь уже в руке, и гаснет вместе с крупным планом.
@@ -201,10 +223,8 @@ export function stunts(root,i,hero){
       // Держит ноутбук крышкой к зрителю и печатает, потом разворачивает экраном: «Готово!». Пошли ошибки: экран краснеет.
       const live=show>.06&&a<def.dur-.03,turned=smooth((show-1.36)/.2),open=smooth((show-.18)/.18),angle=-pi/2+.42+(pi-.16)*turned
       pc.visible=live;pc.userData.lid(open,show<1.29?0:a<hit?1:2)
-      pc.position.set(lerp((hand.x+other.x)/2+s*.04,other.x+s*.08,turned),lerp(Math.min(hand.y,other.y)-.14,other.y+.1,turned),lerp((hand.z+other.z)/2+.06,other.z+.22,turned))
-      if(!turned)pc.position.y=other.y-.14 // рука взлетела перед Enter, ноутбук на месте
-      if(show>1.05&&!turned){pc.position.x=other.x-s*.16;pc.position.z=other.z+.06}
-      pc.rotation.set(0,i?pi-angle:angle,0);pc.scale.setScalar(1.36*smooth((show-.06)/.12)*(1-smooth((a-def.dur+.15)/.1))+.001)
+      grip.L.at(pc.position) // лежит на дальней ладони
+      pc.rotation.set(0,i?pi-angle:angle,0);pc.scale.setScalar(1.36*smooth((show-.06)/.12)*(1-smooth((a-def.dur+.15)/.1))+.001);pc.position.y+=.02*pc.scale.y
       falls.forEach((w,j)=>{
         const land=j<3?def.hits[0][0]+j*.05:def.hits[1][0]-.14+(j-3)*.05,u=(a-land+.3)/.3 // вторая волна чуть раньше большого окна, оно накрывает её сверху
         if(u<0||a>land+.42)return
@@ -222,7 +242,7 @@ export function stunts(root,i,hero){
       }
     }
   }
-  return {update,items,seat:acts?.seat,get driving(){return !!acts?.rushing},get wheels(){return acts?.lead??null},get club(){return acts?.club??0},get beat(){return acts?.beat??0}}
+  return {update,items,seat:acts?.seat,get driving(){return !!acts?.rushing},get club(){return acts?.club??0},get beat(){return acts?.beat??0}}
 }
 // Ценник NETTO на лбу у того, кого пробили сканером.
 export function pricetag(root){

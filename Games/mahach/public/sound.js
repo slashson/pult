@@ -267,6 +267,20 @@ export function rainfall(on){
   if(on)pouring=Pult.audio.play(drops(Pult.audio.context),{volume:.03,loop:true})
   else{pouring.stop(.8);pouring=null}
 }
+// Спиной об край арены: у каждой вещи свой голос. Имена стоят в rules.js, поле borders.
+const bumps={
+  bass(){tone(64,.55,'sine',30,.42);tone(128,.24,'triangle',52,.16);burst(300,60,.34,.24,{type:'lowpass'})}, // басовик выдохнул
+  glass(){burst(700,160,.14,.26,{type:'lowpass'});for(let i=0;i<7;i++)tone(2150+i*5%7*330,.17,'sine',2120+i*5%7*330,.04,.03+i*.047)},
+  cart(){burst(420,120,.14,.24,{type:'lowpass'});for(let i=0;i<8;i++)burst(5000-i*320,2300,.05,.14*(1-i/11),{q:2,delay:i*.045})},
+  boxes(){for(let i=0;i<4;i++)burst(560-i*70,130,.13,.3-.06*i,{type:'lowpass',delay:i*.075})},
+  drawer(){burst(460,120,.15,.3,{type:'lowpass'});for(let i=0;i<3;i++){burst(1500-i*150,620,.07,.14,{q:1.2,delay:.07+i*.085});tone(840-i*90,.05,'triangle',560,.05,.1+i*.085)}},
+  copier(){burst(700,180,.13,.28,{type:'lowpass'});tone(300,.7,'sawtooth',400,.02,.1);for(let i=0;i<5;i++)burst(3600,1700,.06,.11,{q:.9,delay:.18+i*.1})},
+  car(){burst(380,90,.2,.34,{type:'lowpass'});tone(136,.2,'triangle',66,.18);for(const d of [.26,.6])for(const f of [415,523])tone(f,.2,'square',f,.028,d)}, // капот, потом клаксон
+  fence(){burst(3200,1400,.26,.15,{q:1.5});for(let i=0;i<9;i++)tone(610+i*4%5*170,.12,'triangle',600+i*4%5*168,.05*(1-i/11),i*.036)},
+  bin(){for(const [d,v] of [[0,.34],[.1,.22],[.2,.13]]){burst(270,90,.15,v,{type:'lowpass',delay:d});tone(118,.13,'sine',72,v*.5,d)}burst(1200,520,.06,.16,{q:1,delay:.26})},
+  wall(){burst(240,70,.2,.4,{type:'lowpass'});tone(72,.24,'sine',36,.3);for(let i=0;i<5;i++)burst(2600-i*200,1400,.04,.06,{q:1.2,delay:.12+i*.05})}
+}
+export const bump=kind=>bumps[kind]()
 // Сигнализация машины, до которой докатился удар.
 export function siren(){
   for(let i=0;i<5;i++)tone(i%2?622:784,.26,'square',i%2?622:784,.03,i*.59)

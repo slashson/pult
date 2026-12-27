@@ -1,6 +1,7 @@
 // Средний супер Паши: одним движением готовит целый прилавок хот-догов с горой корейской морковки и подбрасывает их навесом на соперника.
 import {T,pi,clamp,smooth,group,box,tube,lit,paint,sign,mesh} from './model.js'
 import {dice} from './sculpt.js'
+import {dipOf} from './hvat.js'
 const lerp=T.MathUtils.lerp
 export const crumbs=[0xff8a1c,0xf26f12,0xffab42,0xff8a1c,0xe0a050]
 
@@ -66,14 +67,15 @@ export function wig(root){
 }
 
 /* ---------- прилавок ---------- */
-const TOP=1.14,DEPTH=1.02
-function counter(g){
+const TOP=1.14,DEPTH=1.02,RIM=-.36 // RIM — за какое место подноса держат руки, там же ладони в RIM из moves.js
+const FROM=.2,TO=.43,LIFT=.63 // рука идёт над подносом с FROM до TO, в LIFT хот-доги слетают с подноса
+function counter(g,s){
   const steel=paint(0xb9c2cc,.3,.6),dark=paint(0x23262e,.5,.3)
   box(g,0xffcc00,0,.58,0,2.62,.86,.8,.04);box(g,0xd40511,0,.22,.01,2.64,.14,.81,.03);box(g,steel,0,TOP-.09,0,2.8,.09,.98,.03)
   sign(g,'ХОТ-ДОГИ',0,.63,.412,2.2,.46,'#d40511',null,'900',true)
   for(const x of [-.98,.98])for(const z of [-.24,.3]){const w=tube(g,dark,x,.13,z,.14,.09);w.rotation.x=pi/2}
-  // Миска с запасом моркови и щипцы.
-  tube(g,paint(0xdfe9f2,.1,.2),-1.17,TOP+.08,.16,.2,.2,.13);const heap=mesh(g,pinch(),crust,-1.17,TOP+.2,.16);heap.scale.setScalar(1.25)
+  // Миска стоит с дальнего от соперника края, у ближней руки Паши.
+  tube(g,paint(0xdfe9f2,.1,.2),-s*1.17,TOP+.08,-.14,.2,.2,.13);const heap=mesh(g,pinch(),crust,-s*1.17,TOP+.2,-.14);heap.scale.setScalar(1.25)
 }
 function tray(g){
   box(g,paint(0x3f6278,.45,.25),0,0,0,2.3,.05,.86,.02);for(const z of [-.42,.42])box(g,paint(0x547c94,.4,.3),0,.05,z,2.3,.08,.04,.01);for(const x of [-1.14,1.14])box(g,paint(0x547c94,.4,.3),x,.05,0,.04,.08,.86,.01)
@@ -81,31 +83,46 @@ function tray(g){
 // Три в ряд, четыре ступеньки. Летят тремя волнами: по волне на удар.
 const slots=Array.from({length:12},(_,j)=>{const row=Math.floor(j/3);return {x:-.74+j%3*.77,y:.15+.19*row,z:.27-.18*row,wave:(j+row)%3,lead:j<3}})
 export function pashaActs(thing,s){
-  const cart=thing(counter),plate=thing(tray),rand=dice(3)
-  const dogs=slots.map((o,j)=>({...o,off:(rand()-.5)*.8,late:.07*rand(),turn:rand()*.6-.3,kick:(rand()-.35)*3.4,g:thing(g=>{mesh(g,hotdog(),crust,0,0,0)})}))
-  const pinches=Array.from({length:9},(_,j)=>({x:-.95+j*.24,g:thing(g=>{mesh(g,pinch(),crust,0,0,0)})}))
-  let spot=0
-  const FROM=.18,TO=.44,LIFT=.62 // рука идёт над подносом с FROM до TO, в LIFT поднос подбрасывает
+  const cart=thing(g=>counter(g,s)),plate=thing(tray),rand=dice(3)
+  const dogs=slots.map((o,j)=>({...o,off:(rand()-.5)*.8,late:.07*rand(),turn:rand()*.6-.3,kick:(rand()-.35)*3.4,from:new T.Vector3(),g:thing(g=>{mesh(g,hotdog(),crust,0,0,0)})}))
+  const fluff=g=>{mesh(g,pinch(),crust,0,0,0)},wisp=thing(fluff)
+  const pinches=Array.from({length:9},(_,j)=>({at:FROM+(TO-FROM)*j/8,from:new T.Vector3(),live:false,g:thing(fluff)}))
+  const near=new T.Vector3(),apart=new T.Vector3();let spot=0
   return {
     hide(){},
-    mid(a,def,X,dist,aim,hand,other,first,pos){
-      if(first)spot=pos
+    mid(a,def,X,dist,aim,hand,other,first,pos,lips,show,grip){
+      if(first){spot=pos;for(const o of pinches)o.live=false}
       const mid=spot+s*.16,up=smooth(a/.13)*(1+.1*Math.exp(-a*14)*Math.sin(a*38)),down=smooth((a-1.05)/.3),low=(up-1-down)*2.3
-      const toss=a<LIFT-.1?0:a<LIFT?-.12*smooth((a-LIFT+.1)/.1):.62*Math.sin(pi*clamp((a-LIFT)/.32)),tilt=toss*.42
-      cart.visible=plate.visible=a<1.36;cart.position.set(mid,low,DEPTH);plate.position.set(mid,low+TOP+Math.max(-.03,toss),DEPTH);plate.rotation.z=-s*tilt
-      for(const {x,g} of pinches){
-        const age=a-(FROM+(TO-FROM)*(x+.95)/1.92);if(age<0||age>.2)continue
-        g.visible=true;g.position.set(mid+s*x,TOP+.95-.4*age/.2-7*age*age,DEPTH);g.rotation.set(age*9,x*5,age*12);g.scale.setScalar(1.2)
+      cart.visible=plate.visible=a<1.36;cart.position.set(mid,low,DEPTH)
+      // Поднос стоит на прилавке, а пока его держат обе руки, едет за ними: край между ладонями, наклон по линии рук.
+      const held=smooth((a-.5)/.06)*(1-smooth((a-.93)/.05));plate.position.set(mid,low+TOP,DEPTH);plate.rotation.set(0,0,0)
+      if(held>0){
+        grip.R.at(near);grip.L.at(apart);const tilt=s*Math.atan2(apart.y-near.y,Math.abs(apart.x-near.x)),dip=dipOf(near.y+apart.y)
+        near.add(apart).multiplyScalar(.5);plate.rotation.set(dip*held,0,tilt*held);apart.set(0,-.055,RIM).applyEuler(plate.rotation)
+        plate.position.lerp(near.sub(apart),held);plate.position.y=Math.max(plate.position.y,low+TOP)
       }
+      // Морковка: щепоть в пальцах тает, пока рука идёт над подносом, и сыплется прямо из неё.
+      const full=smooth((a-.13)/.03)*(1-.6*smooth((a-FROM)/(TO-FROM)))*(1-smooth((a-TO)/.03));wisp.visible=full>.02
+      if(wisp.visible){wisp.scale.setScalar(1.15*full);grip.R.put(wisp,{at:[0,.08,0],axis:[0,-1,0]})}
+      for(const o of pinches){
+        const age=a-o.at,{g}=o;if(age<0||age>.24)continue
+        if(!o.live){o.live=true;grip.R.at(o.from)}
+        g.visible=true;g.position.copy(o.from);g.position.y-=.1+.5*age+9*age*age;g.rotation.set(age*9,o.at*30,age*12);g.scale.setScalar(.95*(1-smooth((age-.16)/.08))+.001)
+      }
+      plate.updateMatrixWorld()
       dogs.forEach((d,j)=>{
         const {g}=d,made=FROM+(TO-FROM)*(d.x+.74)/1.56,age=a-made;if(age<0)return
-        const hit=def.hits[d.wave][0]+(d.lead?0:d.late),sx=mid+s*d.x,sy=TOP+d.y,sz=DEPTH+d.z,k=.62
+        const hit=def.hits[d.wave][0]+(d.lead?0:d.late),k=.62
         g.visible=true
-        if(a<LIFT){g.position.set(sx,low+sy+(a>LIFT-.1?toss:0)+.16*Math.sin(pi*clamp(age/.13)),sz);g.rotation.set(.32,0,0);g.scale.setScalar(k*smooth(age/.08)*(1+.35*Math.exp(-age*17))+.001);return}
+        if(a<LIFT||!d.live){
+          // Едет на подносе. Отпустил поднос — летит с того места, где был.
+          d.live=a<LIFT;g.position.set(s*d.x,d.y+.16*Math.sin(pi*clamp(age/.13)),d.z).applyMatrix4(plate.matrixWorld);d.from.copy(g.position)
+          g.rotation.set(.32+plate.rotation.x,0,plate.rotation.z);g.scale.setScalar(k*smooth(age/.08)*(1+.35*Math.exp(-age*17))+.001);if(d.live)return
+        }
         const ex=X(dist+(d.lead?-.05:d.off)),ey=d.lead?aim.head+.42:lerp(aim.chest,aim.head+.35,(j*7%5)/4),ez=d.lead?.25:.15+.5*((j*5)%4)/4
         if(a<hit){
-          const u=(a-LIFT)/(hit-LIFT),grow=lerp(k,.86,smooth(u*2))
-          g.position.set(lerp(sx,ex,u),lerp(sy,ey,u)+5.2*u*(1-u),lerp(sz,ez,u));g.rotation.set(.32+.3*Math.sin(u*7+j),d.turn*u,-s*2*pi*u*(j%2?1:2));g.scale.setScalar(grow);return
+          const u=(a-LIFT)/(hit-LIFT),grow=lerp(k,.86,smooth(u*2)),{from}=d
+          g.position.set(lerp(from.x,ex,u),lerp(from.y,ey,u)+4.2*u*(1-u),lerp(from.z,ez,u));g.rotation.set(.32+.3*Math.sin(u*7+j),d.turn*u,-s*2*pi*u*(j%2?1:2));g.scale.setScalar(grow);return
         }
         // Отскочил от соперника, шлёпнулся на пол и исчез.
         const old=a-hit;if(old>.95){g.visible=false;return}

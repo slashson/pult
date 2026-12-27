@@ -275,7 +275,7 @@ export function kulisy(root,calm){
   }
   let who=-1,name='',began=0,open=0,power=0,hits=0,beat=0,flashAt=-9,flashOf=0,flashColor=0xffffff
   const api={
-    all,theme:null,get power(){return power},
+    all,theme:null,get power(){return power},closed:false, // closed — арены за фоном не видно совсем
     // Удар-комикс за спиной соперника: короткий, поэтому только на самых сильных ударах.
     impact(id,color,now){if(calm)return;flashAt=now;flashOf=id;flashColor=color},
     step(g,rigs,camera,dr){
@@ -293,7 +293,8 @@ export function kulisy(root,calm){
       if(live){const done=moves[m.name].hits.filter(h=>g.time-m.at>=h[0]).length;if(done>hits)beat=calm?.25:1;hits=done}
       beat*=Math.exp(-dr*6.5)
       while(hidden.length)hidden.pop().visible=true
-      all.visible=power>.002||hit;if(!all.visible){comeBack();return}
+      // Субару уезжает уже после фона, но всё ещё поверх арены: порядок держим, пока она в кадре.
+      all.visible=power>.002||hit;api.closed=false;if(!all.visible){if(rigs.some(r=>r.driving))clearWay(root.parent);else comeBack();return}
       clearWay(root.parent)
       const id=hit?flashOf:who,theme=api.theme,put=(k,v)=>{shared[k].value=v}
       spot.copy(rigs[id].spots.chest());spot.y=Math.max(1.2,spot.y+.35);onPlate(spot,camera,shared.from.value)
@@ -304,6 +305,7 @@ export function kulisy(root,calm){
         put('kind',kinds.indexOf(theme.kind));put('even',theme.even??0);for(const c of ['deep','mid','hot'])shared[c].value.set(theme[c])
         put('t',calm?1.4+.12*(now-began):now-began);put('show',live||calm?power:Math.sqrt(power));put('wipe',calm||!live?30:16*smooth((now-began)/.34))
       }
+      api.closed=!hit&&shared.show.value>.95&&shared.wipe.value>9
       if(shared.show.value>.5&&shared.wipe.value>9)for(const o of sets.get(under).near)if(o.visible){o.visible=false;hidden.push(o)}
     }
   }

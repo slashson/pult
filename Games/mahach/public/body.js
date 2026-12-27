@@ -130,7 +130,25 @@ function sheath(body,{from,to,mat=0xffffff,out=0,r,arc,cloth=0,tile,fade=0,flip=
 // Пальцы стоят столбиком по y, указательный сверху, сгибаются к зрителю. Числа — направления трёх фаланг: 0 вперёд, π/2 к зрителю, π назад.
 const FOLD={fist:[1.42,2.95,4.3],relax:[.95,2.15,3.1],grip:[1.05,2.2,3.35],open:[.08,.2,.36],claw:[.3,.62,.85],call:[.12,.2,.3]},SPLAY={call:-1.05},BONES=[.13,.1,.07]
 const THUMB={fist:[[-.09,.11,.03],[.03,.13,.115],[.135,.055,.175],[.165,-.03,.175]],relax:[[-.09,.11,.03],[.0,.16,.12],[.09,.13,.18],[.15,.07,.19]],grip:[[-.09,.11,.03],[.01,.15,.12],[.1,.1,.17],[.15,.03,.15]],open:[[-.09,.1,.02],[-.02,.18,.07],[.045,.25,.09],[.085,.3,.09]],claw:[[-.09,.11,.03],[.0,.17,.11],[.09,.16,.17],[.16,.11,.17]]}
-const mix={peace:['open','open','fist','fist','fist'],point:['open','fist','fist','fist','fist'],call:['fist','fist','fist','call','open']} // пятый — большой палец
+const mix={peace:['open','open','fist','fist','fist'],point:['open','fist','fist','fist','fist'],call:['fist','fist','fist','call','open'],pinch:['pinch','loose','loose','loose','pinch']} // пятый — большой палец
+Object.assign(FOLD,{pinch:[.95,1.75,2.3],loose:[.62,1.35,1.9],plate:[.2,.34,.42],cup:[.3,.62,.86],tray:[.04,.12,.2]});THUMB.tray=[[-.09,.1,.0],[-.03,.19,.0],[.03,.255,-.01],[.08,.3,-.02]];THUMB.cup=[[-.09,.1,.02],[-.03,.19,.08],[.03,.25,.13],[.07,.29,.17]];THUMB.plate=[[-.09,.11,.03],[-.02,.16,.13],[.09,.14,.165],[.19,.1,.16]];THUMB.pinch=[[-.09,.11,.03],[-.05,.17,.11],[.005,.165,.165],[.06,.13,.18]]
+// Вещь в кулаке. r — её радиус в долях кисти: где проходит ось вещи (x к пальцам, z от ладони) и как вокруг неё лягут пальцы. Поза 'hold', радиус задаёт pose.wrap.
+const seat=r=>[lerp(.092,.045,clamp((r-.03)/.13)),.052+r]
+// Самый крутой сгиб, при котором фаланга ещё не входит в вещь.
+function around(r,long,thick){
+  const [cx,cz]=seat(r),R=r+thick*.9,out=[];let x=.13,z=-.05,last=.1
+  for(const bone of BONES){
+    const l=bone*long,free=t=>[[.5,.84],[1,1]].every(([u,k])=>Math.hypot(x+Math.cos(t)*l*u-cx,z+Math.sin(t)*l*u-cz)>=R*k)
+    let t=last+1.75;while(t>last-.3&&!free(t))t-=.03
+    out.push(t);x+=Math.cos(t)*l;z+=Math.sin(t)*l;last=t
+  }
+  return out
+}
+// Большой палец обнимает вещь с другой стороны, чуть выше указательного. Совсем тонкую вещь прижимает поверх пальцев, как в кулаке.
+function opposed(r){
+  const [cx,cz]=seat(r),R=r+.06,step=.125/R,thin=clamp((r-.02)/.035),wide=clamp((r-.05)/.09),y=[.15,lerp(.2,.15,wide),lerp(.19,.13,wide)]
+  return [[-.09,.11,.03],...[0,1,2].map(n=>{const a=3.58-step*n,g=THUMB.grip[n+1];return [lerp(g[0],cx+R*Math.cos(a),thin),lerp(g[1],y[n],thin),lerp(g[2],cz+R*Math.sin(a),thin)]})]
+}
 export const poses=[...Object.keys(FOLD),...Object.keys(mix)]
 const FINGERS=[[.12,.96,.061,.14],[.04,1.06,.063,.045],[-.041,1,.061,-.045],[-.12,.82,.055,-.16]] // высота, длина, толщина, куда расходятся
 // skin — цвет или материал, finger — длина пальцев, slim — толщина пальцев, nail — цвет ногтей (без него ногтей нет).
@@ -147,8 +165,15 @@ export function palm(hand,{skin,size=.8,finger=1,slim=1,nail=null,side:turned=1}
   const fingers=mesh(flesh,geo,pad.material,0,0,0);fingers.frustumCulled=false
   const tips=FINGERS.concat(0).map(()=>group(flesh)),path=[V(),V(),V(),V(),V()],line=new T.CatmullRomCurve3(path,false,'centripetal'),ref=V(),side=V()
   if(nail!==null)for(const t of tips)ball(t,nail,-.012,0,-.036*slim,.034,.034*slim,.02)
-  const bone=(name,f)=>FOLD[mix[name]?.[f]??name],thumb=name=>THUMB[mix[name]?.[4]??name]
-  let key=''
+  let key='',girth=0,bent=null,over=null
+  const bone=(name,f)=>name==='hold'?bent[f]:FOLD[mix[name]?.[f]??name],thumb=name=>name==='hold'?over:THUMB[mix[name]?.[4]??name]
+  // Место вещи в кулаке: ось y — от мизинца к большому пальцу, x — вперёд к костяшкам. У правой кисти зеркало снято, поэтому надписи на вещи читаются.
+  const socket=group(flesh);socket.scale.z=turned
+  // Пальцы сожмутся по вещи радиуса r (в долях кисти).
+  const wrap=r=>{
+    r=Math.round(clamp(r)*100)/100;if(bent&&r===girth)return
+    girth=r;bent=FINGERS.map(([,far,fat])=>around(r,far*finger,fat*slim));over=opposed(r);const [x,z]=seat(r);socket.position.set(x,0,z);key=''
+  }
   const pose=(from,to=from,k=0)=>{
     k=Math.round(clamp(k)*24)/24;const now=from+to+k;if(now===key)return;key=now
     for(let f=0;f<5;f++){
@@ -172,7 +197,7 @@ export function palm(hand,{skin,size=.8,finger=1,slim=1,nail=null,side:turned=1}
     }
     pos.needsUpdate=nor.needsUpdate=true
   }
-  pose.flesh=flesh;pose('fist');Object.assign(hand.userData,{size,pose,tips});hand.scale.setScalar(size)
+  wrap(.05);Object.assign(pose,{flesh,wrap});pose('fist');Object.assign(hand.userData,{size,pose,tips,socket});hand.scale.setScalar(size)
   return pose
 }
 

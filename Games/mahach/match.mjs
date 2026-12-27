@@ -9,7 +9,7 @@ import {announce,warm} from './public/announcer.js'
 import {scenes,sceneOf} from './public/cues.js'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-const {stages,tips,heroes,ring,ahead,directions,finals,finishers,bout}=rules
+const {stages,borders,tips,heroes,ring,ahead,directions,finals,finishers,bout}=rules
 // Случайность повторяемая: node match.mjs 17 сыграет те же матчи ещё раз.
 let seed=Number(process.argv[2])||1
 Math.random=()=>{seed=seed+0x6d2b79f5|0;let x=Math.imul(seed^seed>>>15,1|seed);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296}
@@ -36,7 +36,7 @@ function start(stop='arena',{people=2,disk={},calm=false,extras=false,sounds={}}
   let tick,count=0,scores,final,beat=0
   const pult={players,settings:{calm},ready:noop,on:(ev,cb)=>events[ev]=cb,loop:cb=>tick=cb,finish:r=>{count++;final=r;scores=r.scores?.map(s=>s.score)},
     storage:{get:(k,d)=>disk[k]??d,set:(k,v)=>{disk[k]=v}}}
-  const kit={Pult:pult,sceneOf,finale:noop,cutFinale:noop,render:noop,prepare:noop,tone:noop,bell:noop,impact:noop,ending:noop,whoosh:noop,clang:noop,roar:noop,beat:noop,rainfall:noop,rustle:noop,oink:noop,shatter:noop,foley:noop,riser:noop,neverFake:noop,loadTrack:noop,loadTapes:noop,TAP,...sounds,...rules,...extras?{}:{drops:{...rules.drops,from:1e9},clash:{...rules.clash,after:1e9}},moves,reacts,pairUp,think,levels,lobby,lab,announce,warm}
+  const kit={Pult:pult,sceneOf,finale:noop,cutFinale:noop,render:noop,prepare:noop,tone:noop,bell:noop,impact:noop,bump:noop,ending:noop,whoosh:noop,clang:noop,roar:noop,beat:noop,rainfall:noop,rustle:noop,oink:noop,shatter:noop,foley:noop,riser:noop,neverFake:noop,loadTrack:noop,loadTapes:noop,TAP,...sounds,...rules,...extras?{}:{drops:{...rules.drops,from:1e9},clash:{...rules.clash,after:1e9}},moves,reacts,pairUp,think,levels,lobby,lab,announce,warm}
   const game=Function(...Object.keys(kit),code+';return game')(...Object.values(kit))
   const [one,two]=game.fighters,say=(i,data)=>events.message({player:players[i],data})
   // Пальцы: v — ползунок, r — правый палец (0 поднят, 1 лежит, 2 держит блок). Пока лежат, телефон повторяет это раз в 0,3 секунды.
@@ -249,9 +249,9 @@ fresh();for(let k=1;k<4;k++){m.swipe(0,'right');m.run(.6)}m.two.dazed=m.game.tim
 m=start();m.fight();m.swipe(1,'left');m.run(.08);m.dash(0,-1);m.run(.12);assert.equal(m.two.react.name,'miss');assert(m.two.bare>m.game.time);assert(m.one.counter>m.game.time);assert.equal(m.look(0).right.title,'Отвечай!')
 m.block(1);m.run(.02);assert(!m.look(1).shield,'на промахе щита нет');m.run(1);assert(m.look(1).shield,'потом щит снова есть')
 m=start();m.fight();m.one.x=-ring.edge;m.two.x=ring.edge;m.swipe(0,'right');m.run(.3);assert(m.one.bare>m.game.time);assert(!(m.two.counter>m.game.time))
-// С разбега больнее. От своих канатов сразу сильный удар.
+// С разбега больнее. Оттолкнулся от своего края: сразу сильный удар.
 m=start();m.fight();m.one.x-=.9;m.dash(0,1);m.run(.15);m.swipe(0,'right');m.run(.3);assert.equal(m.two.hp,96);assert(said('С РАЗБЕГА!'))
-m=start();m.fight();m.one.x=-4.2;m.two.x=.9;m.dash(0,1);assert(m.one.slung);m.run(.25);m.swipe(0,'right');m.run(.45);assert.equal(m.two.hp,93,'от канатов');assert(said('ОТ КАНАТОВ!'))
+m=start();m.fight();m.one.x=-4.2;m.two.x=.9;m.dash(0,1);assert(m.one.slung);m.run(.25);m.swipe(0,'right');m.run(.45);assert.equal(m.two.hp,93,'от края');assert(said(borders[m.game.stage][0].off))
 m=start();m.fight();m.one.x-=.9;m.dash(0,-1);m.run(.1);assert(!m.one.slung&&!m.one.rush,'назад не разбег')
 // Сильный удар в щит отскакивает: сам на миг открыт.
 m=start();m.fight();m.chase(0);for(const d of ['right','up']){m.swipe(0,d);m.run(.35)}m.block(1);m.swipe(0,'left');m.run(.3);assert(m.one.bare>m.game.time);m.free(1);m.swipe(1,'left');m.block(0);m.run(.3);assert(m.one.hp<=93,'ответ в открытого')
@@ -263,7 +263,7 @@ for(const [level,taps,swipes] of [[0,7,5],[1,5,4]])for(const [what,limit] of [['
   for(;n<12&&!m.one.snared.toFixed(0).match(/^[1-9]/)&&m.one.snared<0;n++){Object.assign(m.two,{ai:undefined,hp:100,open:0,bare:0,dazed:0,guard:0,palm:0,pending:[],move:null,x:1});Object.assign(m.one,{hp:100,x:-1,dazed:0,ready:0,swift:0});m.game.left=9;m.game.mode='swipe';what==='tap'?m.tap(0):m.swipe(0,what);m.run(.3)}
   assert.equal(n,limit,'уровень '+level+', '+what)
 }
-done('повтор ловят, промах открывает, разбег и канаты, стоять и стучать мало')
+done('повтор ловят, промах открывает, разбег от края, стоять и стучать мало')
 
 /* ---------- ходьба ---------- */
 m=start();m.fight();assert(Math.abs(m.gap()-ring.home*2)<.01);m.chase(0);m.run(1.5);assert(Math.abs(m.gap()-ring.near)<.05,'подошёл вплотную: '+m.gap());m.chase(1);m.run(1);assert(m.gap()>=ring.near-.01)
@@ -338,20 +338,37 @@ for(const [after,hurt] of [[.3,true],[.75,true],[1.1,false]]){
 }
 done('парирование только нарочно: не свайпом, не стрелкой и не по ритму; парированный закрыться не может')
 
-/* ---------- канаты, уклон, вещи с арены, сцепились ---------- */
+/* ---------- края арены, уклон, вещи с арены, сцепились ---------- */
 const texts=m=>m.game.pops.map(p=>p.text)
-// Отлетел к краю от удара: канаты добавляют 3 и толкают обратно. Сам прыгнул к краю: ничего. Насмерть канаты не бьют.
-m=start();m.fight();m.two.x=ring.edge;m.one.x=ring.edge-2.4;m.swipe(0,'right');m.run(.8);m.swipe(0,'up');m.run(.8);m.swipe(0,'left');m.run(.7);assert.equal(m.two.hp,100-2-2-5-3);assert(texts(m).includes('ОБ КАНАТЫ! −3'));m.run(.4);assert(m.two.x<ring.edge)
+// Отлетел к краю от удара: край добавляет 3 и толкает обратно. Сам прыгнул к краю: ничего. Насмерть край не бьёт.
+m=start();m.fight();m.two.x=ring.edge;m.one.x=ring.edge-2.4;m.swipe(0,'right');m.run(.8);m.swipe(0,'up');m.run(.8);m.swipe(0,'left');m.run(.7);assert.equal(m.two.hp,100-2-2-5-3);assert(texts(m).includes(borders[m.game.stage][1].into+' −3'));m.run(.4);assert(m.two.x<ring.edge)
 m=start();m.fight();m.dash(0,-1);m.run(.6);m.dash(0,-1);m.run(.6);m.dash(0,-1);m.run(.6);assert.equal(m.one.x,-ring.edge);assert.equal(m.one.hp,100)
 m=start();m.fight();m.two.x=ring.edge;m.one.x=ring.edge-2.4;m.two.hp=6;m.swipe(0,'right');m.run(.8);m.two.hp=6;m.swipe(0,'up');m.run(.8);m.two.hp=6;m.swipe(0,'left');m.run(.7);assert.equal(m.two.hp,1);assert.equal(m.game.phase,'fight')
 // Отскочил в последний миг: ответный удар сильнее. Отскочил заранее: просто мимо.
 m=start();m.fight();m.swipe(0,'right');m.dash(1,1);m.run(.4);assert.equal(m.two.hp,100);assert(texts(m).includes('УКЛОН!'));assert(m.two.counter>m.game.time);m.dash(1,-1);m.run(.5);m.swipe(1,'right');m.run(.5);assert.equal(m.one.hp,100-2-5)
 m=start();m.fight();m.dash(1,1);m.run(.4);m.swipe(0,'right');m.run(.4);assert(texts(m).includes('МИМО!')&&!texts(m).includes('УКЛОН!'));assert.equal(m.two.energy,0,'сила только за уклон в последний миг')
-// Ударили, и сам ушёл рывком к канатам: это не отлёт, канаты молчат.
-m=start();m.fight();m.two.x=ring.edge-.9;m.one.x=m.two.x-2.4;m.swipe(0,'right');m.run(.5);assert.equal(m.two.hp,98);m.dash(1,1);m.run(.6);assert.equal(m.two.x,ring.edge);assert.equal(m.two.hp,98,'свой рывок в канаты не ранит');assert(!texts(m).some(s=>s.startsWith('ОБ КАНАТЫ!')))
+// Ударили, и сам ушёл рывком к краю: это не отлёт, край молчит.
+m=start();m.fight();m.two.x=ring.edge-.9;m.one.x=m.two.x-2.4;m.swipe(0,'right');m.run(.5);assert.equal(m.two.hp,98);m.dash(1,1);m.run(.6);assert.equal(m.two.x,ring.edge);assert.equal(m.two.hp,98,'свой рывок к краю не ранит');assert(!texts(m).some(s=>s.startsWith('ОБ ')))
+// У каждой арены свои края: слова на экране и голос вещи.
+assert.equal(borders.length,stages.length);const voices=fs.readFileSync(new URL('./public/sound.js',import.meta.url),'utf8')
+borders.forEach((pair,n)=>[0,1].forEach(i=>{
+  const s=i?1:-1,{into,off,sound}=pair[i];assert(/^ОБ .+!$/.test(into)&&/^ОТ .+!$/.test(off),into);assert(voices.includes(`\n  ${sound}(){`),'нет голоса '+sound)
+  m=start();for(let k=0;k<n;k++)m.press(0,'right');m.fight();assert.equal(m.game.stage,n);const f=m.game.fighters[i];f.x=s*ring.edge;m.game.fighters[1-i].x=s*(ring.edge-2.4)
+  for(const way of ['right','up','left']){m.swipe(1-i,way);m.run(.8)}
+  assert(texts(m).includes(into+' −3'),into);assert(Math.abs(f.x)<ring.edge,'край толкает обратно')
+}))
+// Нокаут у края: боец влетает спиной в вещь, она гремит один раз. Посреди арены и у чужого края биться не обо что.
+for(const i of [0,1])for(const [x,wall] of [[ring.edge,true],[ring.edge-.6,true],[1.6,false],[-1,false]]){
+  m=start();m.fight();const s=i?1:-1,f=m.game.fighters[i],heard=[],listen=()=>{for(const e of m.game.events.splice(0))if(e.type==='slam')heard.push([e.to,m.game.time-f.react.at])}
+  f.x=s*x;m.game.fighters[1-i].x=s*(x-2.4);f.hp=1;m.swipe(1-i,'right');m.run(.5,listen);assert.equal(m.game.phase,'knock');assert.equal(f.react.name,'fall');assert.equal(!!f.react.wall,wall,'край '+x);m.run(1.5,listen)
+  assert.equal(heard.length,+wall);if(wall)assert(heard[0][0]===i&&heard[0][1]>=rules.crash&&heard[0][1]<rules.crash+.05);assert.equal(f.hp,0)
+}
+// Где начинается каждая вещь и какой толщины каждый боец, записано в kraya.js: без этих чисел упавший прошёл бы сквозь вещь.
+{const page=fs.readFileSync(new URL('./public/kraya.js',import.meta.url),'utf8'),value=(name,end)=>Function('return '+page.split(`const ${name}=`)[1].split(end)[0])()
+  const faces=value('faces','\n'),girth=value('girth',',someone');assert.equal(faces.length,stages.length);assert(faces.flat().every(([top,face])=>top>1&&face>ring.edge+.9&&face<6.2));for(const {id} of heroes)assert.equal(girth[id]?.length,3,'нет толщины '+id)}
 // Соперник бьёт воздух издалека: рывок в любую сторону силы не приносит.
 for(const way of [1,-1]){m=start();m.fight();m.one.x=-ring.edge;m.two.x=ring.edge-1.4;m.swipe(0,'right');m.dash(1,way);m.run(.4);assert(!texts(m).includes('УКЛОН!'));assert.equal(m.two.energy,0);assert.equal(m.two.counter,0)}
-done('канаты и уклон в последний миг')
+done('края арен и уклон в последний миг')
 for(let n=0;n<stages.length;n++){
   m=start('arena',{extras:true});for(let k=0;k<n;k++)m.press(0,'right');m.fight();m.game.clashed=true;m.game.dropAt=m.game.time;m.run(.1);assert.equal(m.game.thing.n,n+1);m.run(.3);assert.equal(m.one.item+m.two.item,0,'ещё летит')
   m.chase(0);m.run(1);assert.equal(m.one.item,n+1);assert.equal(m.game.thing,null);assert.equal(m.look(0).right.title,'Бросок')
@@ -380,7 +397,7 @@ let strikes=0;while(m.one.energy<100){assert(!m.look(0).super);m.one.memory=[];m
 assert.equal(strikes,13);assert(m.look(0).super);assert.deepEqual([m.look(0).right.title,m.look(0).right.state],['Супер','ready']);const was=m.two.hp
 m.block(1);m.power(0);assert.equal(m.one.energy,0);m.run(3.1);assert.equal(m.two.hp,was-6,'в щит проходит треть');assert(!m.two.stamina||!m.two.cover,'щит разбит');m.power(0);m.run(1);assert.equal(m.two.hp,was-6)
 // Жест начинается свайпом вверх: апперкот обрывается, супер идёт сразу и достаёт издалека.
-m=start();m.fight();m.chase(1,-1);m.run(1);m.free(1);m.one.energy=100;m.swipe(0,'up');m.run(1/60);m.power(0);assert.equal(m.one.move.name,m.one.hero);assert.equal(m.one.energy,0);m.run(3.1);assert.equal(m.two.hp,82-3,'у края добавляют канаты');assert(m.game.pops.some(p=>p.text==='ОБ КАНАТЫ! −3'));assert(m.game.pops.some(p=>p.kind==='super'),'число супера остаётся на экране')
+m=start();m.fight();m.chase(1,-1);m.run(1);m.free(1);m.one.energy=100;m.swipe(0,'up');m.run(1/60);m.power(0);assert.equal(m.one.move.name,m.one.hero);assert.equal(m.one.energy,0);m.run(3.1);assert.equal(m.two.hp,82-3,'край добавляет');assert(m.game.pops.some(p=>p.text===borders[m.game.stage][1].into+' −3'));assert(m.game.pops.some(p=>p.kind==='super'),'число супера остаётся на экране')
 // Попросили, пока боец оглушён: супер выйдет, как только он придёт в себя.
 m=start();m.fight();m.one.energy=100;m.one.dazed=m.game.time+.6;m.power(0);assert.equal(m.one.energy,100);m.run(3.4);assert.equal(m.two.hp,82)
 // Попросили между двумя ударами чужой серии: телефон уже написал «Супер!», значит, супер будет.
@@ -526,7 +543,7 @@ done('мини-суперы: секции силы, все герои, щит, �
 const MIDDLE=13
 for(const hero of heroes)for(const side of [0,1])for(const far of [0,1]){
   const go=energy=>{const m=start('pick');m.game.fighters[side].hero=hero.id;m.agree();m.fight();if(far){m.one.x=-ring.edge;m.two.x=ring.edge};m.game.left=9;m.game.fighters[side].energy=energy;m.run(.1);return m}
-  // Главный издалека отбрасывает на канаты, а они снимают ещё 3.
+  // Главный издалека отбрасывает к краю, а край снимает ещё 3.
   for(const [energy,u,name,damage] of [[40,-1,'Mini',SMALL],[70,-1,'Mid',MIDDLE],[100,-1,'',18],[100,1,'',18]]){
     const m=go(energy),f=m.game.fighters[side],b=m.game.fighters[1-side];assert.equal(m.look(side).mid,energy>=66);m.say(side,{u})
     assert.equal(f.move.name,hero.id+name);assert.equal(f.energy,0,'шкала должна обнулиться');m.say(side,{u:-1});m.play(2.4);assert(b.hp===100-damage||!name&&far&&b.hp===97-damage,hero.id+name+(far?' издалека ':' ')+b.hp);assert.equal(f.supers,Number(!name))
