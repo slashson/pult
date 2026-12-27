@@ -1,0 +1,197 @@
+body { background: #050306; }
+#stage, #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#hud { position: absolute; inset: 0; overflow: hidden; text-shadow: 0 0 1.6rem #05030699, 0 .2rem .4rem #050306cc; }
+h1, h2, b, .shout, .clock { overflow-wrap: anywhere; }
+mark { color: inherit; background: none; }
+
+/* Игрок: номер в его цвете и имя */
+.badge { display: inline-grid; place-items: center; min-width: 4.4rem; height: 4.4rem; padding: 0 .6rem; border-radius: 1.2rem; background: var(--c); color: var(--text-inverse); font: 800 2.8rem/1 var(--font-display); text-shadow: none; box-shadow: 0 0 2.4rem -.4rem var(--c); }
+.who { display: inline-flex; align-items: center; gap: 1.2rem; font-weight: 700; white-space: nowrap; }
+
+/* Таблички игроков внизу */
+.chips::before { content: ''; position: absolute; left: -100rem; right: -100rem; bottom: -5.4rem; height: 24rem; background: linear-gradient(#05030600, #050306d9 62%); z-index: -1; }
+.chips { position: absolute; z-index: 1; left: 50%; bottom: 5.4rem; width: calc(var(--n) * min(34rem, 172.8rem / var(--n))); transform: translateX(-50%); display: grid; grid-template-columns: repeat(var(--n), 1fr); }
+/* Чем меньше людей, тем крупнее их имена и очки */
+.few { --name: 3.9rem; --value: 4.4rem; }
+.some { --name: 3.1rem; --value: 3.6rem; }
+.many { --name: 2.8rem; --value: 3.1rem; }
+.chip { display: grid; justify-items: center; gap: .2rem; min-width: 0; padding: 0 .4rem; }
+.chip .who { gap: .7rem; font-size: var(--name); line-height: 1.25; max-width: 100%; }
+.chip .name { overflow: hidden; text-overflow: clip; letter-spacing: -.03em; }
+.chip .badge { min-width: calc(var(--name) * 1.2); height: calc(var(--name) * 1.2); padding: 0 .4rem; border-radius: calc(var(--name) * .3); font-size: calc(var(--name) * .84); box-shadow: none; }
+.chip .value { font: 700 var(--value)/1.2 var(--font-text); color: #f4f1eacc; white-space: nowrap; letter-spacing: -.02em; }
+/* Когда людей много, рядом с номером стоит счёт, а имени отдана вся вторая строка */
+.many .chip { grid-template-columns: auto auto; place-content: center; align-items: center; gap: .4rem .9rem; }
+.many .who { display: contents; }
+.many .badge { grid-area: 1 / 1; justify-self: end; min-width: 3.6rem; height: 3.6rem; border-radius: 1rem; font-size: 2.8rem; }
+.many .value { grid-area: 1 / 2; justify-self: start; }
+.many .name { grid-area: 2 / 1 / 3 / 3; justify-self: center; max-width: 100%; font-size: var(--name); font-weight: 700; line-height: 1.25; white-space: nowrap; }
+.chip.ready .value { color: var(--c); }
+.chip.bad .value { color: #ff8a7a; }
+.chip.off { opacity: .38; }
+
+.layer { position: absolute; inset: 0; z-index: 0; }
+/* Кольца красивые, но читать важнее: под текстом слева темнее. На остальных экранах с текстом темнота живёт на сцене, см. v.shade */
+.card::before { content: ''; position: absolute; z-index: -1; left: -26rem; top: -6rem; width: 148rem; height: 96rem; background: radial-gradient(closest-side, #050306d1, #050306b3 45%, #05030600); }
+.lead { font-size: 4rem; font-weight: 500; }
+h1 { font-size: 10.4rem; }
+h2 { font-size: 6rem; }
+
+/* Рассказ */
+.tell, .again { padding: 17rem 0 0 9.6rem; }
+.tell h1, .again h1 { width: 92rem; }
+.tell .lead, .again .lead { width: 84rem; margin-top: 4rem; }
+.tell .hint { width: 80rem; margin-top: 3.4rem; font-size: 3.4rem; color: #f4f1eab8; min-height: 9.6rem; }
+
+/* Сборка: рассказ слева, пульт справа */
+.build .story { position: absolute; left: 9.6rem; top: 15rem; width: 84rem; }
+.by { display: flex; align-items: center; gap: 1.6rem; font-size: 3.6rem; flex-wrap: wrap; }
+.by > span:last-child { color: #f4f1eab8; font-weight: 500; }
+.quote { margin-top: 3rem; font-weight: 500; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; }
+.quote mark { font-weight: 700; color: #fff; text-shadow: 0 0 1.4rem #ffb070, 0 0 3.2rem #ff5a2a; }
+/* Слово улетело на телефон: в рассказе оно осталось, но теперь цвета автора */
+.quote mark.gone { color: var(--c); text-shadow: 0 0 1.8rem var(--c); }
+.tail { margin-top: 2.8rem; font-size: 3.2rem; color: #f4f1eab8; }
+.tail b { color: #ffb070; font-weight: 700; }
+
+/* Телефон на экране */
+.phone { --k: 1; position: absolute; right: 11rem; top: 17rem; width: 38rem; height: 70rem; padding: 6rem 2.6rem; border: .5rem solid var(--c); border-radius: 5.4rem; background: #0b0508e6; box-shadow: 0 0 3.6rem -.4rem var(--c), inset 0 0 3.6rem -1.2rem var(--c); display: grid; gap: 1.8rem; text-shadow: none; }
+.phone .key { display: grid; place-items: center; border-radius: 2.4rem; background: #f4f1ea14; font: 700 calc(5rem * var(--fit, 1))/1.1 var(--font-text); min-width: 0; text-align: center; overflow: hidden; }
+.phone.keys .key { font-size: calc(6rem * var(--fit, 1)); }
+.phone.pair .key { font-size: calc(4rem * var(--fit, 1)); hyphens: auto; }
+.phone.four, .phone.list { grid-template-rows: repeat(4, 1fr); }
+.phone.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Сквозь стекло видно, как слово подлетает к своей кнопке */
+.build .phone { background: #0b050852; }
+.build .phone .key { font-size: calc(5.6rem * var(--fit, 1)); }
+.build .phone .key { color: transparent; background: #0b05083d; box-shadow: inset 0 0 0 .2rem #f4f1ea26; }
+.build .phone .key.on { color: var(--text-inverse); background: var(--c); box-shadow: 0 0 3rem -.4rem var(--c); }
+/* В «Погоне» и «Битве» плитки цветные, как на телефоне, остальные кнопки у лаунчера серые */
+.card :is(.four, .pair) .key { background: var(--c); color: var(--text-inverse); opacity: .5; }
+.card .phone .key.press { background: var(--c); color: var(--text-inverse); opacity: 1; box-shadow: 0 0 3rem -.4rem var(--c); }
+.phone .pit { place-self: center; width: 24rem; height: 24rem; border-radius: 50%; border: .4rem solid #f4f1ea40; display: grid; place-items: center; }
+.phone .knob { width: 10rem; height: 10rem; border-radius: 50%; background: var(--c); box-shadow: 0 0 3rem -.4rem var(--c); }
+.phone .sketch { width: 100%; height: auto; place-self: center; background: #f4f1ea14; box-shadow: inset 0 0 0 .3rem var(--c); }
+
+.draw h2 { position: absolute; left: 9.6rem; top: 5.4rem; font-size: 4.4rem; }
+
+/* Карточка игры */
+.card .left { position: absolute; left: 9.6rem; top: 12rem; width: 112rem; }
+.round { font-size: 3.6rem; font-weight: 700; color: #f4f1eab8; }
+.where { margin-left: 3.2rem; }
+.twice { margin: 0 2.4rem; font: 800 5.6rem/1 var(--font-display); color: #ffc95c; text-shadow: 0 0 2.4rem #ff8a2a; }
+.card h1 { margin-top: 1.6rem; font-size: 13.6rem; }
+.card .how { margin-top: 3.2rem; font-size: 5.2rem; font-weight: 700; line-height: 1.28; width: 100rem; }
+.card .from { display: flex; gap: 2.4rem; align-items: flex-start; margin-top: 4.4rem; font-size: 3.6rem; }
+.card .from .who { flex: none; }
+.danger { display: flex; align-items: center; gap: 1.6rem; margin-top: 3rem; font-size: 4rem; font-weight: 700; }
+.danger b { color: #ff8a7a; }
+.sketch { flex: none; width: 9.6rem; height: 9.6rem; border-radius: 2.4rem; background: var(--c); box-shadow: 0 0 2.4rem -.4rem var(--c); }
+.why { color: #f4f1eacc; font-size: 3.6rem; line-height: 1.35; }
+.why.own { margin-top: 4.4rem; }
+.why mark { color: var(--c); font-weight: 700; text-shadow: 0 0 2.4rem var(--c); }
+.card .phone { top: 18rem; width: 34rem; height: 62rem; right: 15rem; }
+.card .phone.pair { width: 41rem; right: 11.5rem; }
+
+/* Время и подпись раунда */
+.clock { position: absolute; top: 5.4rem; left: 50%; transform: translateX(-50%); display: grid; place-items: center; width: 12rem; height: 12rem; border-radius: 50%; font: 800 4.8rem/1 var(--font-display); background: radial-gradient(closest-side, #0b0508e6 80%, #0000 82%), conic-gradient(#f4f1ea calc(var(--k, 1) * 1turn), #f4f1ea2e 0); }
+/* Посередине стоит Микрофон: время уходит в левый угол */
+.clock.side { left: 9.6rem; transform: none; }
+.clock.hurry { color: #ffb070; background: radial-gradient(closest-side, #0b0508e6 80%, #0000 82%), conic-gradient(#ff5a2a calc(var(--k, 1) * 1turn), #f4f1ea2e 0); }
+.top { position: absolute; z-index: 1; left: 9.6rem; top: 5.4rem; width: 70rem; display: flex; flex-direction: column; gap: .8rem; font-size: 3.4rem; }
+.top::before { content: ''; position: absolute; z-index: -1; inset: -12rem -16rem -8rem -24rem; background: radial-gradient(closest-side, #050306b8, #05030600); }
+.top b { font: 800 5.2rem/1.15 var(--font-display); color: #ffc95c; text-shadow: 0 0 2.4rem #ff8a2a99; }
+.top .row { display: flex; align-items: center; gap: 1.6rem; }
+.top .enemy { font-size: calc(5.2rem * var(--fit, 1)); color: #ff8a7a; text-shadow: 0 0 2.4rem #ff3426; }
+.hp { width: 62rem; height: 3.4rem; border-radius: 1.7rem; border: .4rem solid #ff3426; padding: .4rem; box-shadow: 0 0 2.4rem -.4rem #ff3426; }
+.life { display: block; height: 100%; width: calc(var(--k, 1) * 100%); border-radius: 1rem; background: linear-gradient(90deg, #ff3426, #ffc95c); }
+
+.shout { position: absolute; left: 50%; top: var(--top, 40%); width: max-content; max-width: 140rem; text-align: center; font: 800 11rem/1.1 var(--font-display); letter-spacing: -.02em; color: var(--c); text-shadow: 0 0 .5rem #050306, 0 0 1.4rem #050306, 0 .3rem 3rem #050306, 0 0 6rem var(--c); }
+
+/* Метки у героев */
+.tags { position: absolute; inset: 0; }
+.tag { position: absolute; left: 0; top: 0; white-space: nowrap; font: 700 2.8rem/1.2 var(--font-text); color: var(--c); }
+.tag.pop { font: 800 4.4rem/1 var(--font-display); text-shadow: 0 0 2rem var(--c), 0 0 .8rem #050306, 0 0 .8rem #050306; }
+.tag.word { font-size: 3.4rem; }
+.tag.gain { font: 800 5.2rem/1 var(--font-display); }
+.tag.num, .tag.place { font: 800 3rem/1 var(--font-display); text-shadow: 0 0 .8rem #050306, 0 0 .8rem #050306, 0 0 1.6rem #050306; }
+.tag.place { font-size: 3.4rem; letter-spacing: -.02em; }
+.tag.lane { font-size: 2.8rem; letter-spacing: -.02em; }
+.tag.foe { color: #ff8a7a; font-size: 3rem; text-shadow: 0 0 .8rem #050306, 0 0 .8rem #050306, 0 0 1.6rem #050306; }
+.tag.call { padding: .5rem 1.2rem .7rem; border-radius: 1.4rem; background: var(--c); color: var(--text-inverse); font-size: 3rem; letter-spacing: -.02em; text-shadow: none; box-shadow: 0 0 2.8rem -.4rem var(--c); }
+/* Четыре полоски слева от слова это четыре плитки телефона, тёмная из них нужная */
+.tag.call::before { content: ''; display: inline-block; vertical-align: -.7rem; width: 3rem; height: 3.6rem; margin-right: 1rem; background: linear-gradient(#050306, #050306) 0 calc(var(--row, 0) * 1rem) / 100% .6rem no-repeat, repeating-linear-gradient(#05030640 0 .6rem, #0000 .6rem 1rem); }
+.tag.call.plain::before { display: none; }
+.tag.call.ice { background: #0b0508e6; color: var(--c); box-shadow: inset 0 0 0 .3rem var(--c); }
+.tag.call.ice:not(.plain)::before { background: linear-gradient(var(--c), var(--c)) 0 calc(var(--row, 0) * 1rem) / 100% .6rem no-repeat, repeating-linear-gradient(#f4f1ea40 0 .6rem, #0000 .6rem 1rem); }
+.tag.cap { font: 800 calc(3.4rem * var(--fit, 1))/1.2 var(--font-display); }
+.tag.cap.tight { font: 800 calc(2.9rem * var(--fit, 1))/1.3 var(--font-text); letter-spacing: -.02em; }
+.tag.own { font-size: 2.8rem; color: #f4f1eacc; }
+.tag.best { font: 800 3rem/1 var(--font-display); color: #ffc95c; text-shadow: 0 0 2rem #ff8a2a, 0 0 .8rem #050306, 0 0 .8rem #050306; }
+.tag.grow, .tag.kept { font: 800 4rem/1 var(--font-display); }
+.tag.kept { opacity: .75; }
+.tag.sheet { font-size: calc(3.2rem * var(--fit, 1)); color: var(--text-primary); }
+.tag.sheet.big { font-size: calc(4.4rem * var(--fit, 1)); }
+.tag.by.big { font-size: 3.4rem; }
+.tag.by { font-size: 2.8rem; }
+/* Строка над вывеской с названием */
+.tag.above { font-size: 4.4rem; color: var(--text-primary); }
+/* Счёт победителя на пьедестале */
+.tag.sum { font: 800 4.4rem/1 var(--font-display); }
+
+/* Счёт: строка про эту игру и строка про всю партию */
+.line { position: absolute; left: 0; right: 0; top: 5.4rem; display: flex; justify-content: center; align-items: center; gap: 2.4rem; font-size: 3.6rem; font-weight: 700; white-space: nowrap; }
+.line > span:first-child { color: #f4f1eab8; }
+.line .who { color: var(--c); }
+.ahead { top: 12.4rem; font-size: 5.2rem; }
+.ahead > span:first-child { color: #ffc95c; }
+
+/* Победитель и награды */
+.win .head { position: absolute; left: 0; right: 0; top: 4.6rem; display: flex; justify-content: center; align-items: center; gap: 4rem; font-size: calc(6.4rem * var(--fit, 1)); white-space: nowrap; }
+.win .head::before { content: ''; position: absolute; z-index: -1; inset: -9rem 0 -5rem; background: radial-gradient(closest-side, #050306d9, #05030600); }
+.win h1 { font-size: 8.8rem; color: #ffc95c; text-shadow: 0 0 1.2rem #ff8a2a, 0 0 5rem #ff8a2a; }
+.win .who { color: var(--c); }
+.win .head .badge { min-width: 1.58em; height: 1.58em; border-radius: .42em; font-size: .75em; }
+.prizes { position: absolute; left: 9.6rem; right: 9.6rem; bottom: 5.4rem; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 56rem); justify-content: center; gap: 2.4rem; }
+.prize { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .6rem 1.6rem; padding: 1.6rem 2.8rem; border-radius: 2.4rem; background: #0b0508e0; box-shadow: inset 0 0 0 .2rem #ffc95c80; }
+.prize > span:first-child { grid-column: 1 / -1; font-size: 2.8rem; color: #f4f1eacc; }
+.prize .who { font-size: 3.6rem; min-width: 0; }
+.prize .name { overflow: hidden; }
+.prize .badge { min-width: 4.2rem; height: 4.2rem; font-size: 2.8rem; border-radius: 1.2rem; }
+.prize > b { font-size: 3.6rem; color: #ffc95c; white-space: nowrap; }
+
+/* Вопросы и выбор */
+.ask { padding: 12rem 9.6rem 0; }
+.ask h2 { width: 150rem; margin-top: 1.6rem; font-size: calc(6.4rem * var(--fit, 1)); min-height: 14rem; }
+.options { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4rem; margin-top: 3rem; }
+.option { position: relative; display: grid; align-items: center; height: 14.4rem; padding: 0 4rem; border-radius: 3.2rem; background: #0b0508c7; box-shadow: inset 0 0 0 .3rem #f4f1ea3d; }
+.option b { font-size: calc(5.2rem * var(--fit, 1)); line-height: 1.1; }
+.option.right { background: #adec97; color: var(--text-inverse); text-shadow: none; box-shadow: 0 0 5rem -.8rem #adec97; }
+.option.wrong { opacity: .5; }
+.dots { display: inline-flex; gap: .8rem; }
+.dots .badge.badge { font: 800 2.8rem/1 var(--font-display); }
+.option .dots { position: absolute; right: 2.4rem; bottom: -1.8rem; }
+.choice { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2.4rem; min-height: 11.6rem; width: 100%; margin-top: 2.4rem; padding: 1.6rem 3.6rem; border-radius: 3rem; background: #0b0508c7; box-shadow: inset 0 0 0 .3rem #f4f1ea3d; }
+.choice b { font: 800 calc(5.2rem * var(--fit, 1))/1.15 var(--font-display); }
+.again .choice { width: 104rem; }
+.again .choice b { font-size: 3.8rem; }
+.again .dots { max-width: 21rem; flex-wrap: wrap; justify-content: flex-end; }
+.naming { padding: 14rem 9.6rem 0; }
+.naming h1 { font-size: 6rem; }
+.rows { margin-top: 3.6rem; }
+
+/* Караоке */
+.karaoke .turn { position: absolute; left: 0; right: 0; top: 20rem; text-align: center; font: 800 5.6rem/1.2 var(--font-display); color: #f4f1eacc; }
+.karaoke .turn.you { color: #ffc95c; text-shadow: 0 0 .8rem #050306, 0 0 .8rem #050306, 0 0 1.6rem #050306, 0 0 3rem #ff8a2a; }
+.karaoke .turn { right: 36rem; }
+.track { position: absolute; left: 11rem; width: 142rem; top: 40rem; height: 16rem; font-weight: 700; }
+.track::before { content: ''; position: absolute; inset: -5rem -4rem -4rem -11rem; background: linear-gradient(#05030600, #050306b8 28% 72%, #05030600); -webkit-mask: linear-gradient(90deg, #000 86%, #0000); mask: linear-gradient(90deg, #000 86%, #0000); }
+.syl { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; color: #f4f1ea; line-height: 1.2; }
+/* Слоги одного слова связаны чертой */
+.syl.more::after { content: '-'; position: absolute; left: 100%; color: #f4f1ea66; }
+.syl.past { color: #f4f1ea80; }
+.syl.on { color: #ffc95c; text-shadow: 0 0 2.4rem #ff8a2a; }
+.syl .dots { position: absolute; left: 50%; top: 125%; transform: translateX(-50%); gap: .4rem; }
+.syl .dots b { width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--c); }
+.ball { position: absolute; left: 0; top: -4.4rem; width: 3.2rem; height: 3.2rem; border-radius: 50%; background: #fff; box-shadow: 0 0 2.4rem #ffc95c, 0 0 5rem #ff8a2a; }
+

@@ -1,5 +1,5 @@
 // Пещера: стены в отсветах лавы, сама лава, мост, камни впереди и искры.
-import { T, TAU, clamp, smooth, mix, dice, noise, layers, part, put, glow } from './model.js';
+import { T, TAU, clamp, smooth, mix, dice, noise, layers, part, put, glow, mood } from './model.js';
 
 export const LAVA = -4.25; // высота лавы
 const GLSL = `
@@ -24,10 +24,14 @@ function stone(lava) {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, lava);
     s.vertexShader = `attribute float hot;varying float vHot;varying vec3 vAt;\n${s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvHot=hot;vAt=(modelMatrix*vec4(position,1.)).xyz;')}`;
-    s.fragmentShader = `varying float vHot;varying vec3 vAt;uniform float time,fire;${GLSL}\n${s.fragmentShader
-      .replace('#include <normal_fragment_maps>', `vec2 q=vAt.xy*2.6+vAt.z*1.7;float e=.09,a0=f2(q);normal=normalize(normal+.55*vec3(a0-f2(q+vec2(e,0.)),a0-f2(q+vec2(0.,e)),0.)/e*.6);`)
+    // Складки камня с острыми тёмными трещинами: низ каждой складки ловит свет лавы, как на обложке
+    s.fragmentShader = `varying float vHot;varying vec3 vAt;uniform float time,fire;${GLSL}
+      float fold(vec2 q){q+=(vec2(n2(q*.8+3.),n2(q*.8+17.))-.5)*1.7;float a=1.-abs(2.*n2(q*1.15)-1.),b=1.-abs(2.*n2(q*2.7+a*.6)-1.);return pow(a,7.)*.8+pow(b,6.)*.26;}\n${s.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 q=vec2(vAt.x+vAt.z*.55,vAt.y*1.2-vAt.z*.25);float e=.045,gap=fold(q);vec2 slope=vec2(fold(q+vec2(e,0.))-gap,fold(q+vec2(0.,e))-gap)/e;diffuseColor.rgb*=mix(1.2,.3,min(1.,gap));`)
+      .replace('#include <normal_fragment_maps>', `normal=normalize(normal+vec3(slope*.28,0.));`)
       .replace('#include <emissivemap_fragment>', `float beat=.8+.2*sin(time*.9+vAt.x*.35)+.35*(n2(vAt.xy*.5+vec2(time*.25,-time*.4))-.5);
-        totalEmissiveRadiance+=mix(vec3(.75,.055,.012),vec3(1.7,.42,.06),clamp(vHot*1.15,0.,1.))*vHot*beat*fire*(.55+a0*.9);`)}`;
+        totalEmissiveRadiance+=mix(vec3(.75,.055,.012),vec3(1.7,.42,.06),clamp(vHot*1.15,0.,1.))*vHot*beat*fire*mix(1.1,.12,min(1.,gap))*clamp(.82-slope.y*.42,.25,1.9);`)}`;
   };
   return m;
 }
@@ -84,7 +88,7 @@ function bridge(root, holes) {
   }));
 }
 
-export function cave(scene, holes, calm) {
+export function cave(scene, holes) {
   const uniforms = { time: { value: 0 }, fire: { value: 1 }, hits: { value: Array.from({ length: 4 }, () => new T.Vector3(0, 0, -99)) } }, rnd = dice(11), root = new T.Group(), wall = stone(uniforms); scene.add(root);
   // Дальняя стена: чаша со складками и тоннелем посередине
   const back = new T.Mesh(rock((u, v, out) => {
@@ -116,7 +120,7 @@ export function cave(scene, holes, calm) {
     vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 v;uniform float time,fire,power;${GLSL}void main(){float s=f2(vec2(v.x*9.+time*.05,v.y*2.4-time*.12));gl_FragColor=vec4(vec3(1.,.2,.035)*pow(max(1.-v.y,0.),2.4)*(.25+s)*.5*power*fire,1.);}` })); put(root, m, 0, LAVA + 4.1, z); return m; });
 
   /* ---------- искры ---------- */
-  const COUNT = calm ? 40 : 120, spots = Array.from({ length: COUNT }, () => ({ x: (rnd() - .5) * 26, z: -8 + rnd() * 13, t: rnd() * 9, life: 5 + rnd() * 6, sway: rnd() * 9, size: .018 + rnd() * .035 }));
+  const COUNT = 120, spots = Array.from({ length: COUNT }, () => ({ x: (rnd() - .5) * 26, z: -8 + rnd() * 13, t: rnd() * 9, life: 5 + rnd() * 6, sway: rnd() * 9, size: .018 + rnd() * .035 }));
   const sparks = new T.InstancedMesh(new T.PlaneGeometry(1, 2.2), new T.MeshBasicMaterial({ color: new T.Color(3.4, 1.35, .3), transparent: true, depthWrite: false, blending: T.AdditiveBlending }), COUNT); sparks.frustumCulled = false; root.add(sparks);
   const M = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Vector3(), S = new T.Vector3(), Z = new T.Vector3(0, 0, 1);
 
@@ -125,7 +129,8 @@ export function cave(scene, holes, calm) {
     splash(x, z = .9) { const h = uniforms.hits.value; const v = h.shift(); v.set(x, z, uniforms.time.value); h.push(v); },
     update(dt, { fire = 1, rise = 0 }) {
       uniforms.time.value += dt; uniforms.fire.value = fire; pond.position.y = this.height = LAVA + rise; for (const m of haze) m.position.y = LAVA + 4.1 + rise;
-      for (let i = 0; i < COUNT; i++) {
+      sparks.count = mood.calm ? 40 : COUNT;
+      for (let i = 0; i < sparks.count; i++) {
         const s = spots[i]; s.t += dt; const u = (s.t % s.life) / s.life, x = s.x + Math.sin(u * 7 + s.sway) * .7, k = s.size * smooth(u * 8) * (1 - smooth((u - .7) / .3)) * (.6 + .4 * Math.sin(s.t * 11 + s.sway)) * Math.min(1, fire + .25);
         sparks.setMatrixAt(i, M.compose(P.set(x, this.height + u * 11, s.z), Q.setFromAxisAngle(Z, Math.sin(s.sway + u * 5) * .5), S.setScalar(k)));
       }

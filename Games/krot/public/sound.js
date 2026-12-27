@@ -45,9 +45,13 @@ const think = c => record(c, 76, 4, put => { for (let bar = 0; bar < 4; bar++) {
 export function sounds(game) {
   const { context } = Pult.audio, w = game.world, tracks = { work: work(context), think: think(context) }; let song = null, playing = '', volume = 0;
   // Одна мелодия на всю партию: громкость и ход меняются, а сама она не начинается заново без причины
+  function start(buffer) {
+    const source = context.createBufferSource(), gain = context.createGain(); source.buffer = buffer; source.loop = true; gain.gain.value = 0; source.connect(gain).connect(Pult.audio.music); source.start();
+    return { gain: gain.gain, rate: source.playbackRate, stop() { gain.gain.setTargetAtTime(0, context.currentTime, .15); source.stop(context.currentTime + .9); } };
+  }
   function music(name, level, rate = 1) {
-    const now = context.currentTime; if (playing !== name) { song?.stop(.5); playing = name; volume = -1; song = name ? Pult.audio.play(tracks[name], { music: true, loop: true, volume: 0 }) : null; } if (!song) return;
-    if (volume !== level) { volume = level; song.volume.setTargetAtTime(level, now, .25); } song.source.playbackRate.setTargetAtTime(rate, now, .2);
+    const now = context.currentTime; if (playing !== name) { song?.stop(); playing = name; volume = -1; song = name ? start(tracks[name]) : null; } if (!song) return;
+    if (volume !== level) { volume = level; song.gain.setTargetAtTime(level, now, .25); } song.rate.setTargetAtTime(rate, now, .2);
   }
 
   /* ---------- отдельные звуки ---------- */
@@ -57,6 +61,8 @@ export function sounds(game) {
     const fall = Math.sqrt(2 * Math.max(.2, LOW + (HIGH - LOW) * h - LAVA + .3) / GRAVITY); puff(380, 90, .7, .5, { type: 'lowpass', delay: fall, rise: .05 }); tone(95, .45, 'sine', 240, .26, fall); puff(5200, 1500, 1.5, .16, { q: .5, delay: fall + .08, rise: .15 }); // вагонетка долетела до лавы
   };
   const crystals = gold => { const notes = gold ? [74, 78, 81, 86, 90, 93] : [74, 81, 86, 90]; notes.forEach((n, i) => { tone(hz(n), .42, 'sine', hz(n), .17, i * .05); tone(hz(n) * 2.76, .16, 'sine', hz(n) * 2.76, .05, i * .05); }); puff(3200, 1400, .3, .12, { q: .8 }); tone(180, .12, 'triangle', 90, .2); };
+  const flip = () => { for (const [f, d] of [[520, 0], [780, .09]]) { tone(f, .1, 'square', f * .7, .1, d); puff(3600, 1700, .05, .34, { q: 1.6, delay: d }); } tone(640, .22, 'triangle', 1180, .2, .14); }; // стрелка перевернулась: лязг и «вжик» вверх
+  const clang = () => { tone(110, .5, 'triangle', 46, .4); puff(900, 140, .35, .45, { type: 'lowpass' }); for (const [f, v] of [[523, .13], [1247, .1], [1893, .07], [2714, .05]]) tone(f, 1.1, 'triangle', f * .985, v); };
   const roll = length => { for (let t = 0; t < length; t += .052) puff(1900, 1300, .06, .05 + .17 * (t / length) ** 1.6, { q: .7, delay: t }); tone(70, length, 'sine', 95, .16, 0, length * .8); };
   const sad = () => { [[62, .3], [61, .3], [60, .3], [59, .95]].forEach(([n, l], i) => { const f = hz(n - 7), o = tone(f, l, 'sawtooth', f * (i === 3 ? .92 : .99), .24, .15 + i * .32, .04); if (i === 3) for (let k = 0; k < 6; k++) o.frequency.setValueAtTime(f * (k % 2 ? .955 : 1), context.currentTime + 1.11 + k * .13); }); };
   const giggle = delay => { for (let i = 0; i < 7; i++) tone(620 - i * 34 + (i % 2) * 70, .1, 'square', 500 - i * 30, .085, delay + i * .115); };
@@ -65,13 +71,14 @@ export function sounds(game) {
   const villain = () => { tune([50, 0, 50, 56, 0, 55, 53, 50], .15, .28, 'sawtooth', .13); tune([38, 0, 38, 44, 0, 43, 41, 38], .15, .32, 'triangle', .3); giggle(1.35); };
 
   /* ---------- то, что звучит само: храповик лебёдок, шаги, часы ---------- */
-  const wheel = w.winches.map(() => 0), warned = new WeakSet(); let steps = 0, second = -1, act = null, broke = null;
+  const wheel = w.winches.map(() => 0), warned = new WeakSet(); let steps = 0, second = -1, act = null, broke = null, shut = false;
   return {
     event(e) {
       if (e.type === 'grab') { puff(2600, 1300, .06, .4, { q: 1.4 }); tone(430, .08, 'triangle', 300, .26); }
       if (e.type === 'hook') { puff(900, 500, .12, .3); tone(196, .16, 'triangle', 262, .28); }
       if (e.type === 'load') crystals(e.gold);
       if (e.type === 'snap') snap(e.h);
+      if (e.type === 'flip') flip();
       if (e.type === 'dark') { tone(420, .8, 'sawtooth', 38, .13); puff(1800, 120, .7, .26, { type: 'lowpass' }); }
       if (e.type === 'light') { tone(90, .35, 'sawtooth', 420, .1); tone(880, .3, 'sine', 880, .12, .3); }
       if (e.type === 'learned') tune([76, 81], .08, .24, 'triangle', .18);
@@ -99,7 +106,8 @@ export function sounds(game) {
       if (left !== second) { second = left; if (phase === 'shift' && left <= 10 && left > 0 || phase === 'vote' && left <= 9 && left > 0) { tone(left % 2 ? 1180 : 940, .05, 'square', left % 2 ? 1180 : 940, .08); if (left <= 3) tone(620, .12, 'triangle', 620, .14); } }
       if (phase !== 'finale') return;
       const { how, acts } = game.reveal, now = acts.findLast(a => t >= a.at), show = how === 'caught' ? 0 : 2.1;
-      if (now?.type === 'unmask' && t >= show && act !== 'mole') { act = 'mole'; crash(); if (how === 'escaped') villain(); else fanfare(); if (how !== 'escaped') giggle(1.5); }
+      if (now?.type === 'unmask' && t >= show && act !== 'mole') { act = 'mole'; crash(); if (how === 'escaped') villain(); else fanfare(); }
+      if (now?.type === 'unmask' && how !== 'escaped' && !shut && t >= show + (Pult.settings.calm ? 2.1 : 1.47)) { shut = true; clang(); } // клетка упала
       if (now?.type === 'replay') { if (act !== now) { act = now; for (let at = 0; at < now.time - .2; at += .062) puff(2600, 1900, .03, at < .5 ? .14 : .05, { delay: at }); } if (broke !== now && now.from + (t - now.at) >= now.trick.snap.at) { broke = now; snap(.5); } }
       if (now?.type === 'end' && act !== 'end') { act = 'end'; if (how === 'escaped') villain(); else fanfare(); }
     },

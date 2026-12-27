@@ -89,7 +89,7 @@ async function compose({ bpm, chords, tune }, rate) {
 }
 
 export class Sound {
-  constructor({ solo, calm }) { this.solo = solo; this.calm = calm; this.cars = []; this.at = -1; this.last = {}; }
+  constructor({ solo }) { this.solo = solo; this.cars = []; this.at = -1; this.last = {}; }
   load(count) {
     const { context: c, sounds } = Pult.audio; this.c = c; this.hiss = noise(c, 2, 8);
     // Музыку не ждём: пока читают правила, сведётся первая песня, за ней по очереди остальные. Не вышло: играем без музыки.

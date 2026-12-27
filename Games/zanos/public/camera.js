@@ -5,12 +5,13 @@ const FOV = 42;
 const ease = (dt, time) => 1 - Math.exp(-dt / time);
 
 export class Camera {
-  constructor(calm) {
-    this.calm = calm; this.eye = new T.PerspectiveCamera(FOV, 16 / 9, .3, 1500);
+  constructor(settings) {
+    this.settings = settings; this.eye = new T.PerspectiveCamera(FOV, 16 / 9, .3, 1500);
     this.pos = new T.Vector3(); this.look = new T.Vector3(); this.shake = 0; this.kick = 0; this.fresh = true; this.t = 0;
     this.stare = 0; this.v = new T.Vector3(); this.s = 0; this.d = 0; this.back = 12; this.high = 6; this.ahead = 14;
     this.turn = 0; this.wide = 0; this.fov = FOV;
   }
+  get calm() { return this.settings.calm; }
   // Толчок: удар, посадка, рывок. В спокойном режиме камера не дрожит.
   hit(power) { if (!this.calm) this.shake = Math.min(1, this.shake + power); }
   cut() { this.fresh = true; }
@@ -19,21 +20,21 @@ export class Camera {
   race(track, list, dt, { solo = false, speed = 1, boost = 0, fly = null, crowd = 0 } = {}) {
     if (!list.length) return this.apply(dt);
     let tail = Infinity, lead = -Infinity; for (const c of list) { tail = Math.min(tail, c.s); lead = Math.max(lead, c.s); }
-    const long = lead - tail, back = solo ? 12 + crowd : 13.6 + clamp(long / 30) * 1.4,
+    const long = lead - tail, back = solo ? 13.2 + crowd : 13.6 + clamp(long / 30) * 1.4,
       high = solo ? 5.4 + crowd * 2 : 6.1 + clamp(long / 28) * 1.9,
       ahead = solo ? 15 : 9 + long * .4;
     // Ближние важнее: у самой камеры экран узкий
     let sum = 0, all = 0; for (const c of list) { const w = 1 / (back + c.s - tail) ** 2; sum += c.d * w; all += w; }
-    const d = sum / all * (solo ? .78 : .86), k = this.fresh ? 1 : 0, go = (name, to, time) => {
+    const edge = track.half - 3, d = clamp(sum / all * (solo ? .78 : .86), -edge, edge), k = this.fresh ? 1 : 0, go = (name, to, time) => {
       this[name] += (to - this[name]) * (k || ease(dt, time));
     };
     // Хвост может скакнуть назад, когда кто-то вернулся на дорогу: догоняем его плавно
     this.s = k ? tail : this.s + speed * dt; go('s', tail, .32); go('back', back, .7); go('high', high, .7); go('ahead', ahead, .6); go('d', d, .34);
     const at = track.at(this.s - this.back, {}), to = track.at(this.s + this.ahead, {}), near = track.at(this.s, {});
     this.pos.set(at.x + Math.cos(at.a) * this.d, this.high, at.z + Math.sin(at.a) * this.d);
-    const side = this.d * .55; this.look.set(to.x + Math.cos(to.a) * side, solo ? 1.2 : .6, to.z + Math.sin(to.a) * side);
-    // за вылетевшим поворачиваем голову
-    if (fly) {
+    const side = this.d * .55; this.look.set(to.x + Math.cos(to.a) * side, solo ? .8 : .6, to.z + Math.sin(to.a) * side);
+    // за вылетевшим поворачиваем голову. В спокойном режиме нет: его и так видно сбоку
+    if (this.calm) fly = null; if (fly) {
       const p = track.at(fly.s, {}); this.v.set(p.x + Math.cos(p.a) * fly.d, .6 + fly.y * .5, p.z + Math.sin(p.a) * fly.d);
     }
     this.stare += ((fly ? solo ? .5 : .34 : 0) - this.stare) * (k || ease(dt, fly ? .28 : .5));

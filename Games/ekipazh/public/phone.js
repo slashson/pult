@@ -33,6 +33,7 @@ function draw(next) {
   const { mode } = next, one = BIG[mode], rest = REST[mode];
   document.body.className = [mode, next.look && 'look', (one || rest) && 'whole'].filter(Boolean).join(' ');
   big.hidden = !one; $('rest').hidden = !rest;
+  if (one || rest) { shown.order = null; for (const el of keys.querySelectorAll('.key')) el.classList.remove('ok', 'bad', 'half'); } // спрятали и показали: браузер проиграл бы старые вспышки заново
   if (one) { $('big-word').textContent = one[0]; $('big-tip').textContent = one[1]; if (shown.big !== next.key + mode) big.className = ''; shown.big = next.key + mode; measure(); }
   if (rest) $('rest-word').textContent = rest;
   if (next.keys) { drawKeys(next); drawOrder(next); }
@@ -81,15 +82,16 @@ function flash({ key, kind }) {
 const fingers = new Map();
 const target = el => el?.closest?.('.key, #big');
 function down(e) {
-  const el = target(e.target); if (!el || !data || fingers.has(e.pointerId)) return;
+  up(e); // отрыв прошлого касания мог потеряться вместе со шторкой или звонком
+  const el = target(e.target); if (!el || !data) return;
   const k = el === big ? data.mode : el.dataset.id; fingers.set(e.pointerId, { el, k }); el.classList.add('down');
   try { el.setPointerCapture(e.pointerId); } catch { /* палец уже ушёл */ }
   if (el === big || data.live && !data.jam) Phone.send({ d: k, n: data.n }); Phone.vibrate(12);
 }
 function up(e) {
   const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId);
-  if (![...fingers.values()].some(x => x.el === f.el)) f.el.classList.remove('down');
-  if (f.el !== big) Phone.send({ u: f.k, n: data.n });
+  if ([...fingers.values()].some(x => x.el === f.el)) return; // на кнопке остался ещё один палец
+  f.el.classList.remove('down'); if (f.el !== big) Phone.send({ u: f.k, n: data.n });
 }
 addEventListener('pointerdown', down); for (const name of ['pointerup', 'pointercancel']) addEventListener(name, up);
 addEventListener('touchmove', e => e.preventDefault(), { passive: false });

@@ -62,7 +62,7 @@ export function whale(root) {
   const zs = [0, 1, 2].map(() => add(all, new T.Sprite(new T.SpriteMaterial({ map: zmap, transparent: true, depthWrite: false, color: 0xcfeeff })))); all.visible = false;
   return { all, eye, step(dt, clock, { awake = 0, flap = 1 } = {}) {
     if (!all.visible) return; u.clock.value = clock; u.flap.value = flap; u.anger.value = awake; eye.position.y = .15 + Math.sin(clock * 1.25) * .12; lid.visible = awake < .5; for (const l of lashes) l.visible = awake < .5; wide.visible = awake >= .5; pupil.position.x = -.12 + .05 * Math.sin(clock * 9); mouth.position.y = -.7 + Math.sin(clock * 1.25) * .12;
-    zs.forEach((z, i) => { const k = (clock * .42 + i / 3) % 1; z.visible = awake < .5; z.position.set(6.6 + k * 1.6, 2.4 + k * 3, 1.8); z.scale.setScalar(.35 + k * .9); z.material.opacity = Math.sin(k * PI); });
+    zs.forEach((z, i) => { const k = (clock * .42 + i / 3) % 1; z.visible = awake < .5; z.position.set(6.6 + k * 3.2, 2.2 + k * 1.5, 1.8); z.scale.setScalar(.35 + k * .9); z.material.opacity = Math.sin(k * PI); });
   } };
 }
 

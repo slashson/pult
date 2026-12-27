@@ -1,12 +1,14 @@
 // Правила: партия, заезд, машина на дороге и в воздухе. Ни Pult, ни Three.js здесь нет, поэтому всё проверяется без браузера.
 // Время идёт ровными шагами по TICK, сколько бы кадров ни рисовал экран: заезд одинаковый при 30, 60 и 120 кадрах в секунду.
-import { RACES, FINAL_RATE, TIME, DRIVE, DRIFT, POINTS, AIR } from './numbers.js';
+import { RACES, FINAL_RATE, TIME, DRIVE, HIT, DRIFT, POINTS, AIR } from './numbers.js';
 import { buildTrack, THEMES, random } from './track.js';
 
 export const TICK = 1 / 120, GRID = 0;
 const DEG = Math.PI / 180, TURN = Math.PI * 2;
 export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const ease = (dt, time) => 1 - Math.exp(-dt / time);
+// Как сильно поворот выносит наружу в заносе: чем горячее резина, тем сильнее
+export const pull = heat => DRIFT.carry * (1 + heat * DRIFT.heat);
 
 export class Game {
   phase = 'wait'; race = 0; clock = 0; time = 0; raced = 0; // clock: сколько идёт эта часть партии, time: вся партия, raced: время заезда
@@ -38,9 +40,17 @@ export class Game {
     const n = this.cars.length, step = Math.min(3.9, (this.track.width - 4) / Math.max(1, n - 1));
     return (seat - (n - 1) / 2) * step;
   }
+  // Крайним в первом повороте тесно, поэтому за партию все стоят с краю поровну. Последний заезд дороже, он идёт за два.
+  #slot(seat, n) {
+    const { length } = this.cars; if (this.solo || length < 3) return seat;
+    return length === 3 ? (seat + n) % 3 : n === RACES - 1 ? seat ^ 1 : seat;
+  }
 
   // Человек ушёл: машину дальше ведёт компьютер, в победители она не попадёт
-  leave(seat, bot) { const car = this.cars[seat]; car.gone = true; car.bot = bot; car.input = { x: 0, hold: false }; }
+  leave(seat, bot) {
+    const car = this.cars[seat]; car.gone = true; car.bot = bot; car.input = { x: 0, hold: false };
+    if (this.phase === 'final') this.heroes = this.winners();
+  }
 
   /* ---------- партия ---------- */
   start() { if (this.phase === 'wait') this.#next(); }
@@ -56,16 +66,15 @@ export class Game {
     this.track = this.tracks[n]; this.cones = this.track.cones.map(c => ({ ...c, down: false }));
     this.pins = new Map(); this.finished = []; this.raced = 0; this.link = [];
     for (const car of this.cars) Object.assign(car, {
-      s: GRID, d: this.lane(car.seat), u: 0, v: 0, shove: 0, shovedBy: null, shovedAt: -9, x: 0, hold: false, mode: 'road', wait: 0, ghost: 0,
+      s: GRID, d: this.lane(this.#slot(car.seat, n)), u: 0, v: 0, shove: 0, shovedBy: null, shovedAt: -9, x: 0, hold: false, mode: 'road', wait: 0, ghost: 0,
       holding: false, side: 0, leg: 0, peak: 0, heat: 0, held: 0, idle: 0, angle: 0, lean: 0, base: 0, mult: 1, edge: 0,
       nearFor: 0, nearAt: -9, together: 0, tandemAt: -9, boost: 0, twirl: 0, way: 1, kerb: false, scrape: 0, bumpAt: -9,
       y: 0, vy: 0, roll: 0, spin: 0, tumble: 0, air: '', race: 0, parts: { drift: 0, place: 0, air: 0, extra: 0 }, place: 0,
-      done: false, doneAt: 0, stop: 0, whirl: 0, spinning: 0, early: false, quick: false, was: null,
+      passed: GRID, done: false, doneAt: 0, stop: 0, whirl: 0, spinning: 0, early: false, quick: false, was: null,
     });
     for (const car of this.cars) car.was = this.#pose(car);
   }
   #next() {
-    if (this.race >= RACES) return this.#to('final');
     if (this.race) this.#lay(this.race);
     this.race++; this.#to('intro');
   }
@@ -73,11 +82,11 @@ export class Game {
     this.phase = phase; this.clock = 0; this.tell('phase', { phase });
     if (phase === 'lights') {
       this.green = TIME.lights + TIME.green[0] + (TIME.green[1] - TIME.green[0]) * this.#rnd(); this.lamps = 0;
-      for (const car of this.cars) car.early = car.quick = false;
+      for (const car of this.cars) { car.early = car.quick = false; car.tapped = -9; }
     }
     if (phase === 'race') this.raced = 0;
     if (phase === 'final') this.heroes = this.winners();
-    if (phase === 'results') this.table = [...this.cars].sort((a, b) => b.score - a.score || b.race - a.race || a.seat - b.seat);
+    if (phase === 'results') this.table = [...this.cars].sort((a, b) => !!a.gone - !!b.gone || b.score - a.score || b.race - a.race || a.seat - b.seat);
   }
 
   #tick() {
@@ -107,11 +116,15 @@ export class Game {
     const lamps = Math.min(3, Math.floor(this.clock / (TIME.lights / 3)) + 1);
     if (lamps !== this.lamps && this.clock < this.green) { this.lamps = lamps; this.tell('lamp', { n: lamps }); }
     for (const car of this.cars) if (car.pressed) {
-      if (this.clock > this.green - .12) car.quick = true; else if (!car.early) { car.early = true; this.tell('early', { car }); }
+      const lucky = this.#tap(car); if (lucky && this.clock > this.green - .12) car.quick = true; // чуть-чуть раньше зелёного прощаем
+      else if (!car.early) { car.early = true; this.tell('early', { car }); }
     }
     if (this.clock < this.green) return;
     this.lamps = 0; this.#to('race'); this.tell('go');
   }
+
+  // Поспешить на старте не страшно: можно нажать ещё раз. Но не подряд, иначе рывок всегда доставался бы тому, кто просто стучит.
+  #tap(car) { const lucky = this.time - car.tapped > .45; car.tapped = this.time; return lucky; }
 
   /* ---------- заезд ---------- */
   #race(dt) {
@@ -124,12 +137,12 @@ export class Game {
     for (const car of cars) {
       const gap = lead - car.s, near = clamp(gap / stretch) * DRIVE.behind - clamp((car.s - tail) / stretch) * DRIVE.ahead;
       car.help = car.done ? 0 : near * last + clamp((gap - far) / far) * DRIVE.rescue;
-      if (this.solo && car.seat && !car.done) car.help += this.#yield(car, cars[0]);
+      if (this.solo && car.seat && !car.done) car.help += this.#yield(car, cars[0]) + this.#company(car, cars[0]);
       if (car.bot && !car.done) car.bot.think(car, this, dt);
       if (car.mode === 'road') this.#drive(car, dt); else this.#fly(car, dt);
       car.ghost = Math.max(0, car.ghost - dt);
     }
-    this.#touch(dt); this.#pairs(dt);
+    this.#touch(); this.#pairs(dt);
     if (this.phase === 'race' || this.phase === 'finish') this.#line();
   }
 
@@ -139,10 +152,16 @@ export class Game {
     return (aside < 3 ? -DRIVE.yield : DRIVE.pass) * clamp((13 - back) / 4) * clamp(Math.abs(aside - 3) * 1.5);
   }
 
+  // Соперники держатся на виду, чуть впереди человека. К финишу все сходятся, а кто первый, решает последний рывок.
+  #company(car, me) {
+    const left = this.track.finish - me.s, [from, to] = DRIVE.close, t = clamp((left - to) / (from - to));
+    return clamp((me.s + DRIVE.last + (DRIVE.show[car.seat] - DRIVE.last) * t - car.s) / 24, -1, 1) * DRIVE.pull * clamp(left / 120);
+  }
+
   #drive(car, dt) {
     const { track } = this, lim = track.half, k = track.curve(car.s), throwOut = k * car.v * car.v; // поворот вправо выносит влево
     // нажали на зелёный
-    if (this.raced < .5 && (car.quick || car.pressed && !car.early) && !car.boost && !car.done) {
+    if (this.raced < .5 && !car.boost && (car.quick || car.pressed && this.#tap(car))) {
       car.quick = false; car.boost = 1.5; this.tell('launch', { car });
     }
     if (car.done) return this.#rest(car, dt);
@@ -150,13 +169,16 @@ export class Game {
     this.#slide(car, dt);
     const out = Math.sign(car.d), room = lim - Math.abs(car.d);
     let want;
-    if (car.side) want = car.x * DRIFT.steer - throwOut * DRIFT.carry * (1 + car.heat * DRIFT.heat);
+    if (car.side) {
+      const near = clamp((lim - car.d * Math.sign(car.x)) / DRIFT.soft), bend = clamp(Math.abs(k) / .0075);
+      want = car.x * DRIFT.steer * near * (DRIFT.flat + (1 - DRIFT.flat) * bend) - throwOut * pull(car.heat);
+    }
     else {
       want = car.x * DRIVE.steer - throwOut * DRIVE.carry;
       if (want * out > 0) want = out * Math.min(Math.abs(want), Math.max(0, room - .4) * 3.2); // без заноса машина сама держится за край
     }
     car.u += (want - car.u) * ease(dt, car.side ? DRIFT.slip : DRIVE.grip);
-    car.shove *= Math.exp(-dt / .3); if (Math.abs(car.shove) < .05) car.shove = 0;
+    car.shove *= Math.exp(-dt / HIT.fade); if (Math.abs(car.shove) < .05) car.shove = 0;
     car.d += (car.u + car.shove) * dt;
 
     car.kerb = lim - Math.abs(car.d) < 1; car.scrape = Math.max(0, car.scrape - dt);
@@ -165,13 +187,14 @@ export class Game {
       * (car.kerb && !car.side ? DRIVE.kerb : 1) * (car.scrape ? .84 : 1);
     car.v += (top - car.v) * ease(dt, car.v < top ? DRIVE.gather * (car.boost > 0 ? .35 : .55) : .5);
     car.boost = Math.max(0, car.boost - dt);
-    const before = car.s; car.s += car.v * Math.cos(Math.atan2(car.u, Math.max(8, car.v))) / Math.max(.5, 1 - k * car.d) * dt;
+    car.s += car.v * Math.cos(Math.atan2(car.u, Math.max(8, car.v))) / Math.max(.5, 1 - k * car.d) * dt;
     this.#lean(car, throwOut, dt); this.#edge(car, dt); if (car.mode !== 'road') return;
 
     // Трамплин: улетают все и всегда, вопрос только, сколько раз успеют перевернуться
     car.y = track.height(car.s);
+    const before = car.passed; car.passed = car.s; // не «где был шаг назад»: через край могли и подтолкнуть
     for (const r of track.ramps) if (before < r.s + r.len && car.s >= r.s + r.len) {
-      this.#bank(car, true); Object.assign(car, { mode: 'air', air: 'jump', y: r.high, vy: AIR.jump, roll: 0, spin: 0, tumble: 0, u: car.u * .3 });
+      this.#bank(car, true); this.#straighten(car); Object.assign(car, { mode: 'air', air: 'jump', y: r.high, vy: AIR.jump, roll: 0, spin: 0, tumble: 0, u: car.u * .3 });
       this.tell('jump', { car }); if (this.cars.filter(c => c.air === 'jump' && c.mode === 'air').length === 1) this.slow(AIR.slow[0], AIR.slow[1]);
     }
     this.#pinsHit(car);
@@ -180,7 +203,8 @@ export class Game {
   // Кнопка держит занос, наклон решает, куда и насколько боком
   #slide(car, dt) {
     if (car.twirl > 0) { // крутится и не слушается
-      car.twirl -= dt; car.angle += car.way * 640 * dt; car.boost = 0; if (car.twirl <= 0) { car.angle = 0; car.twirl = 0; }
+      car.twirl -= dt; car.angle += car.way * 640 * dt; car.boost = 0;
+      if (car.twirl <= 0) this.#straighten(car);
       return;
     }
     if (!car.hold) {
@@ -189,26 +213,33 @@ export class Game {
     }
     if (!car.holding) Object.assign(car, { holding: true, held: 0, base: 0, mult: 1, leg: 0, peak: 0, idle: 0, edge: 0, side: 0 });
     const power = Math.abs(car.x), way = Math.sign(car.x);
-    if (!car.side && power > DRIFT.start) { car.side = way; car.leg = 0; car.peak = 0; car.idle = 0; this.tell('slide', { car, side: way }); }
+    if (!car.side && power > DRIFT.start) { car.side = car.leant = way; car.leg = 0; car.peak = 0; car.idle = 0; this.tell('slide', { car, side: way }); }
     else if (car.side && way !== car.side && power > DRIFT.swap) {
-      if (car.leg >= POINTS.leg && car.peak > 26) this.#raise(car, 'swap');
+      // Перекладка: из поворота сразу в следующий, в другую сторону. Виляние на месте не считается.
+      const into = Math.max(this.track.curve(car.s) * way, this.track.curve(car.s + car.v * .6) * way) > .005;
+      if (into && way !== car.leant && car.leg >= POINTS.leg && car.peak > 26) {
+        car.leant = way; this.#raise(car, 'swap'); car.heat = Math.max(0, car.heat - DRIFT.relief);
+      }
       car.side = way; car.leg = 0; car.peak = 0; this.tell('swap', { car, side: way });
     }
     const [low, high] = DRIFT.angle, want = car.side ? car.side * (way === car.side ? low + (high - low) * power : 6) : 0;
     car.angle += (want - car.angle) * ease(dt, .15);
     if (!car.side) return;
-    const now = Math.abs(car.angle); car.leg += dt; car.held += dt; car.heat += dt; car.peak = Math.max(car.peak, now);
+    const now = Math.abs(car.angle), [cold, hot] = DRIFT.warm; car.leg += dt; car.held += dt; car.peak = Math.max(car.peak, now);
+    car.heat += (cold + (hot - cold) * clamp((now - low) / (high - low))) * dt;
     if (car.heat > DRIFT.burst) { // пережгли резину: машину раскрутило, очки сгорели
       const lost = this.pot(car);
       Object.assign(car, { base: 0, mult: 1, held: 0, side: 0, holding: false, twirl: DRIFT.twirl, way: car.side, heat: 2 });
       return this.tell('burst', { car, lost });
     }
-    // В повороте занос дороже, чем виляние на прямой
-    const bend = clamp(Math.abs(this.track.curve(car.s)) / .0075);
+    // Занос в поворот дороже, чем виляние на прямой или в другую сторону
+    const bend = clamp(this.track.curve(car.s) * car.side / .0075);
     if (now > 14 && !car.scrape) car.base += POINTS.second * (now / 45) * (POINTS.straight + (1 - POINTS.straight) * bend) * clamp(car.v / 20) * dt;
     car.idle = now < 14 ? car.idle + dt : 0;
     if (car.idle > DRIFT.idle) { this.#bank(car, true); car.holding = true; car.side = 0; car.held = car.base = car.idle = 0; car.mult = 1; }
   }
+  // Раскрутило: полные обороты отбрасываем, а остаток машина довернёт сама
+  #straighten(car) { const full = Math.round(car.angle / 360) * 360; car.angle -= full; if (car.was) car.was.angle -= full; car.twirl = 0; }
   #raise(car, why, other) { if (car.mult < POINTS.mult) car.mult++; this.tell('raise', { car, why, other, mult: car.mult }); }
   pot(car) { return Math.round(car.base * car.mult / 10) * 10 * this.factor; }
 
@@ -234,31 +265,34 @@ export class Game {
       // Отбойник: искры, множитель сгорел, но занос продолжается
       const wide = 1.1 + 1.1 * Math.sin(Math.min(90, Math.abs(car.angle)) * DEG), hit = Math.abs(car.d) + wide - (lim + 1.1);
       if (hit > 0) {
-        const speed = (car.u + car.shove) * side; car.d -= side * hit;
+        const speed = (car.u + car.shove) * side; car.d -= side * Math.min(hit, 12 * dt); // не рывком
         if (speed > 0) { car.u = -side * Math.min(3, speed * .3); car.shove = 0; }
         if (!car.scrape) this.tell('scrape', { car, side, speed: Math.max(0, speed) });
         car.scrape = .3; if (speed > 2.5) car.mult = 1;
       }
     } else if (over > .35) {
       const speed = (car.u + car.shove) * side;
-      if (car.side || speed > 4.5) return this.#leave(car, side, Math.max(5, speed)); // улетел
+      if (car.side || speed > HIT.fling[this.#shoved(car) ? 1 : 0]) return this.#leave(car, side, Math.max(5, speed)); // улетел
       car.d = side * (lim + .35); if (speed > 0) { car.u = 0; car.shove = 0; }
     }
-    // «По краю»: занос вплотную к краю поднимает множитель, но не чаще раза за подход
-    if (car.side && Math.abs(car.angle) > 20 && -over < POINTS.edge) { if (car.edge >= 0) {
+    // «По краю»: занос вплотную к наружному краю поднимает множитель, но не чаще раза за подход. У внутреннего риска нет, там руль сам слабеет.
+    if (car.side && car.d * car.side < 0 && Math.abs(car.angle) > 20 && -over < POINTS.edge) { if (car.edge >= 0) {
       car.edge += dt; if (car.edge > .22) { car.edge = -1; this.#raise(car, 'edge'); }
     } }
     else if (-over > POINTS.edge + 1.2) car.edge = 0;
   }
 
+  // Кто толкнул машину только что, если толчок ещё чувствуется
+  #shoved(car) { return this.raced - car.shovedAt < 1.2 && Math.abs(car.shove) > 1 ? car.shovedBy : null; }
+
   /* ---------- в воздухе ---------- */
   #leave(car, side, speed) {
-    const lost = this.pot(car), by = this.raced - car.shovedAt < 1.2 && Math.abs(car.shove) > 1 ? car.shovedBy : null;
+    const lost = this.pot(car), by = this.#shoved(car);
     Object.assign(car, {
       mode: 'air', air: 'off', off: side, vy: AIR.off, y: 0, roll: 0, spin: 0, tumble: 0, u: side * clamp(speed, AIR.side[0], AIR.side[1]),
       shove: 0, side: 0, holding: false, base: 0, mult: 1, held: 0, heat: 0, boost: 0, burnt: lost,
     });
-    car.flights++; this.tell('off', { car, side, lost, by });
+    this.#straighten(car); car.flights++; this.tell('off', { car, side, lost, by });
     // Полёт это шоу: одному замедляем каждый, компании только тот, в котором сгорело много
     if (this.solo ? car.seat === 0 : lost >= AIR.show * this.factor) this.slow(...(this.solo ? AIR.alone : AIR.crowd));
     if (by && !by.done) {
@@ -269,8 +303,8 @@ export class Game {
   #fly(car, dt) {
     if (car.mode === 'sunk') { car.wait -= dt; car.v *= Math.exp(-dt / .5); car.s += car.v * dt; if (car.wait <= 0) this.#back(car); return; }
     if (car.mode === 'drop') { // падает с неба на дорогу позади всех
-      car.v += (DRIVE.speed * .95 - car.v) * ease(dt, .3); car.s += car.v * dt; car.y = Math.max(0, car.y - 17 * dt);
-      if (!car.y) { car.mode = 'road'; car.ghost = AIR.ghost; this.tell('land', { car, soft: true }); } return;
+      car.v += (DRIVE.speed * .95 - car.v) * ease(dt, .3); car.s += car.v * dt; const floor = this.track.height(car.s); car.y -= 17 * dt;
+      if (car.y <= floor) { Object.assign(car, { mode: 'road', y: floor, passed: car.s, ghost: AIR.ghost }); this.tell('land', { car, soft: true }); } return;
     }
     const jump = car.air === 'jump', { track } = this;
     car.vy -= AIR.gravity * dt; car.y += car.vy * dt; car.angle += (0 - car.angle) * ease(dt, .25);
@@ -293,12 +327,12 @@ export class Game {
     if (car.y > AIR.water) return;
     // судьи любят обороты: чем красивее полёт, тем больше сгоревших очков вернут
     const mark = clamp(3.6 + Math.abs(car.roll) / TURN * 2.3 + this.#rnd() * .5, 1, 10),
-      points = Math.round(car.burnt * mark / 10 * AIR.saved / 10) * 10;
+      points = Math.round((car.burnt * mark / 10 * AIR.saved + mark * POINTS.mark * this.factor) / 10) * 10;
     this.#give(car, points, 'air'); Object.assign(car, { mode: 'sunk', wait: AIR.sunk, y: AIR.water }); this.tell('splash', { car, mark, points });
   }
   #landed(car) {
     const turns = car.roll / TURN, even = Math.round(turns), clean = Math.abs(turns - even) < AIR.clean, rolls = Math.abs(even);
-    Object.assign(car, { mode: 'road', y: 0, vy: 0, spin: 0, roll: 0, tumble: 0, air: '', holding: false });
+    Object.assign(car, { mode: 'road', y: 0, vy: 0, spin: 0, roll: 0, tumble: 0, air: '', holding: false, passed: car.s });
     if (clean && rolls) {
       const points = (rolls * POINTS.roll + (rolls - 1) * 40) * this.factor; this.#give(car, points, 'air');
       car.boost = Math.max(car.boost, .5 + rolls * .3); this.tell('stunt', { car, rolls, points });
@@ -308,10 +342,10 @@ export class Game {
   #back(car) {
     const others = this.cars.filter(c => c !== car && !c.done && (c.mode === 'road' || c.air === 'jump')),
       tail = others.length ? Math.min(...others.map(c => c.s)) : car.s;
-    // Место, где никто не едет: сначала своя полоса, потом любая
-    const s = Math.min(this.track.finish - 5, Math.max(car.s, tail - 3)),
-      free = d => others.every(c => Math.abs(c.s - s) > 6 || Math.abs(c.d - d) > 3), lanes = [this.lane(car.seat), -4, 0, 4],
-      d = lanes.find(free) ?? 0;
+    // Место, где никто не едет: сначала своя полоса, потом любая, а заняты все, так самая свободная. Кто пролетел черту в воздухе, назад не едет.
+    const s = car.done ? car.s : Math.min(this.track.finish - 5, Math.max(car.s, tail - 3)),
+      room = d => Math.min(3, ...others.filter(c => Math.abs(c.s - s) < 6).map(c => Math.abs(c.d - d))),
+      d = [this.lane(car.seat), -4, 0, 4].reduce((best, lane) => room(lane) > room(best) ? lane : best);
     Object.assign(car, {
       mode: 'drop', s, d: clamp(d, -this.track.half + 2, this.track.half - 2), y: 5.5, vy: 0, u: 0,
       roll: 0, spin: 0, tumble: 0, angle: 0, air: '', x: 0, ghost: AIR.ghost + 1,
@@ -331,54 +365,54 @@ export class Game {
         if (hit > deep) { deep = hit; ns = ds / far; nd = dd / far; }
       }
       if (!deep) continue;
-      a.s += ns * deep * .5; b.s -= ns * deep * .5; a.d += nd * deep * .5; b.d -= nd * deep * .5;
+      const apart = Math.min(deep * .5, 6 * TICK); a.s += ns * apart; b.s -= ns * apart; a.d += nd * apart; b.d -= nd * apart; // не рывком
       const va = a.u + a.shove, vb = b.u + b.shove, close = (a.v - b.v) * ns + (va - vb) * nd;
       if (close >= 0) continue;
       const kick = -close * .65; a.v += clamp(kick * ns, -5, 5); b.v -= clamp(kick * ns, -5, 5);
-      const side = kick * nd * 1.15; a.shove = clamp(a.shove + side, -10, 10); b.shove = clamp(b.shove - side, -10, 10);
+      const side = kick * nd * HIT.side, ram = (me, way) => 1 + HIT.ram * clamp(me.x * way), way = Math.sign(nd); // рулит прямо в него: толкает сильнее
+      a.shove = clamp(a.shove + side * ram(b, way), -10, 10); b.shove = clamp(b.shove - side * ram(a, -way), -10, 10);
       if (Math.abs(va * nd) > Math.abs(vb * nd)) { b.shovedBy = a; b.shovedAt = this.raced; } else { a.shovedBy = b; a.shovedAt = this.raced; }
       if (-close > 2 && this.raced - Math.max(a.bumpAt, b.bumpAt) > .25) {
         a.bumpAt = b.bumpAt = this.raced; this.tell('bump', { car: a, other: b, power: clamp(-close / 14) });
       }
     }
   }
-  // «Впритирку» и «Тандем»: ехать рядом с чужой машиной выгодно
+  // «Впритирку» и «Тандем»: ехать рядом с чужой машиной выгодно. Считаем каждому отдельно, чтобы порядок машин ничего не решал.
   #pairs(dt) {
-    this.link.length = 0; const list = this.cars.filter(c => c.mode === 'road' && !c.done && !c.ghost);
-    const near = new Set();
+    const list = this.cars.filter(c => c.mode === 'road' && !c.done && !c.ghost), mate = new Map(), near = new Map(); this.link.length = 0;
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j], far = Math.hypot(a.s - b.s, a.d - b.d);
-      if (a.side && b.side && Math.abs(a.angle) > 18 && Math.abs(b.angle) > 18 && far < POINTS.tandem) {
-        this.link.push([a, b]); a.together = (a.together ?? 0) + dt; b.together = (b.together ?? 0) + dt;
-        if (Math.min(a.together, b.together) > .3 && this.raced - Math.max(a.tandemAt, b.tandemAt) > 2.5) {
-          a.tandemAt = b.tandemAt = this.raced; this.#raise(a, 'tandem', b); this.#raise(b, 'tandem', a);
-        }
-        near.add(a); near.add(b);
-      } else if (far < 2.3 + POINTS.near) for (const [me, other] of [[a, b], [b, a]]) if (me.side && !other.side && Math.abs(me.angle) > 20) {
-        me.nearFor += dt; near.add(me);
-        if (me.nearFor > .14 && this.raced - me.nearAt > 2.5) { me.nearAt = this.raced; this.#raise(me, 'near', other); }
-      }
+      if (a.side && b.side && Math.abs(a.angle) > 18 && Math.abs(b.angle) > 18 && far < POINTS.tandem) { this.link.push([a, b]); mate.set(a, b); mate.set(b, a); }
+      else if (far < 2.3 + POINTS.near) for (const [me, other] of [[a, b], [b, a]]) if (me.side && !other.side && Math.abs(me.angle) > 20) near.set(me, other);
     }
-    for (const car of this.cars) if (!near.has(car)) { car.nearFor = 0; car.together = 0; }
+    for (const car of this.cars) {
+      car.together = mate.has(car) ? car.together + dt : 0; car.nearFor = near.has(car) ? car.nearFor + dt : 0;
+      if (car.together > .3 && this.raced - car.tandemAt > 2.5) { car.tandemAt = this.raced; this.#raise(car, 'tandem', mate.get(car)); }
+      if (car.nearFor > .14 && this.raced - car.nearAt > 2.5) { car.nearAt = this.raced; this.#raise(car, 'near', near.get(car)); }
+    }
   }
 
   #pinsHit(car) {
     if (car.ghost) return;
     const f = car.angle * DEG, c = Math.cos(f), n = Math.sin(f);
+    const fall = (pin, strike = false) => {
+      const points = (POINTS.cone + (strike ? POINTS.strike : 0)) * this.factor;
+      pin.down = true; this.#give(car, points, 'extra'); this.tell('cone', { car, pin, points, strike });
+    };
     for (const pin of this.cones) {
       if (pin.down || Math.abs(pin.s - car.s) > 3.2) continue;
       const ds = pin.s - car.s, dd = pin.d - car.d, along = ds * c + dd * n, across = dd * c - ds * n;
       if (Math.abs(along) > 2.35 || Math.abs(across) > 1.25) continue;
-      pin.down = true; const row = this.pins.get(pin.group) ?? new Map(); row.set(car, (row.get(car) ?? 0) + 1); this.pins.set(pin.group, row);
-      const strike = row.get(car) === 6, points = (POINTS.cone + (strike ? POINTS.strike : 0)) * this.factor;
-      this.#give(car, points, 'extra'); this.tell('cone', { car, pin, points, strike, n: row.get(car) });
+      // Как в боулинге: первый сбит по центру, и вся горка разлетается
+      const rest = pin.head && Math.abs(across) < POINTS.head ? this.cones.filter(o => o !== pin && o.group === pin.group && !o.down) : [];
+      fall(pin); rest.forEach((o, i) => fall(o, i === 4));
     }
   }
 
   /* ---------- финиш ---------- */
   #line() {
     const { track, cars } = this;
-    for (const car of cars) if (!car.done && car.s >= track.finish && car.mode !== 'sunk') {
+    for (const car of cars.filter(c => !c.done && c.s >= track.finish && c.mode !== 'sunk').sort((a, b) => b.s - a.s)) {
       if (car.mode === 'road') this.#bank(car, true);
       car.done = true; car.doneAt = this.raced; this.finished.push(car); car.place = this.finished.length;
       const points = (POINTS.place[car.place - 1] ?? 0) * this.factor; this.#give(car, points, 'place');
@@ -396,7 +430,7 @@ export class Game {
       this.tell('finish', { car, place: car.place, points, late: true });
     }
     if (this.settled === undefined) this.settled = this.clock;
-    if (this.clock - this.settled >= TIME.first) { this.settled = undefined; this.#to('results'); }
+    if (this.clock - this.settled >= TIME.first) { this.settled = undefined; this.#to(this.race < RACES ? 'results' : 'final'); }
   }
 
   // После финиша машины сами встают в шахматном порядке, чтобы не задеть друг друга, а человек может крутить пончики.
@@ -404,7 +438,8 @@ export class Game {
   #rest(car, dt) {
     const n = this.heroes.indexOf(car), stop = this.track.finish + (n >= 0 ? 103 : car.place % 2 ? 92.2 : 88.8), left = stop - car.s,
       top = left > 0 ? Math.min(DRIVE.speed * .9, Math.sqrt(left * 2 * 7) + .4) : 0;
-    car.v += (top - car.v) * ease(dt, .3); car.s = Math.min(stop, car.s + car.v * dt); car.side = 0; car.boost = 0; car.y = 0; car.shove = 0;
+    car.v += (top - car.v) * ease(dt, .3); if (left > 0) car.s = Math.min(stop, car.s + car.v * dt);
+    car.side = 0; car.boost = 0; car.y = 0; car.shove = 0; car.twirl = 0; car.scrape = 0;
     const want = n < 0 ? this.lane(car.place - 1) : (n - (this.heroes.length - 1) / 2) * 5.4, free = clamp((want - car.d) * 1.6, -7, 7);
     car.u += (free - car.u) * ease(dt, .25); car.d += car.u * dt; car.stop = left < .5 ? car.stop + dt : 0;
     const fun = car.stop && (car.hold || n >= 0), turn = Math.sign(car.x) || (car.seat % 2 ? 1 : -1);

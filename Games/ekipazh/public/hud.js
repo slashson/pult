@@ -35,8 +35,10 @@ const who = p => { const el = h('span.who', badge(p), h('span', p.name)); return
 const face = key => { const el = h(key.text ? 'span.word' : 'span.word.art'); if (key.text) el.textContent = key.text; else el.innerHTML = pic(key.art); return el; };
 // Проспанное слово: на чьём телефоне оно было и у кого кнопка
 const story = (s, people) => h('.story', face(s.key), h('.duties', h('.duty', h('span.says', 'слово:'), who(people.get(s.by))), h('.duty', h('span.says', 'кнопка:'), who(people.get(s.owner)))));
+// Кто не попал по астероиду: по именам, а если промахнулись все, имена ни к чему
+const missed = (late, people, crew) => late.length >= crew ? ['Никто не попал'] : ['Мимо:', ...late.filter(id => people.has(id)).map(id => who(people.get(id)))];
 // Что добило корабль
-const CAUSE = { slip: (last, people) => [h('p.over', 'Последняя капля'), story(last, people)], rock: ({ late }, people) => [h('.story', h('span.says', 'Добил астероид. Мимо:'), ...late.filter(id => people.has(id)).map(id => who(people.get(id))))], whale: ({ who: id }, people) => [h('.story', h('span.says', 'Добил кит. Кита будит:'), who(people.get(id)))] };
+const CAUSE = { slip: (last, people) => [h('p.over', 'Последняя капля'), story(last, people)], rock: ({ late }, people, crew) => { const [text, ...names] = missed(late, people, crew); return [h('.story', h('span.says', `Добил астероид. ${text}`), ...names)]; }, whale: ({ who: id }, people) => [h('.story', h('span.says', 'Добил кит. Кита будит:'), who(people.get(id)))] };
 
 /* ---------- экипаж ---------- */
 const R = 27, ROUND = 2 * Math.PI * R;
@@ -90,7 +92,7 @@ function drawCard({ game, people, planet, next, rank, fresh }) {
     else { at = t - TIME.briefing; over = `Отрезок ${game.leg + 1} из ${game.legs.length}`; title = game.now.title; tip = game.now.tip; if (game.leg === ORDER.pairFrom) { list = 'pair'; make = () => [h('p.new', PAIR_TIP)]; } }
   }
   if (phase === 'redeal') { over = game.reason === 'left' ? 'Экипажа стало меньше' : 'В экипаже пополнение'; title = 'Кнопки новые'; tip = 'Посмотрите на телефоны'; }
-  if (phase === 'lost') { at = t - 2.6; over = `До планеты ${planet.name} оставалось ${Math.max(1, Math.round((1 - game.total) * 100))} %`; title = 'Не долетели!'; tip = 'Экипаж успел прыгнуть в шлюпку'; list = 'lost'; make = () => game.last ? CAUSE[game.last.kind](game.last, people) : []; }
+  if (phase === 'lost') { at = t - 2.6; over = `До планеты ${planet.name} оставалось ${Math.max(1, Math.round((1 - game.total) * 100))} %`; title = 'Не долетели!'; tip = 'Экипаж успел прыгнуть в шлюпку'; list = 'lost'; make = () => game.last ? CAUSE[game.last.kind](game.last, people, game.crew) : []; }
   if (phase === 'won') { at = t - 1.6; over = `Рейс ${rank + 1}. Планета ${planet.name}${fresh ? '. Рекорд!' : ''}`; title = 'Долетели!'; tip = `${game.landed > .85 ? 'Мягкая посадка' : game.landed > .4 ? 'Сели' : 'Шлёпнулись'}, корпус ${Math.ceil(game.hull)} %`; list = 'won'; make = () => [...awards({ game, people }).map(a => h('.story', h('span.says', a.label), who(a.player))), h('p.over', `Дальше планета ${next.name}!`)]; }
   rows(list, make);
   const on = !!title && at > 0, a = out(at / .35), long = phase === 'intro' ? TIME.intro : phase === 'break' ? (game.briefing ? TIME.briefing : TIME.title) : phase === 'redeal' ? TIME.redeal : 99, bye = clamp((long - at) / .3);
@@ -101,7 +103,8 @@ function drawCard({ game, people, planet, next, rank, fresh }) {
 }
 
 function drawCall({ game, people, aim: spot, clock, calm }) {
-  const e = game.event, side = game.phase === 'landing' || e?.name === 'rock' ? ' side' : ''; let title = '', tip = [], tone = '', big = 1, count = '', ring = null;
+  const e = game.event, side = game.phase === 'landing' || e?.name === 'rock' ? ' side' : game.phase === 'shock' ? ['', ' high', ' low'][game.gone - 1] : ''; let title = '', tip = [], tone = '', big = 1, count = '', ring = null;
+  // side: титр стоит там, где сейчас нет корабля. Верхнее крыло улетает вверх, нижнее вниз, камера идёт за ними
   // Подсказка висит, пока каждый хоть раз не докричится или не нажмёт сам
   if (game.phase === 'play' && !game.leg && game.time < TIME.intro + 24 && game.time - game.since > .5 && game.list().some(s => !s.yelled && !s.pressed) && !(state.slip && clock - state.slip.at < 2.2)) { title = 'Кричите слово!'; tip = ['Оно сверху на телефоне, а кнопка у другого']; tone = 'hint'; }
   if (game.phase === 'shock') { const part = LOSS[game.gone - 1]; title = part.title; tip = [part.tip]; tone = 'bad'; }
@@ -109,7 +112,7 @@ function drawCall({ game, people, aim: spot, clock, calm }) {
   if (e?.name === 'rock') {
     const E = EVENTS.rock, last = e.results.at(-1), since = last ? e.t - last.t : 9, at = e.waves[e.wave], all = !last?.late.length;
     title = last ? 'Ещё один!' : 'Астероид!'; tip = ['Все вместе жмите «Огонь» по счёту']; tone = 'rock';
-    if (last && (at === undefined || since < 1)) { title = all ? 'Вдребезги!' : 'Зацепило!'; tip = all ? ['Попали все'] : ['Мимо:', ...last.late.flatMap(id => people.has(id) ? [who(people.get(id))] : [])]; tone = all ? 'good' : 'bad'; big = spring(since / .35); }
+    if (last && (at === undefined || since < 1)) { title = all ? 'Вдребезги!' : 'Зацепило!'; tip = all ? ['Попали все'] : missed(last.late, people, game.crew); tone = all ? 'good' : 'bad'; big = spring(since / .35); }
     if (at !== undefined && !(last && since < .5)) { const left = at - e.t, n = Math.ceil(left / E.beat - .001); ring = clamp(left / (E.beat * 3.4)); count = left > E.beat * 3.001 ? '' : left > .02 ? String(n) : left > -E.window ? 'Огонь!' : ''; }
   }
   if (e?.name === 'whale') {

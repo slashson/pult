@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сочини</title>
+<link rel="stylesheet" href="/sdk/phone.css">
+<script src="/sdk/phone.js"></script>
+<style>
+body { --c: #f4f1ea; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 1.4rem; padding: 1.6rem; }
+h1 { min-height: 6.6rem; display: grid; place-items: center; text-align: center; font-size: 2.4rem; }
+/* В игре слов над плитками нет: все смотрят на телевизор */
+.play { grid-template-rows: minmax(0, 1fr); }
+.play h1 { display: none; }
+#keys { display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 1.2rem; min-height: 0; }
+.race #keys { grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); }
+.slot { position: relative; min-width: 0; min-height: 0; border-radius: 2.4rem; box-shadow: inset 0 0 0 .2rem #f4f1ea33; }
+.slot::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, #0000, #f4f1ea1f, #0000) no-repeat -60% 0 / 60% 100%; animation: wait 1.8s linear infinite; }
+.slot.on::before { display: none; }
+.slot button { position: absolute; inset: 0; width: 100%; display: grid; place-items: center; border-radius: inherit; background: var(--c); color: var(--text-inverse); box-shadow: 0 0 2.8rem -.4rem var(--c); touch-action: none; }
+.slot span { max-width: 100%; padding: 0 .8rem; text-align: center; font: 700 3.6rem/1.08 var(--font-text); }
+.slot.down button { filter: brightness(1.25); transform: scale(.965); }
+/* Погоня: следующая кнопка ярче, ритм видно краем глаза */
+.race .slot button { opacity: .62; }
+.race .slot.next button { opacity: 1; }
+.slot.fresh button { animation: land .52s cubic-bezier(.2, 1.35, .4, 1); }
+@media (orientation: landscape) {
+  h1 { min-height: 3.4rem; font-size: 2rem; }
+  #keys { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+}
+@keyframes land { from { transform: translateY(-90vh) rotate(-7deg) scale(1.15); } 62% { transform: translateY(0) rotate(1.4deg) scale(1.05, .9); } to { transform: none; } }
+@keyframes wait { to { background-position: 160% 0; } }
+@media (prefers-reduced-motion: reduce) { .slot.fresh button { animation: none; } .slot::before { animation: none; } }
+</style>
+</head>
+<body>
+<h1 id="head"></h1>
+<main id="keys"></main>
+<script>
+// Пульт из слов рассказа: слово вылетело с телевизора и упало сюда плиткой. Потом этими же плитками играют.
+const keys = document.getElementById('keys'), head = document.getElementById('head');
+let now = null, last = -1, seen = null; // что показано, какая плитка нажата последней, сколько слов уже упало
+const HEAD = d => d.mode === 'toy' ? 'Жми, пусть герой прыгает' : d.now ? d.landed ? 'Лови слова!' : 'Смотри на экран' : d.landed >= 4 ? 'Пульт готов, побренчи' : 'Скоро и твой пульт';
+
+const slots = Array.from({ length: 4 }, (_, i) => {
+  const el = document.createElement('div'), up = () => el.classList.remove('down'); el.className = 'slot'; keys.append(el);
+  el.addEventListener('pointerdown', () => {
+    if (!el.classList.contains('on')) return;
+    Phone.send({ tap: i }); el.classList.add('down'); if (now.mode === 'race' || now.mode === 'boss') Phone.vibrate(12);
+    if (now.mode === 'race') { last = i; light(); }
+  });
+  for (const name of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(name, up);
+  return el;
+});
+const light = () => slots.forEach((el, i) => el.classList.toggle('next', now?.mode === 'race' && i !== last));
+
+// Слово занимает плитку целиком: пробуем крупно и уменьшаем, пока не влезет. Мягкие переносы игра расставила по слогам
+function fit() {
+  for (const { firstChild: box } of slots) {
+    if (!box?.getClientRects().length) continue;
+    const word = box.firstChild; let size = 5.6;
+    do { word.style.fontSize = `${size}rem`; size -= .2; } while (size > 1.4 && (word.scrollWidth > box.clientWidth || word.offsetWidth > box.clientWidth || word.offsetHeight > box.clientHeight - 8));
+  }
+}
+
+Phone.on('data', d => {
+  now = d; document.body.style.setProperty('--c', d.color); document.body.className = d.mode === 'race' || d.mode === 'boss' ? `play ${d.mode}` : d.mode; head.textContent = HEAD(d);
+  slots.forEach((el, i) => {
+    const on = i < d.landed && i < d.words.length; el.hidden = i >= d.words.length; el.classList.toggle('on', on);
+    if (!on) return el.replaceChildren();
+    // Первое сообщение показывает всё как есть: например, телефон вернулся в игру посреди сборки
+    if (!el.firstChild) { const b = document.createElement('button'); b.type = 'button'; b.append(document.createElement('span')); el.append(b); el.classList.toggle('fresh', seen !== null && i >= seen); }
+    el.firstChild.firstChild.textContent = d.words[i];
+  });
+  seen = d.landed; light(); fit();
+});
+addEventListener('resize', fit); document.fonts?.ready.then(fit);
+</script>
+</body>
+</html>

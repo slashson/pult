@@ -5,6 +5,7 @@ import { Car } from './car.js';
 import { Effects } from './fx.js';
 import { Camera } from './camera.js';
 import { pipeline, lens, LEVELS } from './post.js';
+import { Quality } from './quality.js';
 import { DRIFT, TIME } from './numbers.js';
 
 const ease = (dt, time) => 1 - Math.exp(-dt / time);
@@ -23,21 +24,23 @@ function studio(renderer, look) {
 }
 
 export class Stage {
-  constructor(canvas, game, { calm, solo, tones, level = 3 }) {
-    this.canvas = canvas; this.calm = calm; this.solo = solo; this.tones = tones.map(t => new T.Color(t));
+  // settings: настройки «Пульта», «меньше движения» могут включить прямо посреди партии. memory и save: какая картинка этой машине по силам
+  constructor(canvas, game, { settings, solo, tones, memory, save }) {
+    this.canvas = canvas; this.settings = settings; this.solo = solo; this.tones = tones.map(t => new T.Color(t)); this.quality = new Quality(memory, save);
     // цвет сводит последний проход в post.js
     const r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
     r.toneMapping = T.NoToneMapping; r.outputColorSpace = T.LinearSRGBColorSpace; r.info.autoReset = false;
-    this.pipe = pipeline(r); this.fx = new Effects(calm); this.camera = new Camera(calm);
-    this.worlds = game.tracks.map(track => { const w = buildWorld(track, calm); w.scene.environment = studio(r, track.theme.look); return w; });
+    this.pipe = pipeline(r); this.fx = new Effects(settings); this.camera = new Camera(settings);
+    this.worlds = game.tracks.map(track => { const w = buildWorld(track, settings); w.scene.environment = studio(r, track.theme.look); return w; });
     this.cars = game.cars.map((c, i) => new Car(c.seat, tones[i]));
     this.view = game.cars.map(() => ({ x: 0, y: 0, z: 0, a: 0, vx: 0, vz: 0, v: 0, s: 0, d: 0, pitch: 0, bounce: 0, jolt: 0, sink: 0, stop: 0,
       screen: { x: 0, y: 0, near: 0 } }));
     this.group = new T.Group(); this.group.add(this.fx.group, ...this.cars.map(c => c.root));
-    this.level = level; this.top = level; this.slow = 0; this.frames = 0; this.sum = 0; this.first = 0; this.rest = 0;
     this.time = 0; this.dark = 0; this.size = [0, 0]; this.forward = new T.Vector3(); this.p = {}; this.links = [];
     this.race = -1; this.party = 0; this.v = new T.Vector3();
   }
+  get calm() { return this.settings.calm; }
+  get level() { return this.quality.level; }
 
   // Прогреть всё до начала партии: сборка шейдеров посреди заезда дала бы рывок
   warm(game) {
@@ -66,14 +69,6 @@ export class Stage {
     this.size = [W, H]; this.done = true; this.renderer.setPixelRatio(1); this.renderer.setSize(W, H, false);
     this.pipe.resize(W, H, this.level); this.camera.size(w / h);
   }
-  // Экран не успевает: рисуем проще. Скорость игры от этого не меняется. Проще не помогло: дело не в картинке, возвращаем как было.
-  watch(dt) {
-    if (!dt) return; if (this.rest > 0) { this.rest--; return; }
-    this.sum += dt; if (++this.frames < 24) return; const mean = this.sum / this.frames; this.sum = this.frames = 0; this.mean = mean;
-    if (mean < 1 / 46 || this.fixed) { this.slow = 0; return; } if (++this.slow < 2 && mean < .04) return;
-    this.slow = 0; this.first ||= mean; if (this.level) this.level = Math.max(0, this.level - (mean > .045 ? 2 : 1));
-    else { this.fixed = true; if (mean > this.first * .88) this.level = this.top; } this.rest = 16;
-  }
 
   /* ---------- машина из правил в мир ---------- */
   place(game, dt) {
@@ -93,7 +88,8 @@ export class Stage {
       v.jolt += (-v.bounce * 190 - v.jolt * 13) * dt; v.bounce = clamp(v.bounce + v.jolt * dt, -.16, .3);
       const lean = mix(w.lean, c.lean, k), shake = c.mode === 'road' && !this.calm ? Math.sin(this.time * 47 + i * 2) * .006 * clamp(c.v / 30) : 0,
         sliding = c.side || c.twirl > 0;
-      car.root.position.set(x, y, z); car.root.rotation.y = -v.a; car.root.visible = v.sink < .5;
+      car.root.position.set(x, y, z); car.root.rotation.y = -v.a;
+      car.root.visible = v.sink < .5 && !(c.gone && game.phase === 'final'); // ушёл во время круга почёта: победителя не заслоняет
       car.move({ steer: clamp(-angle * DEG * .8 + c.x * .28, -.62, .62) * (c.twirl > 0 ? .3 : 1), go, brake: sliding ? 1 : c.done ? .6 : 0, lean,
         pitch: v.pitch, roll: mix(w.roll, c.roll, k), tumble: mix(w.tumble, c.tumble, k), bounce: v.bounce + shake });
       uniforms.cars.value[i].set(x, z, v.a, y > -.3 ? .5 + (c.side ? .55 + c.heat * .07 : 0) + (c.boost > 0 ? .5 : 0) + (c.ghost > 0 ? .5 : 0) : 0);
@@ -124,6 +120,7 @@ export class Stage {
     const c = e.car, i = c?.seat, v = this.view[i], tone = this.tones[i], cam = this.camera, on = i !== undefined && (!this.solo || i === 0),
       big = on ? 1 : .35;
     if (e.type === 'phase' && (e.phase === 'results' || e.phase === 'final')) { cam.cut(); lens.blur.value = 0; }
+    if (e.type === 'phase' && e.phase === 'intro') this.quality.next();
     if (e.type === 'bank') this.fx.bank(v.x, v.z, tone, clamp(e.points / game.factor / 900));
     if (e.type === 'bump') {
       const o = this.view[e.other.seat]; this.fx.bump((v.x + o.x) / 2, .6, (v.z + o.z) / 2, e.power, { x: v.vx, z: v.vz });
@@ -159,12 +156,12 @@ export class Stage {
     this.place(game, real); this.effects(game, real); this.shoot(game, dt, real); for (const v of this.view) this.spot(v.x, v.y + .8, v.z, v.screen);
     const s = this.camera.s + 12; this.camera.eye.getWorldDirection(this.forward);
     const lead = game.cars.reduce((a, c) => Math.max(a, c.v), 0);
-    const rest = game.phase === 'results' || game.phase === 'final';
+    const last = game.phase === 'final' || game.phase === 'end', rest = last || game.phase === 'results';
     this.world.step(this.time, real, rest ? this.track.finish + 88 : s, rest ? 0 : this.camera.s - this.camera.back, this.forward.multiplyScalar(lead));
     if (game.phase === 'lights' || game.phase === 'race' && game.raced < 2) this.world.lamps(game.lamps ?? 0, game.phase === 'race');
     else if (this.lampsOn) this.world.lamps(0, false); this.lampsOn = game.phase === 'lights' || game.phase === 'race';
     // Победителю конфетти, пока он крутит пончики
-    if (game.phase === 'final') for (const [n, at] of [1.4, 3, 4.6].entries()) if (game.clock >= at && this.party === n) {
+    if (last) for (const [n, at] of [1.4, 3, 4.6].entries()) if (game.clock >= at && this.party === n) {
       this.party++;
       for (const hero of game.heroes) {
         const v = this.view[hero.seat];
@@ -172,7 +169,7 @@ export class Stage {
           [this.tones[hero.seat], this.tones[hero.seat], new T.Color('#ffd25d'), new T.Color('#ffffff')], 34, 4);
       }
     }
-    lens.dark.value = clamp(this.dusk(game)); this.watch(dt);
+    lens.dark.value = clamp(this.dusk(game)); this.quality.frame(dt);
   }
   // Затемнение на стыках. Между частями партии камера встаёт на новое место сразу: облёт с разворотом укачивает.
   dusk({ phase, clock, until, settled }) {
@@ -190,8 +187,8 @@ export class Stage {
     const blur = this.calm || game.phase !== 'race' && game.phase !== 'finish' ? 0 : (this.solo ? .05 : .035) * clamp(speed / 31) + boost * (this.solo ? .07 : .04);
     lens.blur.value += (blur - lens.blur.value) * ease(dt, .18);
     if (game.phase === 'intro') return cam.intro(track, game.clock / game.until, list.length ? list : people, this.solo);
-    if (game.phase === 'results' || game.phase === 'final') return cam.park(track, track.finish + (game.phase === 'final' ? 103 : 93), game.clock, dt,
-      game.phase === 'final' ? 1.08 : 1, game.phase === 'final' ? 2.3 : 4.4);
+    if (game.phase === 'results') return cam.park(track, track.finish + 93, game.clock, dt, 1, 4.4);
+    if (game.phase === 'final' || game.phase === 'end') return cam.park(track, track.finish + 103, game.clock, dt, 1.08, 2.3);
     cam.race(track, list.length ? list : this.lost(people), real,
       { solo: this.solo, speed: list.length ? Math.min(...list.map(c => c.v)) : speed, boost, fly, crowd: this.solo ? this.crowd(game.cars) : 0 });
   }

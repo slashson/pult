@@ -1,39 +1,72 @@
 // Все числа игры в одном месте. Время в секундах, расстояния в долях сцены.
 export const N = {
   // Порядок партии
-  again: 10,                  // «тот же рассказ или новый?» перед повторной партией
-  tell: 75, tellHurry: 22,    // на рассказ. Когда половина уже отправила, остаётся не больше tellHurry
+  again: 10, // «тот же рассказ или новый?» перед повторной партией
+  tell: 75,
+  tellHurry: 22, // на рассказ. Когда половина уже отправила, остаётся не больше tellHurry
   tellSolo: 60,
-  buildStory: 5.6, buildMany: 4.2, buildTitle: 5.5,   // на один рассказ: когда игроков мало и когда их пять и больше
-  draw: 42, drawMore: 14,     // на рисунок героя. Когда все герои готовы, ещё drawMore на врага и вещи
-  card: 5, count: 1.2, scores: 4.6, scoresLast: 5.4,  // карточка раунда, «внимание», очки после раунда
-  name: 11, poster: 7.5,
-  rounds: 5,                  // коротких игр в партии
-  many: 5,                    // с этого числа рассказов сборка идёт быстрее
+  tellCalm: 1.1,
+  tellDraw: 5, // все рассказали: пауза перед сборкой. Кто-то ещё дорисовывает, тогда подольше
+  hurry: 10, // за сколько секунд до конца телефон предупреждает. Слово «секунд» подходит к 5–20
+  buildStory: 5.4,
+  buildMany: 4, // на один рассказ: когда игроков мало и когда их пять и больше
+  land: [0.53, 0.61, 0.69, 0.77], // в какой доле рассказа каждое из четырёх слов падает на телефон
+  draw: 38,
+  drawMore: 12, // на рисунок героя. Когда все герои готовы, ещё drawMore на врага и вещи
+  drawIdle: 20, // никто не притронулся к листу: дальше не ждём
+  title: 3.8,
+  titleEach: 0.4, // выход героев: само название и на каждого героя
+  card: 5,
+  count: 1.2,
+  scores: 4.8,
+  scoresLast: 4.6, // карточка игры, «внимание», очки после неё
+  win: 7,
+  name: 11,
+  poster: 8,
+  rounds: 5, // коротких игр в партии
+  many: 5, // с этого числа рассказов сборка идёт быстрее
 
   // Очки за место: первый получает top, дальше меньше. Последний раунд вдвое
-  top: 10, curve: 1.15, lastTimes: 2,
+  top: 10,
+  curve: 1.15,
+  lastTimes: 2,
 
   // Погоня: две кнопки по очереди
-  race: { time: 25, length: 100, step: 1.02, drag: 2.3, push: 3.5, trip: .55, foe: 2.55, foeStart: -13, kick: 7.5, kickEvery: 2.6 },
+  race: { time: 25, length: 100, step: 1.02, drag: 2.3, push: 3.5, trip: 0.55, foe: 2.55, foeStart: -13, kick: 7.5, kickEvery: 2.6 },
   // Воришки: хватай нужное слово
-  grab: { signs: 13, first: 1.75, last: 1.05, gap: .42, points: [3, 2, 1], wrong: 1, stun: 1.3, targets: .42 },
+  grab: { signs: 13, first: 1.75, last: 1.05, gap: 0.42, points: [3, 2, 1], wrong: 1, stun: 2, targets: 0.42 },
   // Скакалка: волны от Микрофона
-  jump: { waves: 15, travel: 2.3, fast: 1.45, gapFirst: 2.25, gapLast: 1.15, air: .6, early: .04, combo: 3 },
+  jump: { waves: 15, travel: 2.3, fast: 1.45, gapFirst: 2.25, gapLast: 1.15, air: 0.6, rest: 0.28, early: 0.04, combo: 3 },
   // Звездопад: беги и лови
-  catch: { time: 29, speed: .62, accel: 7, fall: 2.9, fallFast: 1.95, every: .62, foe: .24, gold: .1, hand: .058, stun: 1.1, bump: .052 },
+  catch: {
+    time: 29,
+    speed: 0.62,
+    accel: 7,
+    fall: 2.9,
+    fallFast: 1.95,
+    every: 0.62,
+    foe: 0.24,
+    gold: 0.1,
+    hand: 0.058,
+    stun: 1.1,
+    bump: 0.064,
+    pass: 0.7,
+    shy: 0.07,
+  },
   // Подделка: рисунок по памяти
   fake: { show: 4.8, draw: 25, reveal: 7 },
   // Караоке: слоги в ритм
-  karaoke: { beat: .46, lead: 1.1, early: .16, late: .24, tail: .9 },
+  karaoke: { beat: 0.46, lead: 1.1, early: 0.16, late: 0.24, tail: 0.9 },
   // Память и Сговор
   quiz: { ask: 9, reveal: 2.9, right: 10, speed: 5 },
   vote: { ask: 9, reveal: 3.4 },
   // Жадность: держи, пока не лопнуло
-  greedy: { goes: 4, ready: 1.4, burstFrom: 1.7, burstTo: 7.4, show: 2.1, grow: 1.35 },
+  greedy: { goes: 3, ready: 1.4, burstFrom: 1.9, burstTo: 7.8, show: 3, grow: 1.35 },
   // Битва: свои слова против общего врага
-  boss: { time: 34, hp: 15, freezeEvery: 8.2, freeze: 1.9, warn: .75, stun: 1.2, wrong: .55, finish: .16 },
+  boss: { time: 34, hp: 15, freezeEvery: 8.2, freeze: 1.9, warn: 0.75, stun: 1.2, wrong: 0.55, finish: 0.16 },
 
   // Микрофон-соперник в одиночной игре: 0 спит, 1 безупречен
-  rival: .58, rivalStep: .05,
+  rival: 0.58,
+  rivalStep: 0.05,
+  rivalDraw: 8.5, // за столько секунд он рисует своего героя, простого или подробного
 };

@@ -53,8 +53,26 @@ const ODD = {
     let left = 0; return { think(car, g, dt) { if ((left -= dt) < 0) { left = rnd() * .8; car.input = { x: rnd() * 2 - 1, hold: rnd() < .6 }; } } };
   },
   стучит: rnd => { let on = false; return { think(car) { on = !on; car.input = { x: rnd() * 2 - 1, hold: on }; } }; },
+  // держит по часам и в одну сторону, на экран не смотрит: самый выгодный способ не играть
+  вслепую: rnd => { let t = 0; const x = rnd() < .5 ? -.6 : .6; return { think(car, g, dt) { t += dt; car.input = { x, hold: t % 2.5 < 2 }; } }; },
 };
-const driver = (kind, rnd) => typeof kind === 'number' ? new Driver({ skill: kind, greed: rnd() }, rnd) : ODD[kind] ? ODD[kind](rnd) : new Human(kind, rnd);
+/* ---------- смотрят на дорогу, но крутят телефон до упора ---------- */
+const ahead = (car, g) => g.track.curve(car.s + car.v * .5);
+const WILD = {
+  // отпускает, только когда испугался: край близко, а увидел он его с опозданием
+  неуклюжий: () => {
+    let scared = 0, t = 0; const past = [];
+    return { think(car, g, dt) {
+      const bend = ahead(car, g), on = Math.abs(bend) > .005; t += dt; scared -= dt; past.push([t, car.d]);
+      while (past.length > 1 && past[1][0] <= t - .45) past.shift(); const d = past[0][1];
+      if (g.track.half - Math.abs(d) < 2.5 && scared < 0) scared = .8;
+      car.input = scared > 0 ? { x: -Math.sign(d) * .7, hold: false } : { x: on ? Math.sign(bend) : clamp(-d * .15, -1, 1), hold: on };
+    } };
+  },
+  // понял подсказку «держите и рулите в поворот» дословно
+  дословно: () => { let t = 0; return { think(car, g, dt) { t += dt; const bend = ahead(car, g); car.input = { x: Math.abs(bend) > .002 ? Math.sign(bend) : 0, hold: t % 3 < 2.6 }; } }; },
+};
+const driver = (kind, rnd) => typeof kind === 'number' ? new Driver({ skill: kind, greed: rnd() }, rnd) : ODD[kind] ? ODD[kind](rnd) : WILD[kind] ? WILD[kind](rnd) : new Human(kind, rnd);
 const crew = (kinds, rnd) => kinds.map(kind => ({ bot: driver(kind, rnd) }));
 
 /* ---------- одна партия под присмотром ---------- */
@@ -90,7 +108,8 @@ export function play(kinds, seed, { fps = 60, uneven = false, leave = false, sol
     }
   }
   for (const c of game.cars) if (Object.values(c.totals).reduce((a, b) => a + b) !== c.score) fail('очки по частям не сходятся', name);
-  if (places.length !== kinds.length * 3) fail('финишировали не все', name); if (gap > 55) fail(`отстала на ${Math.round(gap)} м`, name);
+  if (places.length !== kinds.length * 3) fail('финишировали не все', name);
+  if (gap > 60) fail(`отстала на ${Math.round(gap)} м`, name); // дальше машину с дивана уже не разглядеть
   return { real, scores: game.cars.map(c => c.score), count, gap, game };
 }
 
@@ -120,7 +139,7 @@ if (process.argv[1]?.endsWith('match.mjs')) {
   const idle = play(['спит', 'спит', 'спит', 'спит'], 3);
   say(`Никто ничего не нажимает: партия ${Math.round(idle.real)} с, вылетов ${idle.count.reduce((n, c) => n + c.off, 0)}`);
   // 4. Случайные составы, рваные кадры, люди уходят
-  const pool = [...Object.keys(ODD), ...Object.keys(PEOPLE), 0, .3, .6, .9], times = [], gaps = [], rnd = random(11);
+  const pool = [...Object.keys(ODD), ...Object.keys(WILD), ...Object.keys(PEOPLE), 0, .3, .6, .9], times = [], gaps = [], rnd = random(11);
   for (let seed = 1; seed <= N; seed++) {
     const n = 1 + seed % 4, who = Array.from({ length: n }, () => pool[Math.floor(rnd() * pool.length)]), solo = n === 1; // один человек всегда едет с тремя компьютерами
     const r = play(solo ? [...who, ...LEVELS[seed % LEVELS.length]] : who, seed, { uneven: true, leave: !solo && seed % 2 === 0, solo });
@@ -128,15 +147,15 @@ if (process.argv[1]?.endsWith('match.mjs')) {
   }
   say(`Случайные партии: ${N}, от ${Math.round(Math.min(...times))} до ${Math.round(Math.max(...times))} с, отставший не дальше ${Math.round(Math.max(...gaps))} м`);
   // 5. Умение должно быть видно в очках, а новичок заносит уже в первом заезде
-  for (const kind of Object.keys(PEOPLE)) {
-    const rs = Array.from({ length: 10 }, (_, i) => play([kind, ...LEVELS[1]], i + 1, { solo: true }));
-    say(`${kind.padEnd(8)} очков ${Math.round(mean(rs.map(r => r.scores[0])))}, заносов в первом заезде ${mean(rs.map(r => r.count[0].first)).toFixed(1)}, вылетов за партию ${mean(rs.map(r => r.count[0].off)).toFixed(1)}`);
-    if (Math.min(...rs.map(r => r.count[0].first)) < 3) fail('мало заносов в первом заезде', kind);
+  const points = {};
+  for (const kind of [...Object.keys(PEOPLE), ...Object.keys(WILD), ...Object.keys(ODD)]) {
+    const rs = Array.from({ length: 12 }, (_, i) => play([kind, ...LEVELS[1]], i + 1, { solo: true })), mine = rs.map(r => r.count[0]);
+    points[kind] = mean(rs.map(r => r.scores[0]));
+    say(`${kind.padEnd(9)} очков ${String(Math.round(points[kind])).padStart(5)}, заносов в первом заезде ${mean(mine.map(c => c.first)).toFixed(1).padStart(4)}, вылетов за партию ${mean(mine.map(c => c.off)).toFixed(1).padStart(4)}`);
+    if (!ODD[kind] && Math.min(...mine.map(c => c.first)) < 3) fail('мало заносов в первом заезде', kind);
+    if (ODD[kind] && points[kind] > points.новичок) fail('не смотреть на экран выгоднее, чем играть', kind);
   }
-  for (const kind of Object.keys(ODD)) {
-    const rs = Array.from({ length: 3 }, (_, i) => play([kind, ...LEVELS[1]], i + 40, { solo: true }));
-    say(`${kind.padEnd(8)} очков ${Math.round(mean(rs.map(r => r.scores[0])))}`);
-  }
+  if (!(points.умелый > points.средний && points.средний > points.новичок * 1.2)) fail('умение не видно в очках', JSON.stringify(points));
   // 6. Все ветки правил сыграли
   const all = ['phase', 'lamp', 'go', 'early', 'launch', 'slide', 'swap', 'raise swap', 'raise edge', 'raise near', 'raise tandem', 'bank', 'burst', 'scrape', 'bump', 'off', 'push', 'splash', 'back', 'jump', 'stunt', 'flop', 'land', 'cone', 'strike', 'finish'],
     miss = all.filter(e => !seen.has(e));

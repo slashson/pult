@@ -16,27 +16,25 @@ const crown = () => {
   u.setAttribute('href', '/sdk/icons.svg#crown'); s.append(u); return s;
 };
 const WORDS = { swap: 'Перекладка', edge: 'По краю', near: 'Впритирку', tandem: 'Тандем' };
-const HOT = [[255, 255, 255], [255, 214, 92], [255, 110, 52], [255, 60, 60]];
-const heat = t => {
-  const f = clamp(t) * (HOT.length - 1), i = Math.min(HOT.length - 2, Math.floor(f));
-  return `rgb(${HOT[i].map((v, k) => Math.round(mix(v, HOT[i + 1][k], f - i))).join(' ')})`;
-};
+// Чему учим перед заездом
+const HINTS = ['Побеждает тот, кто наберёт больше очков', 'Рулите прямо в соперника и вытолкните его в воду: +150', 'Из поворота в поворот не отпускайте: множитель растёт'];
 
 export class Hud {
   // who(i): { number, name, color, away } прямо сейчас. Имя и номер могут смениться посреди партии.
-  constructor(game, who, { solo, calm, keys, points }) {
-    Object.assign(this, { game, who, solo, calm, keys, points }); this.time = 0; this.lamp = {}; this.roof = 0;
-    this.taught = { time: 0, drift: new Set(), fall: new Set(), falling: 0, flip: false }; // кто чему уже научился
+  constructor(game, who, { settings, solo, keys, points }) {
+    Object.assign(this, { game, who, settings, solo, points }); this.time = 0; this.lamp = {}; this.under = 0; this.roof = 0; this.key = keys ? 'пробел' : '«Занос»';
+    this.taught = { slide: new Set(), bank: new Set(), fall: new Set(), launch: false, flip: false, strike: false }; // кто чему уже научился
+    $('#road').style.setProperty('--n', game.cars.length); // полоса пути ровно под карточками
     this.cards = game.cars.map(() => {
       const el = make('div', 'card', make('b', 'num'), make('span', 'name'), make('b', 'score', make('span'), crown()));
       $('#cards').append(el);
       return { el, num: $('.num', el), name: $('.name', el), score: $('.score span', el), shown: 0, kick: 0 };
     });
     this.tags = game.cars.map(() => {
-      const el = make('div', 'tag', make('span', 'word'), make('b', 'pot', make('span'), make('i')), make('em'));
+      const el = make('div', 'tag', make('span', 'word'), make('b', 'pill', make('i'), make('span'), make('u')));
       $('#tags').append(el);
-      return { el, word: $('.word', el), pot: $('.pot', el), sum: $('.pot span', el), mult: $('.pot i', el), num: $('em', el), said: '', saidAt: -9,
-        tone: '', pop: 0, lift: 0, shift: 0, at: {} };
+      return { el, word: $('.word', el), pill: $('.pill', el), num: $('i', el), sum: $('.pill span', el), fuse: $('u', el), said: '', saidAt: -9,
+        saidFor: 0, pop: 0, lift: 0, shift: 0, at: {} };
     });
     this.flies = Array.from({ length: 6 }, () => { const el = make('b', 'fly'); $('#flies').append(el); return { el, t: 9 }; }); this.nextFly = 0;
     this.rows = game.cars.map(() => {
@@ -46,12 +44,14 @@ export class Hud {
         extra: el.children[5], sum: el.children[6] };
     });
     $('#table div').append(make('div', 'row head', make('span'), make('span'), make('span'), make('span', '', 'Занос'),
-      make('span', '', 'Место'), make('span', '', 'Трюки'), make('span', '', 'Всего')), ...this.rows.map(r => r.el));
+      make('span', '', 'За место'), make('span', '', 'Трюки'), make('span', '', 'Всего')), ...this.rows.map(r => r.el));
     $('.head').children[2].style.textAlign = 'left';
   }
-  say(i, words, tone = '#fff', seconds = 1.1) { Object.assign(this.tags[i], { said: words, saidAt: this.time, tone, saidFor: seconds }); }
-  // Очки летят от машины к своей карточке
+  get calm() { return this.settings.calm; }
+  say(i, words, seconds = 1.1) { Object.assign(this.tags[i], { said: words, saidAt: this.time, saidFor: seconds }); }
+  // Очки летят от машины к своей карточке. У соперников одиночки не летят: заслоняли бы ему его собственные
   fly(i, points) {
+    if (this.solo && i) { this.cards[i].kick = 1; return; }
     const f = this.flies[this.nextFly++ % this.flies.length], { px = innerWidth / 2, py = innerHeight / 2 } = this.tags[i].at,
       rem = Math.min(innerWidth / 192, innerHeight / 108);
     Object.assign(f, { t: 0, i, from: [clamp(px, innerWidth * .08, innerWidth * .84), clamp(py - 15 * rem, innerHeight * .2, innerHeight * .8)] });
@@ -59,60 +59,71 @@ export class Hud {
   }
 
   event(e) {
-    const i = e.car?.seat, tag = this.tags[i];
-    const { taught } = this, human = e.car && !e.car.bot;
-    if (human && e.type === 'bank') taught.drift.add(i);
-    if (human && e.type === 'stunt') taught.flip = true;
-    if (human && e.type === 'off' && e.lost && !taught.fall.has(i)) { taught.fall.add(i); taught.falling = 4; }
-    if (human && e.type === 'splash') taught.falling = 0;
-    if (e.type === 'bank') this.fly(i, e.points);
-    if (e.type === 'raise') { this.say(i, WORDS[e.why], '#fff', .9); tag.pop = 1; }
-    if (e.type === 'burst') this.say(i, 'Перегрев!', '#ff7a4a', 1.2);
-    if (e.type === 'off') this.say(i, 'Улёт!', '#ff7a8a', 1.3);
-    if (e.type === 'splash') { this.say(i, `Судьи: ${String(e.mark.toFixed(1)).replace('.', ',')}`, '#8fe9ff', 1.9); if (e.points) this.fly(i, e.points); }
-    if (e.type === 'push') { this.say(i, 'Вытолкнули!', '#ffd25d', 1.3); this.fly(i, e.points); }
-    if (e.type === 'stunt') { this.say(i, e.rolls > 1 ? `Сальто ×${e.rolls}` : 'Сальто!', '#8fe9ff', 1.3); this.fly(i, e.points); }
-    if (e.type === 'flop') this.say(i, 'Мимо колёс', '#ff9a8a', 1.1);
-    if (e.type === 'launch') this.say(i, 'Старт!', '#9dffb0', 1);
-    if (e.type === 'early') this.say(i, 'Рано!', '#ff9a8a', 1);
-    if (e.type === 'cone' && e.strike) {
-      this.say(i, 'Страйк!', '#ffd25d', 1.2); this.fly(i, POINTS.strike * this.game.factor + POINTS.cone * 6 * this.game.factor);
+    const c = e.car, i = c?.seat, tag = this.tags[i], { taught, game } = this; if (!c) return;
+    if (!c.bot) {
+      if (e.type === 'slide') taught.slide.add(i);
+      if (e.type === 'bank') taught.bank.add(i);
+      if (e.type === 'splash' && c.burnt) taught.fall.add(i);
+      if (e.type === 'launch') taught.launch = true;
+      if (e.type === 'stunt') taught.flip = true;
+      if (e.type === 'cone' && e.strike) taught.strike = true;
     }
-    if (e.type === 'finish') this.say(i, `${e.place} место +${number(e.points)}`, '#ffd25d', 2.6);
+    if (this.solo && i && ['raise', 'stunt', 'flop', 'launch', 'early'].includes(e.type)) return; // приёмы соперников: лишние слова
+    if (e.type === 'bank') { this.fly(i, e.points); if (e.record) this.say(i, 'Рекорд!', 1.8); }
+    if (e.type === 'raise') { this.say(i, `${WORDS[e.why]} ×${e.mult}`, .9); tag.pop = 1; }
+    if (e.type === 'burst') this.say(i, 'Перегрев!', 1.2);
+    if (e.type === 'off') this.say(i, e.lost ? `Улёт! −${number(e.lost)}` : 'Улёт!', 1.5);
+    if (e.type === 'splash') { this.say(i, c.burnt ? `Судьи вернули ${number(e.points)}` : `Судьи: +${number(e.points)}`, 1.9); this.fly(i, e.points); }
+    if (e.type === 'push') { this.say(i, 'Таран!', 1.3); this.fly(i, e.points); }
+    if (e.type === 'stunt') { this.say(i, e.rolls > 1 ? `Сальто ×${e.rolls}` : 'Сальто!', 1.3); this.fly(i, e.points); }
+    if (e.type === 'flop') this.say(i, 'Мимо колёс');
+    if (e.type === 'launch') this.say(i, 'Старт!', 1);
+    if (e.type === 'early') this.say(i, 'Рано!', 1);
+    if (e.type === 'cone' && e.strike) { this.say(i, 'Страйк!', 1.2); this.fly(i, (POINTS.strike + POINTS.cone * 6) * game.factor); }
+    if (e.type === 'finish') this.say(i, `${e.place} место +${number(e.points)}`, 2.6);
   }
 
   step(stage, dt) {
-    const { game } = this, { phase, clock } = game, W = innerWidth, H = innerHeight, rem = Math.min(W / 192, H / 108);
+    const { game } = this, { phase, clock } = game, W = innerWidth, H = innerHeight, rem = Math.min(W / 192, H / 108); if (!rem) return; // окно свернули
     this.time += dt; const racing = phase === 'race' || phase === 'finish', people = game.cars.map((c, i) => this.who(i));
-    const tip = this.#lesson(dt), plate = $('#tip'); this.roof = tip && racing ? 27.5 : 18.5; // выше метки не поднимаются
+    const tip = this.#lesson(), plate = $('#tip'); this.roof = tip && racing ? 27.5 : 18.5; // выше метки не поднимаются
     show(plate, tip); if (tip) text(plate, tip);
-    const gate = stage.world.start.at; // на старте подсказка под огнями, чтобы их не закрыть
-    style(plate, 'top', `${(racing ? 18.6 : Math.max(34, stage.spot(gate.x, 4.8, gate.z, this.lamp).y * H / rem + 2.4)).toFixed(1)}rem`);
-    this.#cards(people, dt, rem); this.#tags(stage, people, dt, W, H, rem, racing || phase === 'lights'); this.#flies(dt, rem, people);
+    // На старте слова стоят под огнями, чтобы их не закрыть: и подсказка, и «Вперёд!» сразу после зелёного
+    const gate = stage.world.start.at; if (!racing) this.under = stage.spot(gate.x, 4.8, gate.z, this.lamp).y * H / rem;
+    style(plate, 'top', `${(racing ? 18.6 : Math.max(34, this.under + 2.4)).toFixed(1)}rem`);
+    this.#cards(people, dt, rem); this.#tags(stage, people, dt, W, H, rem, racing || phase === 'lights' || phase === 'intro' && clock > TIME.intro * .6); this.#flies(dt, rem, people);
     // Дорога до финиша
-    show($('#road'), racing); const lead = Math.max(...game.cars.map(c => c.s));
+    const lead = Math.max(...game.cars.map(c => c.s));
     style($('#road b'), 'transform', `scaleX(${clamp(lead / game.track.finish).toFixed(3)})`);
     this.#shout(people); this.#table(people);
   }
 
-  // Подсказка появляется там, где приём можно сразу попробовать, и пропадает, как только получилось
-  #lesson(dt) {
-    const { game, taught, keys } = this, { phase, track } = game, people = game.cars.filter(c => !c.bot);
-    if (phase === 'lights') return keys ? 'Нажмите пробел на зелёный' : 'Жмите «Занос» на зелёный';
-    if (phase !== 'race') return ''; taught.time += dt; taught.falling -= dt;
-    if (taught.falling > 0) return keys ? 'Крутите сальто стрелкой: судьи вернут очки' : 'Крутите сальто: судьи вернут очки';
-    const ramp = c => track.ramps.some(r => c.s > r.s - 60 && c.s < r.s + 30);
-    if (!taught.flip && people.some(ramp)) return keys ? 'В прыжке стрелка крутит сальто' : 'В прыжке наклон крутит сальто';
-    const green = people.filter(c => !taught.drift.has(c.seat)); if (game.race > 1 || taught.time < .8 || taught.time > 24 || !green.length) return '';
-    if (green.some(c => c.held > 1.3)) return keys ? 'Отпустите пробел, и очки ваши' : 'Отпустите «Занос», и очки ваши';
-    return keys ? 'Держите пробел и стрелку в сторону поворота' : 'Держите «Занос» и наклоняйте телефон в поворот';
+  // Общая подсказка появляется там, где приём можно сразу попробовать, и пропадает, как только получилось. Что касается одного, пишем над его машиной.
+  #lesson() {
+    const { game, taught, key } = this, { phase, track, race } = game, people = game.cars.filter(c => !c.bot);
+    if (phase === 'lights') return taught.launch ? '' : `Жмите ${key} на зелёный`;
+    if (phase !== 'race' || !people.length) return '';
+    const ahead = (s, before, after) => people.some(c => c.s > s - before && c.s < s + after);
+    if (race === 1 && people.some(c => !taught.slide.has(c.seat)) && track.turns.slice(0, 2).some(t => ahead(t.s, 64, t.len * .6))) {
+      return `Держите ${key} и рулите в поворот`;
+    }
+    if (!taught.flip && track.ramps.some(r => ahead(r.s, 60, 30))) return 'В прыжке рулите: машина крутит сальто';
+    return !taught.strike && race < RACES && track.cones.some(c => c.head && ahead(c.s, 60, 2)) ? 'Бейте в первый конус, будет страйк' : '';
+  }
+  // А эта над машиной того, у кого ещё не получалось
+  #coach(c, i) {
+    if (c.bot) return ''; const { taught } = this;
+    if (c.mode === 'road' && c.side && c.held > 1.6 && !taught.bank.has(i)) return 'Отпускайте!';
+    return c.air === 'off' && c.mode === 'air' && c.burnt && !taught.fall.has(i) ? 'Крутите сальто!' : '';
   }
   #cards(people, dt, rem) {
-    const { game } = this, best = Math.max(...game.cars.map(c => c.score));
-    show($('#cards'), game.phase === 'race' || game.phase === 'finish'); // пока горят красные, смотрят на огни
+    const { game } = this, best = Math.max(0, ...game.cars.filter(c => !c.gone).map(c => c.score)); // корона у лучшего из тех, кто не ушёл
+    // пока горят красные, смотрят на огни, а сразу после зелёного карточки легли бы на стартовые ворота
+    const on = game.phase === 'race' ? clamp((game.raced - 1.2) * 4) : Number(game.phase === 'finish');
+    for (const el of [$('#cards'), $('#road')]) { show(el, on); style(el, 'opacity', on.toFixed(2)); }
     this.cards.forEach((card, i) => {
       const c = game.cars[i], p = people[i]; style(card.el, '--c', p.color); text(card.num, p.number); text(card.name, p.name);
-      card.el.classList.toggle('away', !!p.away); card.el.classList.toggle('first', best > 0 && c.score === best && !p.away);
+      card.el.classList.toggle('away', !!p.away); card.el.classList.toggle('first', best > 0 && c.score === best && !c.gone);
       const gap = c.score - card.shown;
       card.shown = Math.abs(gap) < 3 || !dt && !card.shown ? c.score : card.shown + gap * (1 - Math.exp(-dt / .13));
       text(card.score, number(Math.round(card.shown / 10) * 10 || 0));
@@ -123,29 +134,23 @@ export class Hud {
   #tags(stage, people, dt, W, H, rem, on) {
     const { game } = this, list = [];
     game.cars.forEach((c, i) => {
-      const t = this.tags[i], p = people[i], v = stage.view[i],
+      const t = this.tags[i], p = people[i], v = stage.view[i], rival = this.solo && i > 0,
         at = stage.spot(v.x, Math.max(v.y, -.6) + (stage.cars[i].kind === 3 ? 2.5 : 2.05), v.z, t.at),
-        said = this.time - t.saidAt < t.saidFor ? t.said : '', pot = c.mode === 'road' && c.side ? game.pot(c) : 0;
-      const under = this.solo && i && c.s < game.cars[0].s - 1.5 && game.phase !== 'lights'; // соперник за спиной: его метка легла бы на машину игрока
+        said = this.#coach(c, i) || (this.time - t.saidAt < t.saidFor ? t.said : ''), pot = c.mode === 'road' && c.side && !rival ? game.pot(c) : 0;
+      const ready = game.phase === 'lights' || game.phase === 'intro', // пока выстроились и после возвращения ещё и имя
+        under = rival && c.s < game.cars[0].s - 1.5 && !ready; // соперник за спиной: его метка легла бы на машину игрока
       const seen = on && !under && at.near && at.x > -.05 && at.x < 1.05 && at.y > -.1 && at.y < 1.1 && (c.mode !== 'sunk' || said);
       show(t.el, seen); at.px = at.x * W; at.py = at.y * H; if (!seen) return;
-      // пока выстроились и после возвращения ещё и имя
-      style(t.el, '--c', p.color);
-      text(t.num, game.phase === 'lights' || c.mode === 'drop' || c.ghost > 1.2 ? `${p.number}. ${p.name}` : String(p.number));
-      show(t.word, said);
-      if (said) {
-        text(t.word, said); style(t.word, 'color', t.tone);
-        style(t.word, 'opacity', String(clamp((t.saidFor - (this.time - t.saidAt)) * 5).toFixed(2)));
-      }
-      show(t.pot, pot >= 10);
-      if (pot >= 10) {
-        const hot = clamp((c.heat - 1.5) / (DRIFT.burst - 1.5)); text(t.sum, number(pot)); show(t.mult, c.mult > 1);
-        text(t.mult, `×${c.mult}`); style(t.pot, 'color', heat(hot)); t.pop *= Math.exp(-dt / .1);
-        const shake = this.calm ? 0 : clamp((hot - .55) * 2) * Math.sin(this.time * 60 + i) * .5;
-        style(t.pot, 'transform', `translate(${shake.toFixed(2)}rem,0) scale(${(1 + t.pop * .3 + hot * .12).toFixed(3)})`);
-      }
-      const wide = Math.max(pot >= 10 ? String(pot).length * 4 + (c.mult > 1 ? 9 : 0) : 0, said ? said.length * 1.9 : 0, t.num.v.length * 1.95 + 5),
-        high = 6 + (pot >= 10 ? 6.4 : 0) + (said ? 4.2 : 0);
+      // Одна плашка одного цвета: номер, сколько сейчас в заносе и фитиль: догорит, и резина перегреется
+      const big = pot >= 10, hot = big ? clamp(c.heat / DRIFT.burst) : 0; style(t.el, '--c', p.color);
+      text(t.num, ready || c.mode === 'drop' || c.ghost > 1.2 ? `${p.number}. ${p.name}` : String(p.number)); show(t.word, said); if (said) text(t.word, said);
+      if (t.big !== big) t.pill.classList.toggle('big', t.big = big); show(t.sum, big); show(t.fuse, big); t.pop *= Math.exp(-dt / .1);
+      if (big) { text(t.sum, number(pot)); style(t.fuse, 'transform', `scaleX(${hot.toFixed(3)})`); }
+      const alarm = hot > .62, beat = alarm && (this.calm || this.time * 2.6 % 1 < .5); if (t.beat !== beat) t.pill.classList.toggle('alarm', t.beat = beat);
+      const shake = this.calm ? 0 : clamp((hot - .5) * 2) * Math.sin(this.time * 60 + i) * .5, grow = big ? (this.calm ? 0 : t.pop * .22) + hot * .16 : 0;
+      style(t.pill, 'transform', big ? `translate(${shake.toFixed(2)}rem,0) scale(${(1 + grow).toFixed(3)})` : '');
+      if (said) style(t.word, 'transform', grow ? `translateY(${(-8 * grow).toFixed(2)}rem)` : ''); // плашка растёт вверх, слово уступает ей место
+      const wide = Math.max(big ? 9 + t.sum.v.length * 3.7 : t.num.v.length * 1.95 + 5, said ? said.length * 1.95 + 4 : 0), high = (big ? 9 + 8 * grow : 6) + (said ? 5.6 : 0);
       list.push({ t, x: clamp(at.px / rem, 10 + wide / 2, W / rem - 10 - wide / 2), y: clamp(at.py / rem, this.roof + high, H / rem - 6), wide, high,
         far: at.y });
     });
@@ -166,9 +171,9 @@ export class Hud {
   #flies(dt, rem, people) {
     for (const f of this.flies) {
       const was = f.t; f.t += dt / .62; const on = f.t < 1; show(f.el, on);
-      if (was < 1 && f.t >= 1 && f.i !== undefined) this.cards[f.i].kick = 1; if (!on) continue;
-      const k = f.t * f.t * (3 - 2 * f.t), to = [(9.6 + 16 + f.i * 37) * rem, 9 * rem]; style(f.el, '--c', people[f.i].color);
-      style(f.el, 'opacity', String(clamp(4 - f.t * 4).toFixed(2)));
+      if (was < .85 && f.t >= .85 && f.i !== undefined) this.cards[f.i].kick = 1; if (!on) continue;
+      const k = f.t * f.t * (3 - 2 * f.t), to = [(9.6 + 16 + f.i * 37) * rem, 12 * rem]; style(f.el, '--c', people[f.i].color);
+      style(f.el, 'opacity', String(clamp(3.7 - f.t * 5.2).toFixed(2))); // гаснет, не доходя до карточки: номер на ней закрывать нельзя
       const [x, y] = this.calm ? [to[0], 16.4 * rem] : [mix(f.from[0], to[0], k), mix(f.from[1], to[1], k) - Math.sin(k * 3.14) * 4 * rem];
       style(f.el, 'transform', `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)${this.calm ? '' : ` scale(${mix(1.15, .7, k).toFixed(3)})`}`);
     }
@@ -178,7 +183,7 @@ export class Hud {
     let a = '', b = '', c = '', fade = 1, size = 1;
     if (phase === 'intro') {
       a = race === RACES ? 'Последний заезд, все очки ×2' : `Заезд ${race} из ${RACES}`; b = game.theme.name;
-      fade = clamp((clock - .25) * 4) * clamp((TIME.intro - .15 - clock) * 4);
+      c = HINTS[race - 1]; fade = clamp((clock - .25) * 4) * clamp((TIME.intro - .15 - clock) * 4);
     }
     if (phase === 'race' && game.raced < .9) {
       b = 'Вперёд!'; fade = clamp((.9 - game.raced) * 4); size = this.calm ? 1 : mix(1.35, 1, out(game.raced * 5));
@@ -191,14 +196,15 @@ export class Hud {
     // low: без облёта камера сразу на месте, и заголовок лёг бы на стартовые ворота
     show(el, b && fade > .01); if (!b) return; text(small, a); show(small, a); text(big, b); text(sub, c); show(sub, c);
     style(el, 'opacity', fade.toFixed(2)); style(el, 'transform', size === 1 ? '' : `scale(${size.toFixed(3)})`);
-    el.classList.toggle('high', phase !== 'race'); el.classList.toggle('low', this.calm && phase === 'intro');
-    style(big, 'fontSize', b.length > 14 ? '8.4rem' : '13rem');
+    el.classList.toggle('high', phase !== 'race'); el.classList.toggle('go', phase === 'race'); el.classList.toggle('low', this.calm && phase === 'intro');
+    style(big, 'fontSize', b.length > 14 ? '8.4rem' : phase === 'race' ? '10rem' : '13rem');
+    style(el, 'paddingTop', phase === 'race' ? `${Math.max(26, this.under + 1.3).toFixed(1)}rem` : '');
   }
   #table(people) {
     const { game } = this, { phase, clock } = game, el = $('#table'), on = phase === 'results' && clock > .9; show(el, on); if (!on) return;
     text($('h2', el), `Заезд ${game.race} из ${RACES}. ${game.theme.name}`);
     const k = out((clock - 1.3) / 1.4), next = game.tracks[game.race]?.theme.name;
-    const fun = game.race === 1 ? `. А пока держите ${this.keys ? 'пробел' : '«Занос»'} и крутите пончики` : '';
+    const fun = game.race === 1 ? `. А пока держите ${this.key} и крутите пончики` : '';
     text($('p', el), next ? `Дальше: ${next}${game.race + 1 === RACES ? '. Очки ×2' : ''}${fun}` : '');
     game.table.forEach((c, n) => {
       const r = this.rows[n], p = people[c.seat]; style(r.el, '--c', p.color); r.el.classList.toggle('away', !!p.away);

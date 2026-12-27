@@ -1,6 +1,7 @@
 // Эффекты: неоновые следы, дым, искры, брызги, конусы, пламя рывка. Частицы считает видеокарта по времени рождения, поэтому на паузе они стоят сами.
 import { T, PI, clamp, mix, tube, put, join, many, color } from './model.js';
 import { NO_MIRROR } from './post.js';
+import { BASE, TRACK } from './car.js';
 
 // Много быстрых частиц: место в кольце занимает новая, старая исчезает
 class Swarm {
@@ -54,10 +55,10 @@ const mark = now => new T.ShaderMaterial({ ...additive, uniforms: { now }, verte
 fragmentShader: `
   varying vec2 v; varying vec4 tone;
   void main(){
-    float x=abs(v.x),core=1.-smoothstep(.12,.34,x),soft=pow(1.-x,2.);gl_FragColor=vec4((tone.rgb*(soft*.4+core*.75)+vec3(core*.05))*tone.a,1.);
+    float x=abs(v.x),core=1.-smoothstep(.12,.34,x),soft=max(0.,1.-x);soft*=soft;gl_FragColor=vec4((tone.rgb*(soft*.4+core*.75)+vec3(core*.05))*tone.a,1.);
   }` });
 // Круг по воде или по дороге. a3: до какого размера растёт, толщина
-const ring = now => new T.ShaderMaterial({ ...additive, uniforms: { now }, vertexShader: `
+const ring = now => new T.ShaderMaterial({ ...additive, side: T.DoubleSide, uniforms: { now }, vertexShader: `
   ${HEAD}varying float thin;void main(){
   float t=now-a0.w,k=t/a1.w;v=uv*2.-1.;if(t<0.||k>1.){gl_Position=vec4(2.,2.,2.,1.);tone=vec4(0.);thin=.1;return;}
   float size=mix(a2.w, a3.x, 1.-pow(1.-k,2.4));thin=a3.y*(1.-k*.7);tone=vec4(a2.rgb,
@@ -81,10 +82,10 @@ const flameShape = () => { const g = new T.ConeGeometry(.17, 1, 12, 1, true); g.
 const WHITE = new T.Color('#ffffff');
 
 export class Effects {
-  constructor(calm) {
-    this.calm = calm; this.now = { value: 0 }; this.group = new T.Group(); const plane = new T.PlaneGeometry(1, 1), now = this.now;
+  constructor(settings) {
+    this.settings = settings; this.now = { value: 0 }; this.group = new T.Group(); const plane = new T.PlaneGeometry(1, 1), now = this.now;
     this.marks = new Swarm(900, plane, mark(now), NO_MIRROR);
-    this.smoke = new Swarm(calm ? 90 : 170, plane, puff(now), NO_MIRROR); this.sparks = new Swarm(520, plane, spark(now));
+    this.smoke = new Swarm(170, plane, puff(now), NO_MIRROR); this.sparks = new Swarm(520, plane, spark(now));
     this.rings = new Swarm(24, plane, ring(now), NO_MIRROR); this.papers = new Swarm(260, plane, paper(now), NO_MIRROR);
     this.marks.mesh.renderOrder = 1; this.rings.mesh.renderOrder = 2; this.smoke.mesh.renderOrder = 6; this.sparks.mesh.renderOrder = 7;
     this.swarms = [this.marks, this.smoke, this.sparks, this.rings, this.papers]; for (const s of this.swarms) this.group.add(s.mesh);
@@ -97,7 +98,9 @@ export class Effects {
     // Пламя из труб, по два на машину, и столбы света там, где машина возвращается
     this.flames = glow(flameShape(), 8, 'position.zz', 'mix(vec3(1.6,1.9,2.6),tone*2.4,smoothstep(0.,.5,v.x))*pow(clamp(1.-v.x,0.,1.),1.3)');
     const pillar = new T.CylinderGeometry(1.5, 1.5, 1, 26, 1, true); pillar.translate(0, .5, 0);
-    this.beams = glow(pillar, 4, 'position.yy', 'tone*pow(clamp(1.-v.x,0.,1.),1.8)*.8');
+    // вблизи столб тает: иначе он заслонял бы машины и полэкрана
+    this.beams = glow(pillar, 4, 'vec2(position.y,smoothstep(8.,19.,-(viewMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).z))',
+      'tone*pow(clamp(1.-v.x,0.,1.),1.8)*.8*v.y');
     // Лента «тандема» между машинами
     const wave = 'sin(v.x*9.+now*16.)*.28';
     this.link = glow(plane, 6, 'uv*2.-1.', `tone*2.2*(exp(-abs(v.y-${wave})*7.)+.4*exp(-abs(v.y+${wave})*7.))`);
@@ -106,6 +109,7 @@ export class Effects {
     this.spot = [[0, 0], [0, 0], [0, 0], [0, 0]]; this.m = new T.Matrix4(); this.q = new T.Quaternion();
     this.e = new T.Euler(0, 0, 0, 'YXZ'); this.v = new T.Vector3(); this.w = new T.Vector3(); this.k = new T.Color();
   }
+  get calm() { return this.settings.calm; }
   // Новая трасса: конусы на места, прошлое погасить
   enter(track) {
     for (const s of this.swarms) s.clear(); this.last = []; if (this.cones) { this.group.remove(this.cones); this.cones.dispose(); }
@@ -125,7 +129,7 @@ export class Effects {
   /* ---------- то, что идёт само, пока машина едет ---------- */
   // Следы от задних колёс. c: { x, z, a, y } уже в мире, tone: цвет игрока, power: насколько боком
   trail(id, c, tone, power, heat) {
-    const cos = Math.cos(c.a), sin = Math.sin(c.a), wheel = side => [c.x + cos * side * .84 - sin * 1.36, c.z + sin * side * .84 + cos * 1.36],
+    const cos = Math.cos(c.a), sin = Math.sin(c.a), wheel = side => [c.x + cos * side * TRACK - sin * BASE, c.z + sin * side * TRACK + cos * BASE],
       now = [wheel(-1), wheel(1)], was = this.last[id];
     if (!power || c.y > .05) { this.last[id] = null; return; }
     if (!was) { this.last[id] = { at: now, w: .1 }; return; }
@@ -152,7 +156,7 @@ export class Effects {
       const n = rate * dt; return Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
     }, wide = () => Math.random() - .5;
     if (dt && c.y < .3) {
-      if (slide) for (let i = count(24 + 26 * slide); i > 0; i--) {
+      if (slide) for (let i = count((24 + 26 * slide) * (this.calm ? .5 : 1)); i > 0; i--) {
         const side = Math.random() < .5 ? -1 : 1, [x, z] = at(side * .85 + wide() * .3, -1.5 + wide() * .4),
           t = this.k.copy(tone).lerp(WHITE, .72 - heat * .5);
         if (heat > .6) t.lerp(new T.Color('#ff5030'), (heat - .6) * 1.4);

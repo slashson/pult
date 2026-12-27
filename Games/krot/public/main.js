@@ -10,5 +10,5 @@ export const game = play(Pult, { // export: проверкам, чтобы ви�
   draw(game, dt) { scene?.draw(dt); words?.draw(); noise?.draw(dt); },
 });
 await Promise.all(['800 40px Unbounded', '700 40px "Golos Text"'].map(f => document.fonts.load(f, 'Крот 1'))); // таблички с номерами рисуются на картинках, им шрифт нужен сразу
-scene = stage(document.getElementById('world'), game, Pult.settings.calm); words = hud(game); noise = sounds(game);
+scene = stage(document.getElementById('world'), game); words = hud(game); noise = sounds(game);
 Pult.ready();

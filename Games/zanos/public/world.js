@@ -63,13 +63,16 @@ function city(track, look, rnd, tall) {
 }
 
 /* ---------- фонари ---------- */
+// Лампа или неон у самой камеры засветили бы полэкрана, поэтому вблизи они тоньшают до нуля, а свет вокруг гаснет. b: с какого расстояния, м
+const NEAR = 'float near(vec4 p,float b){return smoothstep(b*.27,b,distance(cameraPosition,p.xyz));}';
 const HALO = { vertexShader: `
+  ${NEAR}
   uniform float grow;varying vec2 v;varying vec3 tone;void main(){
-  v=uv*2.-1.;vec4 c=viewMatrix*modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);float size=length(instanceMatrix[0].xyz);tone=vec3(1.);
+  v=uv*2.-1.;vec4 at=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.),c=viewMatrix*at;float size=length(instanceMatrix[0].xyz);tone=vec3(1.);
   #ifdef USE_INSTANCING_COLOR
   tone=instanceColor;
   #endif
-  c.xy+=position.xy*size*grow;c.z+=.25;gl_Position=projectionMatrix*c;}`, fragmentShader: `
+  tone*=near(at,15.);c.xy+=position.xy*size*grow;c.z+=.25;gl_Position=projectionMatrix*c;}`, fragmentShader: `
     varying vec2 v; varying vec3 tone; uniform vec3 hue;
     void main(){float r=length(v),k=max(0.,1.-r);gl_FragColor=vec4(hue*tone*(k*k*.5+k*k*k*k*1.6),1.);}` };
 export const halo = (hex, power, list, grow = 1) => {
@@ -93,19 +96,22 @@ function lamps(track, look, group) {
     put(tube(.13, 7, 10, .08), { at: [0, 3.5, 0] }), put(tube(.17, .7, 10), { at: [0, .35, 0] }),
     put(tube(.055, 2.1, 8), { at: [1.02, 7.16, 0], turn: [0, 0, -PI / 2 + .16] }),
   ], ['position', 'normal']);
-  group.add(many(pole, dark, poles), many(hull([[.72, 0, .1]], .075, { detail: 3 }), basic(look.lamp, 5.2 * (look.shine ?? 1)), heads),
-    halo(look.lamp, .5 * (look.shine ?? 1), halos));
+  const bulb = new T.ShaderMaterial({ uniforms: { hue: { value: color(look.lamp, 5.2 * (look.shine ?? 1)) } }, vertexShader: `${NEAR}
+      void main(){float f=near(instanceMatrix*vec4(0.,0.,0.,1.),15.);gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position*f,1.);}`,
+    fragmentShader: 'uniform vec3 hue;void main(){gl_FragColor=vec4(hue,1.);}' });
+  group.add(many(pole, dark, poles), many(hull([[.72, 0, .1]], .075, { detail: 3 }), bulb, heads), halo(look.lamp, .5 * (look.shine ?? 1), halos));
   const beam = new T.ShaderMaterial({ uniforms: { hue: { value: color(look.lamp, .05) } }, transparent: true, depthWrite: false, side: T.DoubleSide,
     blending: T.AdditiveBlending,
-    vertexShader: `
-      varying float k; varying vec3 n,e;
+    vertexShader: `${NEAR}
+      varying float k,f; varying vec3 n,e;
       void main(){
-        k=-position.y/7.3; vec4 w=instanceMatrix*vec4(position,1.); n=normalize(mat3(instanceMatrix)*normal); e=normalize(cameraPosition-w.xyz);
+        k=-position.y/7.3; f=near(instanceMatrix*vec4(0.,0.,0.,1.),15.);
+        vec4 w=instanceMatrix*vec4(position,1.); n=normalize(mat3(instanceMatrix)*normal); e=normalize(cameraPosition-w.xyz);
         gl_Position=projectionMatrix*viewMatrix*w;
       }`,
     fragmentShader: `
-      varying float k; varying vec3 n,e; uniform vec3 hue;
-      void main(){float a=pow(clamp(1.-k,0.,1.),1.4)*pow(abs(dot(n,e))+.0001,1.6);gl_FragColor=vec4(hue*a,1.);}` });
+      varying float k,f; varying vec3 n,e; uniform vec3 hue;
+      void main(){float a=pow(clamp(1.-k,0.,1.),1.4)*pow(abs(dot(n,e))+.0001,1.6);gl_FragColor=vec4(hue*a*f,1.);}` });
   const cone = new T.CylinderGeometry(.5, 3.6, 7.3, 18, 1, true); cone.translate(0, -3.65, 0);
   const beams = many(cone, beam, cones); beams.layers.set(NO_MIRROR); beams.renderOrder = 4; group.add(beams);
 }
@@ -209,7 +215,11 @@ function ramps(track, group) {
     group.add(g);
     // Светящееся кольцо, сквозь которое летят
     const q = track.at(r.s + L + 22), ring = new T.Group(); ring.position.set(q.x, 0, q.z); ring.rotation.y = -q.a;
-    const hoop = (rad, thick, hex, power) => new T.Mesh(new T.TorusGeometry(rad, thick, 8, 56), basic(hex, power));
+    const hoop = (rad, thick, hex, power) => new T.Mesh(new T.TorusGeometry(rad, thick, 8, 56), new T.ShaderMaterial({
+      uniforms: { hue: { value: color(hex, power) }, rad: { value: rad } }, vertexShader: `${NEAR}
+        uniform float rad;void main(){vec3 core=vec3(normalize(position.xy)*rad,0.);float f=near(modelMatrix*vec4(core,1.),7.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(core+(position-core)*f,1.);}`,
+      fragmentShader: 'uniform vec3 hue;void main(){gl_FragColor=vec4(hue,1.);}' }));
     ring.add(hoop(track.half + 1.6, .16, '#ff4fa8', 4), hoop(track.half + 2.2, .09, '#59f0ff', 3.4)); group.add(ring);
     list.push({ ring, top, r });
   }
@@ -217,6 +227,8 @@ function ramps(track, group) {
 }
 
 /* ---------- вещи темы ---------- */
+// Улетевшая машина падает в воду не дальше стольких метров от края дороги. Ничего твёрдого там не ставим, иначе полёт кончался бы в стене.
+const FALL = 12;
 const spot = (track, s, d) => { const p = track.at(s); return [p.x + Math.cos(p.a) * d, p.z + Math.sin(p.a) * d, p.a]; };
 const clear = (track, x, z, gap) => {
   for (let i = 0; i < track.count; i += 5) if ((track.x[i] - x) ** 2 + (track.z[i] - z) ** 2 < gap * gap) return false; return true;
@@ -245,8 +257,8 @@ function wheel(track, rnd, group, live) { // колесо обозрения, в
 function boats(track, rnd, group, live, n = 14) {
   const hulls = [], cabins = [], lights = [];
   for (let i = 0; i < n * 3 && hulls.length < n; i++) {
-    const [x, z] = spot(track, rnd() * track.finish, (rnd() < .5 ? -1 : 1) * mix(24, 48, rnd()));
-    if (!clear(track, x, z, 20)) continue; const a = rnd() * 6.3, k = mix(.8, 1.5, rnd());
+    const [x, z] = spot(track, rnd() * track.finish, (rnd() < .5 ? -1 : 1) * mix(27, 50, rnd()));
+    if (!clear(track, x, z, track.half + FALL + 6)) continue; const a = rnd() * 6.3, k = mix(.8, 1.5, rnd());
     hulls.push({ at: [x, -1.1, z], turn: [0, a, 0], size: k }); cabins.push({ at: [x, -1.1, z], turn: [0, a, 0], size: k });
     lights.push({ at: [x, 2.6 * k, z], size: 3, color: ['#ffd27a', '#ff6a5a', '#7df0c0'][i % 3] });
   }
@@ -256,29 +268,32 @@ function boats(track, rnd, group, live, n = 14) {
     ], ['position', 'normal']), solid('#5a4574', .5, .1), cabins),
     halo('#ffffff', 1.5, lights));
 }
-function trees(track, rnd, group) { // круглые деревья на островках вдоль набережной
+function trees(track, rnd, group) { // деревья в гирляндах, каждое на своём островке вдоль набережной
   const crowns = [], trunks = [], pads = [], bulbs = [];
-  for (let s = 10; s < track.finish; s += 44) for (const side of [-1, 1]) {
-    const [x, z] = spot(track, s + rnd() * 16, side * (track.half + mix(9, 15, rnd())));
-    if (rnd() < .35 || !clear(track, x, z, track.half + 7)) continue; const k = mix(.8, 1.3, rnd());
-    pads.push({ at: [x, -.95, z], size: [3.4 * k, 1, 3.4 * k] }); trunks.push({ at: [x, 1, z], size: [1, k, 1] });
-    for (let i = 0; i < 3; i++) {
-      crowns.push({ at: [x + (rnd() - .5) * 2.2 * k, 3.6 * k + i * .9, z + (rnd() - .5) * 2.2 * k], size: mix(1.5, 2.2, rnd()) * k,
-        color: ['#3b2350', '#4b2a5e', '#2f2147'][i] });
+  for (let s = 6; s < track.finish; s += 38) for (const side of [-1, 1]) {
+    const k = mix(1.1, 1.7, rnd()), [x, z] = spot(track, s + rnd() * 14, side * (track.half + FALL + mix(3, 10, rnd())));
+    if (rnd() < .25 || !clear(track, x, z, track.half + FALL + 2)) continue;
+    pads.push({ at: [x, -.8, z], size: [1.7 * k, 1, 1.7 * k] }); trunks.push({ at: [x, 1.6 * k, z], size: k });
+    for (let i = 0; i < 6; i++) { // шар посередине и пять вокруг
+      const a = i * PI * .4 + rnd() * .6, r = i ? 1.2 * k : 0;
+      crowns.push({ at: [x + Math.cos(a) * r, (i ? 3.9 + i % 2 * .8 : 5) * k, z + Math.sin(a) * r], size: (i ? 1.25 : 1.6) * k,
+        color: ['#7a3f9a', '#64337f', '#8b4aa8'][i % 3] });
     }
-    for (let i = 0; i < 5; i++) {
-      bulbs.push({ at: [x + (rnd() - .5) * 4 * k, (2.6 + rnd() * 3) * k, z + (rnd() - .5) * 4 * k], size: .9, color: i % 2 ? '#ffd27a' : '#ff7ac0' });
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.4, up = 1 - i / 6.5, r = Math.sqrt(Math.max(0, 1 - up * up)) * 2.5 * k;
+      bulbs.push({ at: [x + Math.cos(a) * r, (4.5 + up * 2) * k, z + Math.sin(a) * r], size: 1.1, color: i % 3 ? '#ffd27a' : '#ff7ac0' });
     }
   }
-  group.add(many(new T.IcosahedronGeometry(1, 1), new T.MeshStandardMaterial({ roughness: .9, flatShading: true }), crowns),
-    many(tube(.17, 4.4, 7), solid('#20162c', .8), trunks), many(tube(1, .8, 20), solid('#33244a', .7), pads), halo('#ffffff', 1.3, bulbs));
+  group.add(many(new T.IcosahedronGeometry(1, 2), solid('#ffffff', .85, 0), crowns), many(tube(.2, 4.4, 8, .13), solid('#2a1d38', .8), trunks),
+    many(tube(1, .9, 24), solid('#33244a', .7), pads),
+    many(put(new T.TorusGeometry(1.01, .035, 6, 36), { turn: [PI / 2, 0, 0], at: [0, .42, 0] }), basic('#ffb765', 1.7), pads), halo('#ffffff', 1.25, bulbs));
 }
 function containers(track, rnd, group) {
   const list = [], tones = ['#c8452f', '#2f7fb0', '#d99a2b', '#3b8f6a', '#7b4bb0', '#b8bccb'], pads = [];
-  for (let s = 30; s < track.finish; s += 20) for (const side of [-1, 1]) {
-    if (rnd() < .32) continue; const d = side * (track.half + mix(8, 15, rnd())), [x, z, a] = spot(track, s, d);
-    if (!clear(track, x, z, track.half + 6.4)) continue;
-    const n = 1 + Math.floor(rnd() * 3.4), turn = [0, -a + (rnd() < .2 ? PI / 2 : 0) + (rnd() - .5) * .08, 0];
+  for (let s = 30; s < track.finish; s += 18) for (const side of [-1, 1]) {
+    if (rnd() < .25) continue; const across = rnd() < .2, gap = FALL + (across ? 7.5 : 3.5), [x, z, a] = spot(track, s, side * (track.half + gap + 8 * rnd()));
+    if (!clear(track, x, z, track.half + gap - .5)) continue;
+    const n = 1 + Math.floor(rnd() * 3.9), turn = [0, -a + (across ? PI / 2 : 0) + (rnd() - .5) * .08, 0];
     pads.push({ at: [x, -.75, z], turn, size: [6.4, 1.2, 14.5] });
     for (let i = 0; i < n; i++) list.push({ at: [x + (rnd() - .5) * .3, 1.2 + i * 2.62, z + (rnd() - .5) * .3], turn,
       color: new T.Color(tones[Math.floor(rnd() * 6)]).multiplyScalar(.8) });
@@ -328,8 +343,8 @@ function neon(track, rnd, group) { // вывески на домах у само
   const walls = [], tones = ['#ff4fa8', '#59f0ff', '#ffd25d', '#9d7bff', '#ff6a4a'];
   let n = Math.floor(rnd() * 9);
   for (let s = 60; s < track.finish; s += 62) for (const side of [-1, 1]) {
-    const d = side * (track.half + mix(16, 24, rnd())), [x, z, a] = spot(track, s + rnd() * 22, d);
-    if (rnd() < .3 || !clear(track, x, z, track.half + 14)) continue;
+    const d = side * (track.half + FALL + mix(8, 15, rnd())), [x, z, a] = spot(track, s + rnd() * 22, d);
+    if (rnd() < .2 || !clear(track, x, z, track.half + FALL + 7)) continue;
     const high = mix(16, 34, rnd()); walls.push({ at: [x, -1.4, z], size: [12, high, 14], turn: [0, -a, 0] });
     const tone = tones[n % 5], word = WORDS[n++ % WORDS.length], map = picture((c, w, h) => {
       c.clearRect(0, 0, w, h); c.font = `800 ${h * .56}px Unbounded, "Arial Black", sans-serif`; c.textAlign = 'center';
@@ -351,22 +366,22 @@ function rain(group, live) { // струи вокруг камеры
   g.index = quad.index; g.setAttribute('position', quad.attributes.position); for (let i = 0; i < n * 3; i++) seed[i] = rnd();
   g.setAttribute('seed', new T.InstancedBufferAttribute(seed, 3)); g.instanceCount = n;
   const m = new T.ShaderMaterial({ uniforms: { ...air, run: { value: 0 }, wind: { value: new T.Vector3() } }, transparent: true, depthWrite: false,
-    blending: T.AdditiveBlending,
+    side: T.DoubleSide, blending: T.AdditiveBlending,
     vertexShader: `
       attribute vec3 seed;uniform float time;uniform vec3 wind;varying float a;varying float v;void main(){
       vec3 box=vec3(46.,20.,60.); vec3 c=cameraPosition; vec3 p=vec3(seed.x*box.x,-time*26.*(.85+seed.y*.3)+seed.y*133.,seed.z*box.z);
       p=mod(p-c,box)-box*vec3(.5,.35,.5)+c;
       vec3 fall=normalize(vec3(wind.x,-26.,wind.z)),eye=normalize(cameraPosition-p),side=normalize(cross(fall,eye));
       float far=distance(cameraPosition,p);vec3 w=p+side*position.x*(.016+far*.0011)-fall*position.y*1.35;
-      v=position.y+.5;a=smoothstep(1.5,6.,far)*(1.-smoothstep(24.,34.,far));
+      v=position.y+.5;a=smoothstep(4.,11.,far)*(1.-smoothstep(24.,34.,far));
       gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-    fragmentShader: 'varying float a,v;void main(){gl_FragColor=vec4(vec3(.5,.58,.8)*a*.95*sin(v*3.14),1.);}' });
+    fragmentShader: 'varying float a,v;void main(){gl_FragColor=vec4(vec3(.5,.58,.8)*a*.7*sin(v*3.14),1.);}' });
   const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; mesh.layers.set(NO_MIRROR); mesh.renderOrder = 8; group.add(mesh);
   live.push((t, view) => { if (view) m.uniforms.wind.value.copy(view).multiplyScalar(-.55); });
 }
 
 /* ---------- весь мир заезда ---------- */
-export function buildWorld(track, calm) {
+export function buildWorld(track, settings) {
   const { look, id } = track.theme, rnd = random(track.seed + 5), scene = new T.Scene(), group = new T.Group(), live = [], storm = id === 'storm';
   scene.add(group);
   const dome = sky(look, storm), road = roadMeshes(track); scene.add(dome); group.add(road.group);
@@ -417,7 +432,8 @@ export function buildWorld(track, calm) {
       back.position.set(Math.sin(p.a) + .35, .55, -Math.cos(p.a)); front.position.set(-Math.sin(p.a) - .3, 1, Math.cos(p.a));
       for (const j of jumps) j.ring.children.forEach((m, i) => m.scale.setScalar(1 + .012 * Math.sin(time * 5 + i * 2)));
       // далёкая молния, не чаще раза в шесть секунд
-      if (storm && !calm) { wait -= dt; if (wait < 0) { flash = 1; wait = 6 + rnd() * 9; } flash *= Math.exp(-dt * 3.2); air.flash.value = flash; }
+      if (storm && settings.calm) flash = air.flash.value = 0;
+      else if (storm) { wait -= dt; if (wait < 0) { flash = 1; wait = 6 + rnd() * 9; } flash *= Math.exp(-dt * 3.2); air.flash.value = flash; }
     },
   };
 }

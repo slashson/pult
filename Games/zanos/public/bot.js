@@ -1,6 +1,6 @@
 // Водитель-компьютер. Видит дорогу с опозданием, рука дрожит, жадничает и ошибается, как человек. Правила для него те же.
 import { DRIVE, DRIFT, AIR } from './numbers.js';
-import { clamp } from './rules.js';
+import { clamp, pull } from './rules.js';
 
 // Имя, характер и цвет соперников. skill от 0 до 1, greed: насколько тянет занос до последнего.
 export const ROBOTS = [
@@ -8,20 +8,30 @@ export const ROBOTS = [
   { name: 'Искра', skill: .5, greed: .5 },
   { name: 'Шайба', skill: .2, greed: .95 },
 ];
-// Сила трёх соперников для того, кто играет один. Первое место поднимает на ступень, последнее опускает.
-export const LEVELS = [[-.3, -.24, -.42], [-.15, -.08, -.28], [0, .07, -.15], [.12, .2, 0], [.24, .34, .12], [.4, .5, .26], [.6, .74, .42]];
+// Сила трёх соперников для того, кто играет один: ступени от самых слабых до сильных
+export const LEVELS = [[-.3, -.24, -.42], [-.15, -.08, -.28], [0, .07, -.15], [.12, .2, 0], [.24, .34, .12], [.4, .5, .26], [.6, .74, .42], [.8, .95, .6]];
+// Какая ступень дальше. from: с какой началась партия, выше двух ступеней за партию не поднимаем. scores: очки партии, первый человек.
+// Посреди партии меняем, только если кто-то разгромлен, а после неё смотрим на место.
+export function next(level, from, [me, ...others], last) {
+  const best = Math.max(...others), above = others.filter(s => s > me).length,
+    step = last ? me > 1.35 * best ? 2 : me > 1.08 * best ? 1 : above > 1 ? -1 : 0 : me > 1.5 * best ? 1 : me < .7 * best ? -1 : 0;
+  return clamp(level + step, 0, Math.min(LEVELS.length - 1, from + 2));
+}
 
 export class Driver {
   #past = []; #at = 0; #x = 0; #wander = 0; #aim = 0; #aimFor = 0; #rest = 0; #stay = 9; #late = 0; #plan = 0; #slip = 0;
   #turns = 0; #was = ''; #hold = false; #since = 0; #error = 0;
   constructor({ skill = .5, greed = .6 }, rnd) {
-    this.rnd = rnd; this.skill = skill;
+    this.rnd = rnd; this.greed = greed; this.train(skill);
+    this.lead = 0;                            // на сколько раньше отпускает руль в воздухе, зная свою медлительность
+  }
+  train(skill) {
+    this.skill = skill;
     this.delay = .34 - .2 * skill;            // на столько секунд опаздывают глаза и рука
     this.noise = .2 - .15 * skill;            // насколько неровно держит руль
     this.hand = 4 + 5 * skill;                // как быстро поворачивает
-    this.greed = greed; this.love = .5 + .5 * skill; // как часто вообще решается на занос
+    this.love = .5 + .5 * skill;              // как часто вообще решается на занос
     this.blur = 1.7 - 1.2 * skill;            // на столько метров ошибается, где край
-    this.lead = 0;                            // на сколько раньше отпускает руль в воздухе, зная свою медлительность
   }
   think(car, game, dt) { const { x, hold } = this.act(car, game, dt); car.input.x = x; car.input.hold = hold; }
 
@@ -35,8 +45,9 @@ export class Driver {
       later = (look(1) + look(1.35)) / 2;
     this.#wander += (-this.#wander * 1.6 + (rnd() - .5) * 26 * this.noise) * dt; // рука уводит то туда, то сюда
     // Близко впереди чужая машина: объезжает, а не упирается ей в спину
-    const ahead = game.cars.find(c => c !== car && c.mode === 'road' && c.s - car.s > 1.5 && c.s - car.s < 11 && Math.abs(c.d - car.d) < 3);
-    let pass = null; if (ahead) { const way = Math.sign(car.d - ahead.d) || 1; pass = ahead.d + way * 3.4; if (Math.abs(pass) > lim - 1.2) pass = ahead.d - way * 3.4; }
+    let ahead = null, pass = null;
+    for (const c of game.cars) if (c !== car && c.mode === 'road' && c.s - car.s > 1.5 && c.s - car.s < 11 && Math.abs(c.d - car.d) < 3 && !(ahead?.s < c.s)) ahead = c;
+    if (ahead) { const way = Math.sign(car.d - ahead.d) || 1; pass = ahead.d + way * 3.4; if (Math.abs(pass) > lim - 1.2) pass = ahead.d - way * 3.4; }
     let x = 0, hold = this.#hold; this.#rest -= dt; this.#aimFor -= dt; this.#since += dt; // палец помнит сам: до машины нажатие доходит не сразу
 
     if (car.mode === 'air') { // крутит, пока успевает, и отпускает перед землёй
@@ -50,12 +61,13 @@ export class Driver {
     else if (hold) {
       const side = car.side || Math.sign(soon) || 1, turning = Math.abs(now) > .004 && Math.sign(now) === side,
         chain = Math.abs(later) > .006 && Math.sign(later) !== side && this.skill > .45;
-      const throwOut = now * car.v * car.v * DRIFT.carry * (1 + seen.heat * DRIFT.heat), line = side * lim * (.12 + .4 * this.skill) + this.#aim * .3,
+      const throwOut = now * car.v * car.v * pull(seen.heat), line = side * lim * (.12 + .4 * this.skill) + this.#aim * .3,
         aim = pass === null ? line : (line + pass) / 2;
-      x = (clamp((aim - seen.d) * .95, -7, 7) + throwOut) / DRIFT.steer; const need = x * side;
-      if (Math.abs(x) < .25 && turning) x = side * .3;
+      x = (clamp((aim - seen.d) * .95, -7, 7) + throwOut) / DRIFT.steer; const need = x * side; // столько наклона держит его на своей линии
+      if (turning) x = side * Math.max(need, .25 + .65 * this.skill); // смелый кладёт машину сильнее: так дороже
       this.#late -= dt;
-      const enough = !turning && Math.abs(soon) < .005 || need > .8 + this.greed * .35 || seen.room < 2.6 - this.greed * 1.7 || this.#since > this.#plan;
+      const out = lim + seen.d * side, // сколько осталось до наружного края: внутрь не упадёт, там руль сам слабеет
+        enough = !turning && Math.abs(soon) < .005 || need > .8 + this.greed * .35 || out < 2.6 - this.greed * 1.7 || this.#since > this.#plan;
       if (this.#late > 0 && this.#slip) x = this.#x; // зазевался: руль застыл, палец на кнопке
       else if (enough && chain && !turning && car.leg > .6) x = -side * .8; // перекладка в следующий поворот
       else if (enough && this.#late < 0) this.#late = this.#slip ? this.#slip : .02 + rnd() * this.delay * .6;

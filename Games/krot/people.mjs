@@ -8,20 +8,22 @@ export function random(seed) { // повторяемая случайность:
 export const normal = rnd => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(TURN * rnd());
 
 /* ---------- руки ---------- */
-// wits: 0 растяпа, 1 обычный, 2 внимательный. sly про крота: -1 тихоня, 0 вредит наугад, 1 осторожный, 2 хитрый, у честных null. slow: во сколько раз медленнее обычного
-export function hands(id, rnd, wits, sly = null, slow = 1) {
-  return { id, rnd, wits, sly, slow, goal: null, think: rnd() * .8, a: rnd() * TURN, speed: (.95 + rnd() * .7) / slow, r: .55 + rnd() * .35, wrong: 0, cart: 0, harm: false, flee: 0, out: { x: 0, y: 0, touching: false }, beat: 0, alone: 0 };
+// wits: 0 растяпа, 1 обычный, 2 внимательный. sly про крота: -1 тихоня, 0 вредит наугад, 1 осторожный, 2 хитрый, у честных null. slow: во сколько раз медленнее обычного. aim: план, на который поглядывает крот
+export function hands(id, rnd, wits, sly = null, slow = 1, aim = 0) {
+  return { id, rnd, wits, sly, slow, aim, goal: null, think: rnd() * .8, a: rnd() * TURN, speed: (.95 + rnd() * .7) / slow, r: .55 + rnd() * .35, wrong: 0, late: 0, sign: 0, cart: 0, harm: false, flee: 0, out: { x: 0, y: 0, touching: false }, beat: 0, alone: 0 };
 }
 const others = (w, l, b) => w.miners.filter(m => m.id !== b.id && (m.winch === l.i || m.goal === l.i)).length;
-// Крот решает у каждой вагонетки один раз, портить ли её
+// Крот решает у каждой вагонетки один раз, портить ли её. Осторожный и хитрый поглядывают на план: если он и так срывается, лишний раз не рискуют
+const SHARE = [2 / 7, 2 / 7, 3 / 7]; // какая часть кристаллов приходится на смену: в последней половина вагонеток вдвое дороже
 function plan(w, l, b) {
   const n = others(w, l, b), { rnd } = b, soot = id => w.miners.find(m => m.id === id)?.soot ?? 0;
   if (b.sly < 0) return false;
-  if (b.sly === 0) return rnd() < .3;           // как попало
-  if (b.sly === 1) return n > 0 && rnd() < .28; // хотя бы не в одиночку
+  if (b.sly === 0) return rnd() < .3; // как попало
+  const pace = SHARE.slice(0, w.round - 1).reduce((a, x) => a + x, 0) + SHARE[w.round - 1] * w.time / (w.time + w.left), need = w.crystals > b.aim * pace - 1.5; // бригада пока успевает
+  if (b.sly === 1) return n > 0 && rnd() < (need ? .4 : .08); // хотя бы не в одиночку
+  if (w.dark) return n > 0 && rnd() < (need ? .85 : .3);      // хитрый любит темноту и компанию и следит, чтобы не быть грязнее всех
   const top = Math.max(0, ...w.miners.filter(m => m.id !== b.id && !b.clean?.has(m.id)).map(m => m.soot));
-  if (w.dark) return n > 0 && rnd() < .85;      // хитрый любит темноту и компанию и следит, чтобы не быть грязнее всех
-  return n > 1 ? rnd() < .5 : n > 0 && soot(b.id) < top && rnd() < .45;
+  return rnd() < (need ? .6 : .1) && (n > 1 || n > 0 && soot(b.id) <= top);
 }
 export function drive(w, b, dt) {
   const m = w.miners.find(m => m.id === b.id), { rnd } = b; if (!m) return b.out;
@@ -43,35 +45,46 @@ export function drive(w, b, dt) {
   if (at !== goal || !goal.cart) return b.out = { x: 0, y: 0, touching: true };
   const { cart } = goal;
   if (b.cart !== cart.n) { // новая вагонетка: смотрит на стрелку, иногда путает
-    b.cart = cart.n; b.wrong = rnd() < [.3, .14, .06][b.wits] ? .5 + rnd() * 1.6 : 0; b.harm = b.sly !== null && plan(w, goal, b); b.hold = .4 + rnd() * 2.5;
+    b.cart = cart.n; b.wrong = rnd() < [.3, .14, .06][b.wits] ? .5 + rnd() * 1.6 : 0; b.harm = b.sly !== null && plan(w, goal, b); b.hold = .4 + rnd() * 2.5; b.done = 0; b.enough = 2.2 + rnd() * .7;
   }
-  let dir = cart.dir;
+  // Стрелка сменилась на ходу: рука поворачивает не сразу
+  if (b.sign !== cart.dir * cart.n) { if (Math.abs(b.sign) === cart.n) b.late = [.9, .55, .35][b.wits] * (.5 + rnd() * 1.6) * b.slow; b.sign = cart.dir * cart.n; }
+  let dir = cart.dir; if (b.late > 0) { b.late -= b.beat; dir = -dir; }
   if (b.wrong > 0) { b.wrong -= b.beat; dir = -dir; }
   if (b.harm && (b.hold -= b.beat) < 0) {
-    if ((cart.back.get(b.id)?.turns ?? 0) < 2.8) dir = -dir;
-    else { b.harm = false; if (rnd() < [.1, .25, others(w, goal, b) > 1 ? .6 : .3][b.sly]) { b.flee = 2; b.think = 0; } } // испортил и убегает к другой лебёдке
+    if ((b.done += b.speed * b.beat) < b.enough) dir = -dir; // считает свои обороты сам: лопнет ли цепь и когда, он не знает
+    else { b.harm = false; if (rnd() < [.1, .5, others(w, goal, b) > 1 ? .8 : .5][b.sly]) { b.flee = 2; b.think = 0; } } // испортил и убегает к другой лебёдке
   }
   b.a += dir * b.speed * TURN * b.beat;
   const x = -b.r + b.r * Math.cos(b.a), y = b.r * Math.sin(b.a), far = Math.max(1, Math.hypot(x, y)); // палец лёг на край круга, а не в середину
   return b.out = { x: x / far, y: y / far, touching: true };
 }
 
-/* ---------- глаза: кто заметил, что от лебёдки ушли прямо перед обрывом ---------- */
-export function witness(bots, snap, rnd) {
-  for (const b of bots) for (const id of snap.gone) if (id !== b.id && rnd() < (snap.ids.includes(b.id) ? [.25, .6, .9] : [.03, .12, .3])[b.wits]) (b.saw ??= new Map()).set(id, (b.saw.get(id) ?? 0) + 1);
+/* ---------- глаза: кто заметил, что от лебёдки отошли прямо перед обрывом ---------- */
+// Рассказы копятся в общем списке: { by: кто говорит, id: про кого, cart, round }
+export function witness(saw, bots, snap, rnd) {
+  const crowd = Math.min(1, 2.5 / (snap.ids.length + snap.gone.length || 1)); // в толпе уследить труднее
+  for (const b of bots) for (const id of snap.gone) {
+    if (id === b.id || rnd() >= (snap.ids.includes(b.id) ? [.15, .35, .6] : [.02, .06, .15])[b.wits] * crowd) continue;
+    const near = [...snap.ids, ...snap.gone].filter(p => p !== b.id), who = rnd() < [.3, .2, .1][b.wits] ? near[Math.floor(rnd() * near.length)] : id; // а иногда путают, кто именно
+    saw.push({ by: b.id, id: who, cart: snap.cart, round: snap.round });
+  }
+  const mole = bots.find(b => b.sly !== null), list = bots.filter(b => b !== mole); // крот тоже рассказывает, но про честных
+  if (mole && list.length && rnd() < .3) saw.push({ by: mole.id, id: list[Math.floor(rnd() * list.length)].id, cart: snap.cart, round: snap.round });
 }
 
 /* ---------- голова ---------- */
-// people: все, clean: кого уже проверили. Возвращает id, NOBODY или null (промолчал)
-export function vote(b, { people, clean, snaps, loads, last, bots }) {
+// people: все, clean: кого уже проверили, saw: рассказы. Возвращает id, NOBODY или null (промолчал)
+export function vote(b, { people, clean, snaps, saw, last }) {
   const { rnd, id } = b, list = people.filter(p => p !== id && !clean.has(p)); if (!list.length) return null;
-  const best = score => list.map(p => [p, score(p)]).sort((a, b) => b[1] - a[1]), seen = snaps.filter(s => !s.dark), count = p => seen.filter(s => s.ids.includes(p)).length;
-  // Очевидцы рассказывают вслух. Верят им наполовину: крот тоже рассказывает
-  const told = p => bots.reduce((sum, o) => sum + (o.id === p ? 0 : (o.saw?.get(p) ?? 0) * (o.id === id ? 1 : o.sly === null ? .35 : 0)), 0);
+  const best = score => list.map(p => [p, score(p)]).sort((a, b) => b[1] - a[1]), count = p => snaps.filter(s => !s.dark && s.ids.includes(p)).length;
+  // Чужим рассказам верят наполовину: крот тоже рассказывает. Два очевидца одного обрыва убедительнее одного
+  const told = p => { const by = new Map(); for (const t of saw) if (t.id === p && t.by !== p) by.set(t.cart, Math.min(1, (by.get(t.cart) ?? 0) + (t.by === id ? 1 : .5))); return [...by.values()].reduce((sum, x) => sum + x, 0); };
   if (b.sly !== null) return best(p => (b.sly > 0 ? count(p) : 0) + rnd() * .5)[0][0]; // крот поддакивает большинству
   if (b.wits === 0) return !last && rnd() < .35 ? NOBODY : best(() => rnd())[0][0];
-  if (b.wits === 1) { const top = best(p => count(p) + told(p) * .7 + normal(rnd) * .8); return !last && top[0][1] < 1.8 ? NOBODY : top[0][0]; }
-  // Внимательный прикидывает, насколько каждый обрыв вероятнее, если крот этот человек, и помнит, что вагонетки поднимались и при нём
-  const top = best(p => count(p) * Math.log(1.9) + (loads.get(p) ?? 0) * Math.log(.85) + Math.min(3, told(p)) * Math.log(3) + normal(rnd) * .45), sum = top.reduce((s, [, v]) => s + Math.exp(v), 0);
-  return !last && Math.exp(top[0][1]) / sum < .34 ? NOBODY : top[0][0];
+  if (b.wits === 1) { const top = best(p => count(p) + told(p) * .7 + normal(rnd) * .8); return !last && top[0][1] < 1.3 ? NOBODY : top[0][0]; }
+  // Внимательный прикидывает, насколько каждая улика вероятнее, если крот этот человек: веса сняты со сыгранных партий
+  const top = best(p => count(p) * CLUE.soot + told(p) * CLUE.told + normal(rnd) * .3), sum = top.reduce((s, [, v]) => s + Math.exp(v), 0);
+  return !last && Math.exp(top[0][1]) / sum < 1.6 / list.length ? NOBODY : top[0][0];
 }
+const CLUE = { soot: .4, told: 1.1 };

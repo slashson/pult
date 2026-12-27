@@ -11,52 +11,62 @@ export function random(seed) {
   };
 }
 
-// Трассы партии по порядку. plan: из чего собрана дорога. Знак «!» значит, что снаружи поворота нет отбойника и можно улететь.
+// Трассы партии по порядку. plan: из чего собрана дорога, порядок в каждой партии новый, только первый поворот всегда первый.
+// Знак «!» значит, что снаружи поворота нет отбойника и можно улететь.
 // look: цвета для картинки. Набережная повторяет обложку, остальные две из того же ночного города.
 export const THEMES = [
   { id: 'quay', name: 'Набережная', width: 16.5, tight: 1.12,
-    plan: ['bend', 'cones', 'bend', 'snake', 'jump', 'bend!', 'cones', 'snake!', 'bend', 'hook!'],
+    plan: ['bend', 'cones', 'bend', 'snake', 'jump', 'bend!', 'cones', 'snake!', 'hook', 'bend', 'hook!'],
     look: { top: '#1a0f2b', mid: '#532263', low: '#a23fae', lamp: '#ffc36a', asphalt: '#2a1b30', water: '#0c0716', wall: '#1a1024', city: '#14111d',
       lit: ['#ffd27a', '#6fe3f0'], shade: [.98, .92, 1.08], tint: [1.05, 1, .97] } },
   { id: 'port', name: 'Ночной порт', width: 15.5, tight: 1,
-    plan: ['bend', 'cones', 'snake!', 'bend!', 'jump', 'hook', 'snake!', 'cones', 'bend!', 'snake', 'hook!'],
+    plan: ['bend', 'cones', 'snake!', 'bend!', 'jump', 'hook', 'snake!', 'cones', 'bend!', 'snake', 'bend', 'hook!'],
     look: { top: '#070b22', mid: '#22306f', low: '#c9623f', lamp: '#ff9d48', asphalt: '#1d2136', water: '#050a18', wall: '#12152a', city: '#0e101f',
       lit: ['#ffb765', '#8fd0ff'], shade: [.92, .97, 1.1], tint: [1.06, 1, .93] } },
   { id: 'storm', name: 'Ливень', width: 15.5, tight: .93,
-    plan: ['bend!', 'snake!', 'cones', 'hook!', 'jump', 'snake!', 'bend!', 'jump', 'hook!', 'snake', 'bend!'],
+    plan: ['bend!', 'snake!', 'cones', 'hook!', 'jump', 'snake!', 'bend!', 'jump', 'hook!', 'snake', 'cones', 'bend!'],
     look: { top: '#070716', mid: '#241a56', low: '#8a2f86', lamp: '#cfeaff', shine: .42, asphalt: '#1b1b30', water: '#060614', wall: '#131228',
       city: '#0f0e1e', lit: ['#ff86c8', '#6ff0ff'], shade: [.95, .94, 1.1], tint: [1.02, .99, 1.02] } },
 ];
 
+// Конусы и трамплин подряд не ставим: это длинные прямые, а едут сюда ради поворотов
+function order([first, ...rest], rnd) {
+  const flat = step => step === 'cones' || step === 'jump';
+  for (;;) {
+    for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+    if (!rest.some((step, i) => flat(step) && (flat(rest[i + 1] ?? 'jump')))) return [first, ...rest]; // и в самом конце тоже
+  }
+}
+
 export function buildTrack(theme, seed) {
-  const rnd = random(seed), range = (a, b) => a + (b - a) * rnd(), pieces = [], ramps = [], cones = [];
+  const rnd = random(seed), range = (a, b) => a + (b - a) * rnd(), pieces = [], turns = [], ramps = [], cones = [];
   let head = 0, last = rnd() < .5 ? 1 : -1, s = 0;
   const straight = len => { pieces.push({ len, k: 0 }); s += len; };
   const arc = (deg, radius, rail) => {
     const fits = sign => Math.abs(head + sign * deg) <= LIMIT;
     let sign = rnd() < .8 ? -last : last; if (!fits(sign)) sign = -sign;
     const room = Math.max(24, LIMIT - sign * head); deg = Math.min(deg, room); // в одну сторону уже не помещается: дуга короче
-    const len = deg * RAD * radius * theme.tight; head += sign * deg; last = sign;
+    const len = deg * RAD * radius * theme.tight; head += sign * deg; last = sign; turns.push({ s, len });
     pieces.push({ len, k: sign * deg * RAD / len, rail, bend: true }); s += len;
   };
-  // Горка конусов стоит как кегли: 1, 2, 3
+  // Горка конусов стоит как кегли: 1, 2, 3. Первый: head
   const pins = (at, d) => {
     const group = cones.reduce((n, c) => Math.max(n, c.group + 1), 0);
-    for (let row = 0; row < 3; row++) for (let i = 0; i <= row; i++) cones.push({ s: at + row * 1.5, d: d + (i - row / 2) * 1.5, group });
+    for (let row = 0; row < 3; row++) for (let i = 0; i <= row; i++) cones.push({ s: at + row * 1.5, d: d + (i - row / 2) * 1.5, group, head: !row });
   };
   const figure = {
-    bend: rail => { arc(range(70, 105), range(74, 96), rail); straight(range(34, 56)); },
-    hook: rail => { arc(range(115, 145), range(56, 64), rail); straight(range(40, 60)); },
-    snake: rail => { const n = rnd() < .5 ? 2 : 3; for (let i = 0; i < n; i++) arc(range(52, 74), range(60, 74), rail); straight(range(34, 50)); },
+    bend: rail => { arc(range(70, 105), range(74, 96), rail); straight(range(26, 44)); },
+    hook: rail => { arc(range(115, 145), range(56, 64), rail); straight(range(30, 46)); },
+    snake: rail => { const n = rnd() < .5 ? 2 : 3; for (let i = 0; i < n; i++) arc(range(52, 74), range(60, 74), rail); straight(range(26, 40)); },
     cones: () => {
-      const side = rnd() < .5 ? -1 : 1, lane = theme.width * .28; straight(26); pins(s, side * lane); straight(30);
-      pins(s, rnd() < .5 ? 0 : -side * lane); straight(30); if (rnd() < .6) pins(s, side * lane * .6); straight(30);
+      const side = rnd() < .5 ? -1 : 1, lane = theme.width * .28; straight(22); pins(s, side * lane); straight(28);
+      pins(s, rnd() < .5 ? 0 : -side * lane); straight(28); if (rnd() < .6) pins(s, side * lane * .6); straight(24);
     },
-    jump: () => { straight(46); ramps.push({ s, len: 10, high: 1.7 }); straight(124); },
+    jump: () => { straight(40); ramps.push({ s, len: 10, high: 1.7 }); straight(92); },
   };
-  straight(118);
-  for (const step of theme.plan) figure[step.replace('!', '')](!step.endsWith('!'));
-  straight(120);
+  straight(88);
+  for (const step of order(theme.plan, rnd)) figure[step.replace('!', '')](!step.endsWith('!'));
+  straight(76);
   const finish = Math.round(s), count = Math.ceil((finish + AFTER - FROM) / STEP) + 1;
 
   // Кривизна: сначала ступеньками, потом сглаживаем, чтобы поворот начинался плавно
@@ -80,7 +90,7 @@ export function buildTrack(theme, seed) {
 
   const point = { x: 0, z: 0, a: 0, k: 0 };
   const track = {
-    theme, seed, finish, count, k, x, z, a, left, right, ramps, cones, width: theme.width, half: theme.width / 2,
+    theme, seed, finish, count, k, x, z, a, left, right, turns, ramps, cones, width: theme.width, half: theme.width / 2,
     end: FROM + (count - 1) * STEP, index,
     at(v, out = point) {
       const f = Math.max(0, Math.min(count - 1.001, (v - FROM) / STEP)), i = Math.floor(f), t = f - i, u = 1 - t;

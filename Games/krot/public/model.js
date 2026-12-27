@@ -9,6 +9,8 @@ export const spring = u => u <= 0 ? 0 : u >= 1 ? 1 : 1 - Math.cos(u * Math.PI * 
 // Повторяемая случайность для картинки: мир у всех партий один и тот же
 export const dice = seed => () => { seed = seed + 0x6d2b79f5 | 0; let x = Math.imul(seed ^ seed >>> 15, 1 | seed); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };
 
+export const mood = { calm: false }; // просили меньше движения. Настройку могут переключить посреди партии, поэтому её читают каждый кадр
+
 /* ---------- шум ---------- */
 const hash = (x, y, z) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1274126177) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 export function noise(x, y, z) {
@@ -19,7 +21,7 @@ export const layers = (x, y, z, n = 4) => { let sum = 0, power = .5; for (let i 
 
 /* ---------- формы ---------- */
 const forms = new Map(), form = (key, make) => { if (!forms.has(key)) forms.set(key, make()); return forms.get(key); };
-export const shapes = {
+const shapes = {
   ball: (n = 22) => form(`b${n}`, () => new T.SphereGeometry(1, n, Math.round(n * .7))),
   dome: (n = 28) => form(`d${n}`, () => new T.SphereGeometry(1, n, 12, 0, TAU, 0, Math.PI / 2)),
   box: r => r ? form(`x${r}`, () => new RoundedBoxGeometry(1, 1, 1, 2, r)) : form('x', () => new T.BoxGeometry()),
@@ -80,7 +82,7 @@ export function clayWith(extra = {}) {
     s.fragmentShader = `varying vec3 vSurf;varying vec3 vOwn;uniform float soot,glowing;${SOOT}\n${s.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\nfloat dirt=0.;if(soot>.01){dirt=smoothstep(.66-soot*.5,.72-soot*.46,sn(vOwn*6.5+3.)*.72+sn(vOwn*19.)*.28)*min(1.,soot*4.)*(1.-step(.25,vSurf.z));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.01,.012),dirt*.94);}')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(vSurf.x,.95,dirt);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.y*(1.-dirt);')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*vSurf.z*glowing;')}`;
+      .replace('#include <emissivemap_fragment>', `vec3 side=normalize(normal);float facet=.42+.95*clamp(dot(side,vec3(-.42,.66,.62)),0.,1.)+.5*pow(1.-abs(side.z),3.);totalEmissiveRadiance+=diffuseColor.rgb*vSurf.z*glowing*facet;`)}`; // светится не ровно, а гранями: иначе кристаллы плоские
   };
   return m;
 }

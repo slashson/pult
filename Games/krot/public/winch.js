@@ -1,5 +1,5 @@
 // Лебёдка: козлы, большая шестерня со стрелкой, рукояти, цепь и вагонетка.
-import { T, TAU, clamp, smooth, spring, ease, mix, Part, part, put, group, glow, texture, plane, clayWith } from './model.js';
+import { T, TAU, clamp, smooth, spring, ease, mix, Part, part, put, group, glow, texture, plane, clayWith, mood } from './model.js';
 import { crystal, LAVA } from './cave.js';
 import { SLOTS } from './shift.js';
 
@@ -23,10 +23,13 @@ function arrow() {
   const arcs = grow => [0, Math.PI].map(t => make(1.06, .075 + grow, .235 + grow * 1.5, t + 1.2 + grow, t - .85 - grow * .4, .42 + grow * 1.6));
   return arrowShape = { face: new T.ShapeGeometry(arcs(0), 20), edge: new T.ShapeGeometry(arcs(.05), 20) };
 }
-const plate = number => texture((c, w) => {
+const plate = letter => texture((c, w) => {
   c.fillStyle = '#1a1207'; c.beginPath(); c.arc(w / 2, w / 2, w * .5, 0, TAU); c.fill(); c.fillStyle = '#ffd95a'; c.beginPath(); c.arc(w / 2, w / 2, w * .455, 0, TAU); c.fill(); c.strokeStyle = '#1a1207'; c.lineWidth = w * .035; c.beginPath(); c.arc(w / 2, w / 2, w * .4, 0, TAU); c.stroke();
-  c.fillStyle = '#1a1207'; c.font = `800 ${w * .56}px Unbounded, "Arial Black", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(number, w / 2, w * .53);
+  c.fillStyle = '#1a1207'; c.font = `800 ${w * .56}px Unbounded, "Arial Black", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(letter, w / 2, w * .53);
 }, 256);
+// Тёмная обводка: на огненной лаве без неё тонут и вагонетка, и золото
+const outline = (mesh, k) => { const m = new T.MeshBasicMaterial({ color: 0x120604, side: T.BackSide }); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed=position+normal*${k};`); }; return new T.Mesh(mesh.geometry, m); };
+const twice = () => texture((c, w) => { c.fillStyle = '#160a04'; c.beginPath(); c.arc(w / 2, w / 2, w * .5, 0, TAU); c.fill(); c.fillStyle = '#ffd23a'; c.beginPath(); c.arc(w / 2, w / 2, w * .43, 0, TAU); c.fill(); c.fillStyle = '#160a04'; c.font = `800 ${w * .42}px Unbounded, "Arial Black", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('×2', w / 2, w * .53); }, 192);
 
 function frame(p) {
   for (const s of [-1, 1]) {
@@ -51,24 +54,24 @@ const wheel = () => part(p => {
 // Вагонетка и груз. Кристаллы светятся: холодные обычные, жёлтые золотые
 function cartRig(root) {
   const g = group(root), body = part(p => {
-    const steel = { shine: .5, metal: .7 }; p.add(new T.CylinderGeometry(.66, .47, .56, 4, 1, true, Math.PI / 4), 0x6d7483, [0, 0, 0], [1, 1, .8], undefined, steel); p.add(new T.CylinderGeometry(.6, .44, .5, 4, 1, true, Math.PI / 4).scale(-1, 1, 1), 0x20222b, [0, .02, 0], [1, 1, .8], undefined, { shine: .9 });
+    const steel = { shine: .5, metal: .7 }; p.add(new T.CylinderGeometry(.66, .47, .56, 4, 1, true, Math.PI / 4), 0x3f6fa8, [0, 0, 0], [1, 1, .8], undefined, { shine: .45, metal: .2, glow: .22 }); p.add(new T.CylinderGeometry(.6, .44, .5, 4, 1, true, Math.PI / 4).scale(-1, 1, 1), 0x20222b, [0, .02, 0], [1, 1, .8], undefined, { shine: .9 });
     p.box(0x3b3f4c, [0, -.27, 0], [.66, .06, .53], .02, undefined, steel);
     for (const s of [-1, 1]) { p.box(0xd9912e, [0, .28, s * .375], [1.02, .09, .07], .025, undefined, { shine: .42, metal: .5 }); p.box(0xd9912e, [s * .475, .28, 0], [.07, .09, .8], .025, undefined, { shine: .42, metal: .5 }); for (const x of [-.24, .24]) { p.tube(0x23252e, [x, -.36, s * .27], .13, .13, .08, [Math.PI / 2, 0, 0], steel, 16); p.ball(BRASS, [x, -.36, s * .315], .04, undefined, steel, 8); } }
     for (const [x, z] of [[-.46, .36], [.46, .36], [-.46, -.36], [.46, -.36]]) p.rod(DARK, [x, .3, z], [0, .86, 0], .022, metal, 6); p.hoop(DARK, [0, .9, 0], .075, .025, undefined, metal);
-  }); g.add(body);
+  }); g.add(body, outline(body, .035));
   const stones = (colors, power) => part(p => { for (let i = 0; i < 11; i++) { const a = i * 2.4, r = i ? .1 + (i % 4) * .085 : 0, s = .1 + (i * 7 % 5) * .022; p.add(crystal(), colors[i % colors.length], [Math.cos(a) * r, .3 + (i % 3) * .05 + (i ? 0 : .12), Math.sin(a) * r * .75], [s, s * 2, s], [(i % 5 - 2) * .22, a, -Math.cos(a) * r * 2.3], { shine: .15, metal: .1, glow: power }); } }, undefined, false);
-  const cold = stones([0x38dcff, 0x59a8ff, 0x7df0ff], 1.9), warm = stones([0xffc22e, 0xffe27a, 0xffa51f], 1.8), halo = { cold: glow(0x3cc9ff, 2.3, .42), warm: glow(0xffb52e, 2.6, .5) }; g.add(cold, warm); put(g, halo.cold, 0, .42, .2); put(g, halo.warm, 0, .42, .2);
-  return { g, stones: on => { cold.scale.setScalar(on || .001); warm.scale.setScalar(on || .001); }, kind(gold) { cold.visible = halo.cold.visible = !gold; warm.visible = halo.warm.visible = gold; }, halo };
+  const cold = stones([0x38dcff, 0x59a8ff, 0x7df0ff], 1.9), warm = stones([0xffc22e, 0xffe27a, 0xffa51f], 1.8), halo = { cold: glow(0x3cc9ff, 2.3, .42), warm: glow(0xffe08a, 2.6, .42) }, badge = new T.Mesh(plane(), new T.MeshBasicMaterial({ map: twice(), transparent: true })); badge.scale.setScalar(.62); put(g, badge, 0, -.02, .56); cold.add(outline(cold, .03)); warm.add(outline(warm, .045)); g.add(cold, warm); put(g, halo.cold, 0, .42, .2); put(g, halo.warm, 0, .42, .2);
+  return { g, stones: on => { cold.scale.setScalar(on || .001); warm.scale.setScalar(on || .001); }, kind(gold) { cold.visible = halo.cold.visible = !gold; warm.visible = halo.warm.visible = badge.visible = gold; }, halo };
 }
 
-export function winch(scene, x, number, chains, fx) {
-  const root = group(scene, x), low = group(root); root.add(part(frame)); low.add(part(stands));
+export function winch(scene, x, letter, chains, fx) {
+  const root = group(scene, x), low = group(root); root.add(part(frame)); low.add(part(stands)); const lid = part(p => { for (const at of [-.46, 0, .46]) p.box(0x7c4a28, [at, -.09, .13], [.43, .15, 1.62], .03, undefined, wood); }); root.add(lid); // крышка люка: на развязке бригада стоит на ней
   const big = group(root, 0, GEAR, -.06), disc = part(p => { p.add(gear(), 0xa6763a, [0, 0, 0], 1, undefined, { shine: .4, metal: .75 }); p.tube(DARK, [0, 0, .1], .2, .2, .14, [Math.PI / 2, 0, 0], metal, 20); for (let i = 0; i < 5; i++) p.ball(0xe5b768, [Math.cos(i * TAU / 5) * .14, Math.sin(i * TAU / 5) * .14, .175], .028, undefined, metal, 8); }); big.add(disc);
   // Стрелка: в какую сторону крутить. Светится сильнее всего на экране: на неё смотрят каждую секунду
   const sign = group(root, 0, GEAR, .24), face = new T.Mesh(arrow().face, new T.MeshBasicMaterial({ color: new T.Color(1.7, 1.15, .16), transparent: true, side: T.DoubleSide })), edge = new T.Mesh(arrow().edge, new T.MeshBasicMaterial({ color: 0x140a04, transparent: true, side: T.DoubleSide })); edge.position.z = -.02; sign.add(edge, face); face.renderOrder = 3; edge.renderOrder = 2;
-  const name = new T.Mesh(plane(), new T.MeshBasicMaterial({ map: plate(number), transparent: true })); name.scale.setScalar(.78); name.renderOrder = 4; put(root, name, 0, GEAR, .3); // номер в середине шестерни, стрелка бежит вокруг него
+  const name = new T.Mesh(plane(), new T.MeshBasicMaterial({ map: plate(letter), transparent: true })); name.scale.setScalar(.78); name.renderOrder = 4; put(root, name, 0, GEAR, .3); // буква в середине шестерни, стрелка бежит вокруг неё
   const wheels = SLOTS.map(at => { const w = wheel(); put(low, w, at - Math.sign(at) * WHEEL.dx, WHEEL.y, WHEEL.z); return w; }), cart = cartRig(root), spin = [0, 0, 0, 0], seen = [0, 0, 0, 0]; cart.g.visible = false;
-  const state = { mode: 'none', t: 0, y: LOW, from: LOW, v: 0, dir: 1, arrow: 0, turn: 0, gold: false, tilt: 0, whip: 0, shake: 0, sway: 0, down: 0 };
+  const state = { mode: 'none', t: 0, y: LOW, from: LOW, v: 0, dir: 1, side: 1, alarm: 0, arrow: 0, turn: 0, gold: false, tilt: 0, whip: 0, shake: 0, sway: 0, down: 0 };
 
   return {
     root, state, sign,
@@ -76,11 +79,12 @@ export function winch(scene, x, number, chains, fx) {
     event(e) {
       if (e.type === 'load') { Object.assign(state, { mode: 'unload', t: 0 }); }
       if (e.type === 'snap') { Object.assign(state, { mode: 'fall', t: 0, from: state.y, v: 0, whip: 1, tilt: (e.winch % 2 ? 1 : -1) * 2.2 }); }
-      if (e.type === 'hook') { Object.assign(state, { mode: 'lift', t: 0 }); }
+      if (e.type === 'hook') { Object.assign(state, { mode: 'lift', t: 0, alarm: 0 }); }
+      if (e.type === 'flip') state.alarm = 1; // стрелка переворачивается и на миг раскаляется
     },
     // l: лебёдка из правил, people: кто за какой рукоятью (turned у каждого), back: в повторе показываем, кто крутит не туда
-    update(dt, l, people, { calm, back = null, quiet = false } = {}) {
-      const s = state, c = l.cart; s.t += dt; name.visible = !quiet; s.down = quiet ? 1 : s.down * (1 - ease(dt, .16)); low.visible = s.down < .98; low.scale.y = Math.max(.01, 1 - s.down);
+    update(dt, l, people, { back = null, quiet = false } = {}) {
+      const s = state, c = l.cart, { calm } = mood; s.t += dt; name.visible = !quiet; lid.visible = quiet; s.down = quiet ? 1 : s.down * (1 - ease(dt, .16)); low.visible = s.down < .98; low.scale.y = Math.max(.01, 1 - s.down);
       if (c) { if (s.mode !== 'lift') Object.assign(s, { mode: 'lift', t: 9 }); s.dir = c.dir; s.gold = c.gold; s.y = mix(LOW, HIGH, c.h) - (1 - spring(s.t / .55)) * 2.2; s.tilt = 0; s.shake = c.crack && c.crack.left < .5 ? 1 : 0; } else { s.shake = 0; if (s.mode === 'lift') s.mode = 'none'; }
       s.sway += dt * (1.6 + (c ? c.v * 9 : 0)); const swing = calm ? 0 : Math.sin(s.sway) * .035, rattle = s.shake && !calm ? Math.sin(s.t * 70) * .05 : 0;
       cart.kind(s.gold); cart.g.visible = s.mode !== 'none'; cart.stones(1); cart.g.rotation.set(0, 0, swing + rattle);
@@ -90,7 +94,7 @@ export function winch(scene, x, number, chains, fx) {
       cart.halo.cold.material.opacity = .34 + .08 * Math.sin(s.sway * 2);
 
       const work = c ? c.v : 0; s.turn += s.dir * dt * (.5 + work * 26); disc.rotation.z -= s.dir * dt * work * 22;
-      s.arrow += ((c ? 1 : 0) - s.arrow) * ease(dt, .1); sign.visible = s.arrow > .02; sign.scale.set(s.dir * (.7 + .3 * s.arrow), .7 + .3 * s.arrow, 1); sign.rotation.z = -s.turn; face.material.opacity = edge.material.opacity = s.arrow;
+      s.arrow += ((c ? 1 : 0) - s.arrow) * ease(dt, .1); s.side = s.arrow < .3 ? s.dir : s.side + (s.dir - s.side) * ease(dt, .075); s.alarm = Math.max(0, s.alarm - dt * .9); const size = (.7 + .3 * s.arrow) * (1 + s.alarm * s.alarm * .3); sign.visible = s.arrow > .02; sign.scale.set(s.side * size, size, 1); face.material.color.setRGB(1.7 + s.alarm * 1.4, 1.15 + s.alarm * 1.4, .16 + s.alarm * 2); sign.rotation.z = -s.turn; face.material.opacity = edge.material.opacity = s.arrow;
       for (let i = 0; i < 4; i++) { const m = people[i]; if (m) { const d = m.turned - (seen[i] ?? m.turned); if (d > 0 && d < 1) spin[i] += d * TAU * (back === m.id ? -s.dir : s.dir); seen[i] = m.turned; } else seen[i] = undefined; wheels[i].rotation.z = -spin[i]; }
 
       // Цепь: звенья едут вместе с грузом. После обрыва нижняя часть падает с вагонеткой, верхняя хлещет вверх

@@ -1,7 +1,7 @@
 // Модель людей: играет в настоящие правила (public/game.js) и показывает, как часто экипаж долетает.
 //   node people.mjs            новички, все составы
 //   node people.mjs 400        больше партий
-//   node people.mjs 200 all    ещё медленные, опытные и те, кто молча жмёт наугад
+//   node people.mjs 200 all    ещё медленные, путаники, опытные, следующие рейсы и те, кто молча жмёт наугад
 //
 // Человек в модели делает одно дело за раз: читает своё слово, кричит, слушает, ищет кнопку, жмёт.
 // Крик слышат не всегда: чем больше людей кричит одновременно, тем хуже. Своё слово узнают не сразу, иногда путают и жмут не туда.
@@ -25,9 +25,12 @@ export const NOVICE = {
   rock: .8, whale: .05,    // попасть по астероиду; не удержаться и разбудить кита
   learn: .04,              // насколько быстрее с каждым отрезком
 };
+const twice = list => Object.fromEntries(Object.entries(list).map(([kind, odds]) => [kind, odds * 2]));
 export const KINDS = {
   новички: NOVICE,
   медленные: { ...NOVICE, slow: 1.25, hear: .78 },
+  путаники: { ...NOVICE, mix: twice(NOVICE.mix), alien: twice(NOVICE.alien) },
+  втянулись: { ...NOVICE, slow: .9, hear: .86, dream: .05 }, // те же новички, но партию-другую уже отыграли
   опытные: { ...NOVICE, slow: .78, hear: .92, dream: .03, sync: .9, rock: .93, whale: .01 },
   спецы: { ...NOVICE, slow: .62, hear: .96, noise: .9, dream: .01, sync: .96, rock: .98, whale: 0 },
 };
@@ -45,8 +48,8 @@ export function party(crew, who = NOVICE, seed = 1, { rank = 0, mode = 'talk', l
   while (!game.done && guard++ < 60 * 20 / dt) {
     game.step(dt); watch?.(game);
     for (const e of game.events.splice(0)) { if (e.type === 'fix') { stat.spent.push(e); if (e.double) stat.doubles++; } if (e.type === 'break' || e.type === 'landing' || e.type === 'lost') stat.perLeg.push({ hull: game.hull, at: game.time }); }
+    const { phase, time } = game; if (phase === 'play') stat.played += dt;
     if (mode === 'sleep') continue;
-    const { phase, time } = game;
     if (phase === 'landing') { if (random() < dt * 6) game.press(ids[Math.floor(random() * crew)], 'brake'); continue; }
     if (mode === 'mash') { for (const p of people) if (time >= p.busy) { p.busy = time + .15 + random() * .25; const s = game.seats.get(p.id); game.press(p.id, phase === 'event' ? game.event.name === 'rock' ? 'fire' : 'hush' : s.keys[Math.floor(random() * 4)].id, game.dealt); for (const k of s.keys) game.release(p.id, k.id); } continue; }
     if (phase === 'event') {
@@ -59,7 +62,6 @@ export function party(crew, who = NOVICE, seed = 1, { rank = 0, mode = 'talk', l
       for (const p of people) { p.saying = null; p.busy = Math.max(p.busy, time + .3); } continue;
     }
     if (phase !== 'play') { for (const p of people) { p.plans = []; p.saying = null; p.order = null; } continue; }
-    stat.played += dt;
     for (const p of people) {
       const s = game.seats.get(p.id), o = s.order;
       if (o || game.orders.some(x => x.owner === p.id)) stat.work += dt / crew;
@@ -107,5 +109,5 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   for (const [name, who] of Object.entries(all ? KINDS : { новички: NOVICE })) for (const crew of [2, 3, 4]) console.log(line(`${name}, ${crew}`, many(crew, who, n)));
   if (all) for (const crew of [2, 3, 4]) console.log(line(`молча жмут наугад, ${crew}`, many(crew, NOVICE, Math.min(n, 100), { mode: 'mash' })));
   if (all) for (const crew of [2, 3, 4]) console.log(line(`не делают ничего, ${crew}`, many(crew, NOVICE, 20, { mode: 'sleep' })));
-  if (all) for (const rank of [1, 2, 4]) console.log(line(`новички, рейс ${rank + 1}, 3`, many(3, NOVICE, n, { rank })));
+  if (all) for (const [name, rank] of [['новички', 1], ['втянулись', 1], ['втянулись', 2], ['втянулись', 3], ['опытные', 4]]) for (const crew of [2, 3, 4]) console.log(line(`${name}, рейс ${rank + 1}, ${crew}`, many(crew, KINDS[name], n, { rank })));
 }

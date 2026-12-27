@@ -9,7 +9,7 @@ import { ground } from './ground.js';
 import { EVENTS, BRAKE, TIME, LOSS } from './rules.js';
 
 const canvas = document.getElementById('space'), WIDE = 16 / 9, FOV = 33, STAND = 3.26; // STAND: высота корабля, когда он стоит на площадке
-let renderer, post, camera, all, space, land, sun, rim, stars, dust, planet, rocks, craft, fx, rig, rock, beams, beast, boat, quality = 2, calm = false;
+let renderer, post, camera, all, space, land, sun, rim, stars, dust, planet, rocks, craft, fx, rig, rock, beams, beast, boat, quality = 2, calm = false, dead = false;
 const V = new T.Vector3(), W = new T.Vector3(), cam = { pos: new T.Vector3(), look: new T.Vector3(), fov: FOV }, goal = { pos: new T.Vector3(), look: new T.Vector3(), fov: FOV };
 const spring = (k, c) => ({ x: 0, v: 0, k, c, step(dt) { for (let n = Math.ceil(dt / .02), h = dt / n; n > 0; n--) { this.v += (-this.k * this.x - this.c * this.v) * h; this.x += this.v * h; } return this.x; } });
 const roll = spring(30, 3.2), pitch = spring(34, 4), slide = spring(12, 3.4), hop = spring(120, 7);
@@ -181,7 +181,7 @@ export const scene = {
     stars = sky(space, renderer); dust = rush(space); planet = globe(space, renderer, world.planet); rocks = belt(space); rock = asteroid(space); beams = lasers(space); beast = whale(space); boat = pod(space);
     land = ground(all, renderer, world.planet); show.soil = new T.Color(world.planet.land).lerp(new T.Color(0xffffff), .35); fx = effects(all, () => calm); trinkets = junk(all); rig = group(all); craft = ship(rig); craft.body.rotation.order = 'ZYX';
     sun = add(all, new T.DirectionalLight(0xffe6cf, 2.4), -4, 9, 8); all.add(sun.target); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .03; rim = add(all, new T.DirectionalLight(0x5fb4ff, 2), 3, -8, 4); add(all, new T.DirectionalLight(0xff8fb0, .8), -8, 1, -6);
-    settle(world.game); resize(); addEventListener('resize', resize);
+    settle(world.game); resize(); addEventListener('resize', resize); canvas.addEventListener('webglcontextlost', () => { dead = true; });
     // Первый показ чего угодно дёргает кадр, поэтому показываем всё заранее. Тени собираются по свету прошлого кадра: нужны и повторы, и переходы туда и обратно
     for (const g of [true, true, false, false, true, false]) { show.onGround = g; stage(); const hidden = []; all.traverse(o => { if (!o.visible && o !== land.all && o !== space) { hidden.push(o); o.visible = true; } }); camera.position.set(-5, 2, 16); camera.lookAt(0, 1, 0); camera.updateProjectionMatrix(); post.render(all, camera); for (const o of hidden) o.visible = false; }
     show.cut = true; this.step(1 / 60, world); show.cut = true;
@@ -207,6 +207,7 @@ export const scene = {
     const legs = game.legs[game.leg], cold = game.silent ? 1 : 0; show.clear = chase(show.clear, cold, 3, dt); show.nebula = chase(show.nebula ?? 0, { start: 0, echo: .5, count: .9, signs: 1.7, stuff: 2.3, vacuum: 3, landing: 3.6 }[legs] ?? 0, .35, dt);
   },
   draw(world) {
+    if (dead) throw Error('Видеокарта отключилась, дальше без корабля'); // небо, планета и отражения рисуются один раз, после сбоя они были бы чёрными
     const { game, clock } = world; calm = world.calm; pace(); stage();
     place(calm ? 0 : show.shake, clock);
     const near = game.total ** 1.5; planet.all.position.set(lerp(82, 78, near), lerp(-38, -44, near), -78); planet.all.scale.setScalar(lerp(20, 68, near));

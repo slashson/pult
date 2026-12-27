@@ -223,6 +223,6 @@ test('как попало', () => {
   return `${N} партий, долетели ${seen.won}, погибли ${seen.lost}, наиграно ${Math.round(time / 3600)} ч`;
 });
 
-test('новички долетают примерно в половине партий', () => { const out = CREWS.map(crew => { let won = 0; for (let i = 0; i < 160; i++) won += party(crew, undefined, 900 + i * 17).won; const p = Math.round(won / 1.6); assert.ok(p >= 38 && p <= 72, `экипаж ${crew}: ${p} %`); return `${p} %`; }); return `вдвоём, втроём, вчетвером ${out.join(', ')}`; });
+test('новички долетают примерно в половине партий', () => { const out = CREWS.map(crew => { const n = 800; let won = 0; for (let i = 0; i < n; i++) won += party(crew, undefined, 900 + i * 17).won; const p = Math.round(won / n * 100); assert.ok(p >= 44 && p <= 61, `экипаж ${crew}: ${p} %`); return `${p} %`; }); return `вдвоём, втроём, вчетвером ${out.join(', ')}`; });
 
 console.log(`Готово: проверок ${done}, ошибок нет`);

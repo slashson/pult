@@ -40,7 +40,7 @@ small { font-size: inherit; } u { text-decoration: none; } em { font-style: norm
 .card { position: absolute; left: 9.6rem; top: 50%; width: 96rem; transform: translateY(-54%); text-shadow: 0 .4rem 2.4rem rgb(0 0 0 / .8); }
 .card h1 { margin: 1rem 0 2rem; font-size: 12rem; line-height: 1; } .card .over { font: 700 3.6rem/1.2 var(--font-text); color: #ffc52e; } .card .tip { font: 700 4.6rem/1.24 var(--font-text); }
 .card::before { content: ""; position: absolute; z-index: -1; inset: -30rem -30rem -30rem -20rem; background: radial-gradient(60% 48% at 34% 50%, rgb(3 5 12 / .78), transparent); }
-.card .tip, .rows .new { max-width: 84rem; text-wrap: balance; }
+.card .tip, .rows .new { max-width: 84rem; white-space: pre-line; }
 .card.lost h1 { font-size: 10.6rem; white-space: nowrap; }
 .card.break { top: 25rem; transform: none; }                    /* над «Разбором» остаётся корпус: видно, как его латают */
 .rows { display: flex; flex-direction: column; align-items: flex-start; gap: 1.6rem; width: max-content; margin-top: 3.4rem; } .rows .over { margin-bottom: -.6rem; }
@@ -55,5 +55,5 @@ small { font-size: inherit; } u { text-decoration: none; } em { font-style: norm
 .count { position: absolute; transform: translate(-50%, -50%); font: 800 13rem/1 var(--font-display); text-shadow: 0 .4rem 2.4rem #000; white-space: nowrap; }
 .count.fire { font-size: 11rem; text-shadow: .5rem 0 #d8331f, -.5rem 0 #d8331f, 0 .5rem #d8331f, 0 -.5rem #d8331f, .36rem .36rem #d8331f, -.36rem .36rem #d8331f, .36rem -.36rem #d8331f, -.36rem -.36rem #d8331f, 0 0 4rem #ff5a45; }
 /* Астероид и посадка справа, поэтому слова слева */
-.call.side { left: 9.6rem; top: 24rem; width: 88rem; text-align: left; transform-origin: 0 0; } .call.side p { justify-content: flex-start; } .landing .call.side { top: 34rem; }
+.call.side { left: 9.6rem; top: 24rem; width: 88rem; text-align: left; transform-origin: 0 0; } .call.side p, .call.high p, .call.low p { justify-content: flex-start; } .call.high, .call.low { left: 51%; top: 21rem; width: 84rem; text-align: left; transform-origin: 0 0; } .call.low { top: 55rem; } .landing .call.side { top: 34rem; }
 .brake { position: absolute; left: 9.6rem; top: 56rem; width: 76rem; text-shadow: 0 .2rem 1rem #000; } .brake b { font: 800 8.4rem/1 var(--font-display); } .brake u { font: 800 3.6rem/1 var(--font-display); } .brake .bar { height: 2.6rem; margin-top: 1.4rem; border-radius: 1.4rem; } .brake .fill { background: linear-gradient(90deg, #3fb8e8, #7dffb0); }
