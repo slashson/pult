@@ -31,6 +31,7 @@ await new Promise(done => fish.listen(0, '127.0.0.1', done));
 const api = `http://127.0.0.1:${fish.address().port}`;
 test.after(() => { fish.close(); fish.closeAllConnections(); fs.rmSync(dir, { recursive: true, force: true }); });
 
+const TOOL = path.join(import.meta.dirname, '../tools/voice.js');
 let files = 0;
 function speaker(config = { key: KEY }, options) {
   const file = path.join(dir, `${++files}/speech.json`), log = []; if (config) writeSpeech(file, config);
@@ -147,6 +148,22 @@ test('номер голоса из ссылки', () => {
   assert.ok(goodKey(KEY)); for (const bad of ['', 'коротко', 'https://fish.audio/app/api-keys/', `${KEY} ${KEY}`]) assert.ok(!goodKey(bad), bad); // вместо ключа вставили ссылку
 });
 
+/* ---------- фразы, записанные в игру ---------- */
+test('запись в игру: только новое, лишнее удаляется, звучит без ключа и сети', async () => {
+  const data = path.join(dir, 'rec'), games = path.join(dir, 'games'), home = path.join(games, 'fight'), voice = path.join(home, 'voice'), file = path.join(data, 'speech.json'); fs.mkdirSync(home, { recursive: true });
+  const words = list => fs.writeFileSync(path.join(home, 'voice.mjs'), `export default ${JSON.stringify(list)}`), mp3 = () => fs.readdirSync(voice).filter(f => f.endsWith('.mp3')).length;
+  const run = async (...args) => { const p = spawn(process.execPath, [TOOL, ...args], { env: { ...process.env, PULT_DATA: data, PULT_GAMES: games, FISH_API: api } }); let out = ''; for (const s of [p.stdout, p.stderr]) s.on('data', d => { out += d; }); const code = await new Promise(done => p.on('close', done)); assert.ok(!out.includes('sk-test'), out); return { code, out }; };
+  speaker(); words(['Раз', 'Два', 'Раз']); assert.equal((await run('fight')).code, 1); assert.equal(asked.length, 0); // ключа нет
+  writeSpeech(file, { key: KEY }); assert.equal((await run('../fight')).code, 1); assert.equal((await run('fight')).code, 0); assert.equal(asked.length, 2); assert.equal(mp3(), 2);
+  await run('fight'); assert.equal(asked.length, 2); words(['Два', 'Три']); assert.equal((await run('fight')).code, 0); assert.equal(asked.length, 3); assert.equal(asked[2].text, 'Три'); assert.equal(mp3(), 2);
+  await run('fight', 'Два'); assert.equal(asked.length, 4); assert.equal(asked[3].text, 'Два'); assert.equal((await run('fight', 'Нет такой')).code, 1);
+  asked.length = 0; const silent = new Speech(path.join(data, 'none.json'), { api, games }); assert.ok(await silent.say(' Два ')); assert.equal(await silent.say('Раз'), null); assert.equal(await silent.say('Два', { voice: 'e'.repeat(32) }), null);
+  const live = new Speech(file, { api, games }); assert.ok(await live.say('Три')); assert.equal(asked.length, 0); assert.ok(await live.say('Раз')); assert.equal(asked.length, 1);
+  // Сменили голос, а сайт отказал: прежняя запись цела, но звучит она только там, где голос не выбран
+  writeSpeech(file, { key: KEY, voice: 'e'.repeat(32) }); reply = () => ({ status: 402, body: '{}' }); assert.equal((await run('fight')).code, 1); assert.equal(mp3(), 2); assert.ok(await silent.say('Два'));
+  reply = () => ({ body: wav(.1) }); assert.equal((await run('fight')).code, 0); assert.equal(mp3(), 2);
+});
+
 /* ---------- в игре ---------- */
 scenario('игра говорит голосом: ждёт, обрывает, молчит на паузе, музыка тише', async t => {
   const { file } = speaker(); fs.copyFileSync(file, path.join(t.dataDir, 'speech.json')); reply = m => ({ body: wav(m.text === 'Длинно' ? 3 : .5), delay: m.text === 'Опоздал' ? 900 : 60 });
@@ -195,7 +212,6 @@ scenario('без ключа игра идёт молча, ошибок нет', 
 }, { speechApi: api });
 
 /* ---------- «Голос.command» ---------- */
-const TOOL = path.join(import.meta.dirname, '../tools/voice.js');
 async function tool(data, ...answers) {
   const p = spawn(process.execPath, [TOOL], { env: { ...process.env, PULT_DATA: data, FISH_API: api } }); let out = ''; for (const s of [p.stdout, p.stderr]) s.on('data', d => { out += d; });
   p.stdin.end(answers.map(a => `${a}\n`).join('')); const code = await new Promise(done => p.on('close', done)); assert.equal(code, 0, out); assert.ok(!out.includes('sk-test'), out); return out;

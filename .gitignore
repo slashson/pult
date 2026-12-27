@@ -2,3 +2,5 @@ node_modules
 .data
 .cert
 .DS_Store
+# Трек Павла Петрова из «Махача»: лицензия у Вовы, в GitHub ему нельзя
+Games/mahach/public/never-fake.*

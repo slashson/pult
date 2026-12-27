@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { clean, Recorded } from './recorded.js';
 
 export const FREE = 's3-pro-free', PAID = 's3-pro';
 export const ANNOUNCER = 'd13f84b987ad4f22b56d2b47f4eb838e'; // голос с https://fish.audio/m/<номер>, его выбрал хозяин «Пульта»
@@ -10,18 +11,20 @@ const LONG = 200, TOGETHER = 3, WAIT = 15e3, KEEP = 24e6; // знаков в о�
 const LATER = Symbol('later');                            // фразу вернули в очередь
 const SPEND = 20e3;                                       // знаков за один запуск: сломанная игра не потратит все деньги
 
-// Диктор: превращает короткую фразу в звук через Fish Audio, живьём. Повтор берётся из памяти, на диск звук не пишется.
+// Диктор: превращает короткую фразу в звук через Fish Audio, живьём. Повтор берётся из памяти, а записанное в игру из её файлов (recorded.js).
 // Ключ лежит в .data/speech.json, туда его кладёт сам человек (tools/voice.js). Из сервера он не выходит: экран и игры получают только звук.
 export class Speech {
   #file; #log; #api; #wait; #seen = null; #config = null; #kept = new Map(); #size = 0; #jobs = new Map(); #queue = []; #busy = 0; #lanes = TOGETHER; #pause = null;
-  #spent = 0; #rest = 0; #heard = 0; #told = new Set(); #lost = new Set(); #bad = new Map();
+  #spent = 0; #rest = 0; #heard = 0; #told = new Set(); #recorded; #lost = new Set(); #bad = new Map();
 
-  constructor(file, { log = () => {}, api = 'https://api.fish.audio', wait = WAIT } = {}) { this.#file = file; this.#log = log; this.#api = api; this.#wait = wait; }
+  constructor(file, { log = () => {}, api = 'https://api.fish.audio', wait = WAIT, games } = {}) { this.#recorded = new Recorded(games); this.#file = file; this.#log = log; this.#api = api; this.#wait = wait; }
 
   // Звук в mp3 или null: нет ключа, интернета, денег. Игра без голоса идёт как обычно. soon: понадобится позже, пропускаем вперёд срочное.
   say(text, { voice, soon = false } = {}) {
-    const config = this.#read(), words = String(text ?? '').replace(/\s+/g, ' ').trim();
-    if (!config || !words || [...words].length > LONG) return Promise.resolve(null);
+    const config = this.#read(), words = clean(text);
+    if (!words || [...words].length > LONG) return Promise.resolve(null);
+    const ready = this.#recorded.get(words, voiceId(voice) ?? config?.voice);
+    if (ready || !config) return Promise.resolve(ready);
     const id = voiceId(voice) ?? config.voice, key = `${config.model} ${id} ${words}`, kept = this.#kept.get(key), same = this.#jobs.get(key);
     if (kept) { this.#kept.delete(key); this.#kept.set(key, kept); return Promise.resolve(kept); }
     if (same) { same.soon &&= soon; return same.promise; }

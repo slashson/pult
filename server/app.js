@@ -59,7 +59,7 @@ function qrCode(text) {
 export async function createPult({ port = 7777, httpsPort = port && port + 1, dataDir = path.join(ROOT, '.data'), gamesDir = path.join(ROOT, 'Games'),
   dev = false, address = lanAddress, onshutdown = () => {}, log = () => {}, speechFile = path.join(dataDir, 'speech.json'), speechApi } = {}) {
   const store = new Store(dataDir, e => { log(`Не сохраняется в папку ${dataDir}: ${e.message}`); tv?.emit('unsaved'); });
-  const room = new Room(), games = new Games(gamesDir).watch(), speech = new Speech(speechFile, { log, api: speechApi }), epoch = Date.now(), run = randomUUID();
+  const room = new Room(), games = new Games(gamesDir).watch(), speech = new Speech(speechFile, { log, api: speechApi, games: gamesDir }), epoch = Date.now(), run = randomUUID();
   // В чужую страницу экран и пульт не вставить: иначе она отбирала бы экран посреди игры
   const app = express().disable('x-powered-by'), page = file => (_, res) => res.set('Content-Security-Policy', "frame-ancestors 'self'").sendFile(path.join(ROOT, 'console', file), { cacheControl: false });
   const files = dir => express.static(dir, { cacheControl: false, index: false, redirect: false });
