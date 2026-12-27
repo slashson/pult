@@ -1,0 +1,24 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #07080b; touch-action: none; }
+#stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; touch-action: none; color: #f4f1ea; --c: #ff9a3d; }
+#stage * { pointer-events: none; }
+section { position: absolute; top: var(--t); bottom: var(--b); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 24px; background: #15171d; text-align: center; }
+#left { left: var(--l); right: calc(50% + 6px); } #right { right: var(--r); left: calc(50% + 6px); }
+section.on { background: #2d313d; }
+h2, .rose b { font: 800 22px/1.2 var(--font-display); } p { font: 500 16px/1.3 var(--font-text); color: rgb(244 241 234 / .72); }
+.rose { display: grid; gap: 12px; } .rose small { display: block; font: 500 16px/1.3 var(--font-text); color: rgb(244 241 234 / .72); }
+.rose .soft { font: 500 16px/1.3 var(--font-text); }
+#right.said > * { visibility: hidden; }
+#said { position: absolute; left: calc(50% + 6px); right: var(--r); top: 50%; translate: 0 -50%; text-align: center; font: 800 34px/1.1 var(--font-display); color: var(--c); }
+#track { position: absolute; left: 0; top: 0; width: 160px; height: 160px; margin: -80px 0 0 -80px; border-radius: 50%; border: 4px solid rgb(244 241 234 / .4); visibility: hidden; }
+#track.on { visibility: visible; } #track i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px; border-radius: 50%; background: var(--c); }
+/* Кнопки: прыжок самый большой и в углу, где большой палец лежит сам */
+.key { position: absolute; display: none; align-items: center; justify-content: center; border-radius: 50%; background: #2d313d; border: 3px solid rgb(244 241 234 / .35); font: 800 17px/1 var(--font-display); }
+.key.on { background: var(--c); color: #07080b; }
+.big { width: 128px; height: 128px; right: calc(var(--r) + 14px); bottom: calc(var(--b) + 14px); font-size: 19px; }
+.dash { width: 92px; height: 92px; right: calc(var(--r) + 158px); bottom: calc(var(--b) + 14px); }
+.low { width: 92px; height: 92px; right: calc(var(--r) + 30px); bottom: calc(var(--b) + 156px); }
+.free { position: absolute; display: none; left: calc(50% + 30px); top: calc(var(--t) + 56px); font: 500 16px/1.3 var(--font-text); color: rgb(244 241 234 / .72); }
+[data-scheme=buttons] :is(.key, .free) { display: flex; }
+.rose { display: none; } [data-scheme=taps] .taps, [data-scheme=swipes] .swipes { display: grid; }
+#pick { position: absolute; left: 50%; top: var(--t); translate: -50% 0; min-width: 150px; padding: 11px 18px; border-radius: 24px; background: #f4f1ea; color: #07080b; text-align: center; font: 800 16px/1.2 var(--font-display); }
