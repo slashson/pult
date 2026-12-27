@@ -1,5 +1,6 @@
 // «Крыши»: дорога по крышам большого города. С одной стороны неба закат, с другой неоновая ночь, далеко внизу улицы с машинами.
 import { T, PI, TAU, C, blend, clamp, mix, smooth, noise, Shape, picture, ball, cyl, cube, slab, block, ring, lathe, pipe, cut, ribbon, steps } from './world-kit.js';
+import { beam as ray, NOISE } from './light.js';
 
 const STREET = -54, GRID = 44, DECK = 5.2, SUNSET = [.42, .07, -.9], NEON = ['#ff4fa3', '#3fe0ff', '#ffd23f', '#8dff7a', '#b98aff'];
 const tone = new T.Color(), pick = (list, r) => list[Math.floor(r * list.length) % list.length];
@@ -86,12 +87,26 @@ function taxi() {
 
 /* ---------- тема ---------- */
 const theme = {
+  look: { shade: .3, rim: ['#ffb0d8', .5], haze: ['#ffb07a', .85], glow: { cut: .82, power: .5 }, grade: { sat: 1.12, tone: [1.01, 1, 1.01], deep: .2, edge: .22 } },
+  drift: { n: 120, box: 54, size: [.05, .13], colors: ['#ffd9a0', '#ffb0d8', '#ffffff'], speed: [.9, .25, .3], sway: .9, shape: 'dot', add: true, power: .6 },
+  // Рампа для скейтов: светящаяся сетка, по стенкам прыгает эквалайзер
+  bowl: { low: '#5a4aa0', high: '#8a78cc', line: '#ffffff', out: ['#4a3f88', '#ff4fa3'], lip: '#3fe0ff', lamp: '#ffd23f',
+    draw(c, { wide, half, tile, rnd }) { const n = 12, w = wide * 2 / n; for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) { c.fillStyle = ['#7868b4', '#7061ac', '#8070ba'][(i + j * 2) % 3]; c.fillRect(-wide + i * w, j * tile / 4, w + .02, tile / 4 + .02); c.fillStyle = 'rgba(40,28,96,.4)'; c.fillRect(-wide + i * w - .05, 0, .1, tile); c.fillRect(-wide, j * tile / 4 - .05, wide * 2, .1); }
+      for (const k of [-1, 1]) { c.fillStyle = '#ffe14a'; c.fillRect(k * half - .16, 0, .32, tile); } },
+    skin: `float m=abs(way.x),wall=smoothstep(8.6,9.6,m),cell=floor(way.y/1.5),beat=.5+.5*sin(time*2.6+cell*1.7)*sin(time*1.3+cell*.63),top=9.6+beat*5.2,row=floor(m/.75)*.75;vec2 f=abs(fract(vec2(way.y/1.5,m/.75))-.5);
+      float on=wall*step(row,top)*smoothstep(.44,.38,f.x)*smoothstep(.42,.34,f.y);vec3 q=mix(vec3(.02,.75,1.),vec3(1.,.10,.42),clamp((row-9.)/6.,0.,1.));c=mix(c,q*.95,on*.8);
+      float go=fract(way.y/9.-time*1.1),ar=smoothstep(.5,.35,abs(abs(way.x)*.55+fract(way.y/3.)*2.2-1.6))*(1.-smoothstep(2.4,3.,m));c+=vec3(1.,.62,.2)*ar*smoothstep(.0,.2,go)*smoothstep(.55,.25,go)*.45;` },
   sky: { top: '#241f6e', mid: '#8a4aa8', low: '#c0689f', sun: SUNSET, glow: '#ffb27a' },
-  fog: ['#8d559f', 150, 760], light: { hemi: ['#e2d6ff', '#a86aa8', 2.25], sun: ['#ffc39a', 1.7, [.25, .75, .62]] }, shade: '#1b1440', halo: 1,
+  fog: ['#8d559f', 150, 760], light: { hemi: ['#cfc4ff', '#a0609c', 1.6], sun: ['#ffb088', 2.5, [.42, .52, -.62]] }, shade: '#1b1440', halo: 1,
   // Сетка нужна только как высота крыш у дороги, сама земля убирается: внизу улицы
   ground: { x0: -96, x1: 408, z0: -250, z1: 236, cell: 6, tile: 9, base: () => 3, paint: () => tone.set('#ffffff'),
     map: () => picture(256, 256, (c, W, H) => { c.fillStyle = '#6b5a9e'; c.fillRect(0, 0, W, H); c.fillStyle = 'rgba(255,255,255,.12)'; for (let i = 0; i < 4; i++) { c.fillRect(i * 64, 0, 3, H); c.fillRect(0, i * 64, W, 3); } }, true) },
   quiet: .3, road: { ink: '#ffffff', dark: '#2b2360', soft: .5,
+    // Лужи после дождя: в них закат и неон, вдоль жёлтой линии бегут огни
+    skin: `vec2 rip=vec2(n2(at.xz*1.6+time*.4),n2(at.xz*1.6+9.-time*.3))-.5;vec3 R=reflect(-V,normalize(vec3(rip.x*.07,1.,rip.y*.07)));float pud=smoothstep(.56,.62,n2(way*vec2(.26,.10)+21.)*.8+n2(way*vec2(1.1,.5))*.2)*smoothstep(-.4,.4,side),F=.25+.75*pow(1.-max(V.y,0.),3.),west=max(dot(normalize(R.xz+1e-4),normalize(vec2(.42,-.9))),0.);
+      vec3 sky=mix(mix(vec3(.16,.10,.40),vec3(.95,.30,.38),west*west),vec3(.10,.07,.32),smoothstep(.1,.8,R.y));sky+=vec3(1.,.55,.22)*pow(west,24.)*smoothstep(.75,.1,R.y);
+      float neon=pow(n2(vec2(atan(R.x,R.z)*9.,2.)),5.);sky+=mix(vec3(.1,.7,1.),vec3(1.,.15,.6),n2(vec2(atan(R.x,R.z)*4.,7.)))*neon*1.3*smoothstep(.6,.05,R.y);c=mix(c,sky,pud*F*.85);c*=1.-.12*pud;
+      float run=fract(way.y/14.-time*1.3),ln=smoothstep(.34,.2,abs(side-.5));c+=vec3(1.,.72,.2)*ln*smoothstep(0.,.12,run)*smoothstep(.45,.15,run)*.9;`,
     draw(c, { edge, half, tile, rnd }) {
       c.fillStyle = '#d0668a'; c.fillRect(-edge, 0, edge * 2, tile); // обочина: черепица рядами
       for (const k of [-1, 1]) { const n = 20, h = tile / n, w = (edge - half) / 5; for (let j = 0; j < n; j++) for (let i = -1; i < 6; i++) { c.fillStyle = ['#b8688c', '#ad5f85', '#c07492'][(i + 1 + j * 2) % 3]; const x = half + (i + (j % 2) / 2) * w, a = Math.max(half, x), b = Math.min(edge, x + w); if (b > a) c.fillRect(k > 0 ? a : -b, j * h, b - a - .06, h - .1); } }
@@ -111,6 +126,7 @@ const theme = {
     gate: p => { const o = new Shape().add(cube(p * 2, 3.3, .4), '#5a1060', { at: [0, 8.3, 0] }); for (const k of [-1, 1]) lattice(o, 11.4, .55, '#ffcf28', 1.4, k * p); return o; } },
   landing: { low: '#c3b4dc', high: '#ffcf4a' }, ring: { a: '#ff5fb0', b: '#eaffff', trail: '#c8f8ff' },
   curb: { step: 2.6, wide: 1, multiple: 2, get pieces() { return [['#e0308a', '#ff78bd'], ['#d8d2ff', '#ffffff']].map(p => new Shape().add(slab(1, .9, 2.6), p).add(slab(.5, .24, 2.6), '#fff3b0', { at: [0, .9, 0] })); } },
+  spring: { base: '#3a2f78', cap: '#ff3f7f', ink: '#7ff4ff' },
   pad: { low: '#ff3f7f', high: '#fff27a', rim: '#ffffff' }, ramp: { low: '#8db2ff', high: '#ffffff' },
   sign: { post: '#4a3f88', rim: '#ffffff', back: '#ffcf28', ink: '#2b1f66' },
   arch: { back: '#ff3f8a', edge: '#5a1060', ink: '#ffffff', check: ['#ffffff', '#2b2360'],
@@ -206,10 +222,11 @@ function build(w) {
     const neon = pick(NEON, i * .23 % 1), corner = P[0]; for (const p of [P[0], P[1]]) glow.put(new Shape().add(slab(.5, top - STREET - 24, .5), [blend(neon, '#5a2f90', .6), neon]), { x: mix(p[0], mx, -.02), y: STREET + 23, z: mix(p[2], mz, -.02) }); if (up > 8) { put(mastTall, mx, top, mz, i, .7); if (i % 2 === 0) { const f = at((b + b - long) / 2, k * (d0 - .35), Math.min(up - 5, 7)), W = long * .8; hoard.push([f[0], f[1], f[2], -track.at(b - long / 2).a - k * PI / 2, W, W / 2]); } }
     canyon.push({ x: mx, z: mz, r: 13 }); w.taken.push({ x: mx, z: mz, r: 13 });
   }
+  const railAt = u => { const a = u * TAU; return [84 + Math.sin(a) * 41, 27 + Math.sin(a * 2) * 2.5, -4 + Math.cos(a) * 92]; }, rails = Array.from({ length: 48 }, (_, i) => railAt(i / 48));
   for (let i = -9; i <= 9; i++) for (let j = -9; j <= 9; j++) {
     const x = cx + i * GRID, z = cz + j * GRID, q = near(x, z), a = 24 + rnd() * 7, d = 24 + rnd() * 7, r = Math.hypot(a, d) / 2, far = Math.hypot(i, j), n = rnd() * 3 | 0; if (far > 9.4 || canyon.some(o => Math.hypot(o.x - x, o.z - z) < o.r + r * .8)) continue;
     const roof = q < 90 ? ground.height(x, z) : 4; let top = q > 90 ? 8 + rnd() * 62 + (far > 6 ? 24 : 0) : 14 + rnd() * 46, level = q > edge + 3 + r;
-    if (level && q < 90 && w.blocks(x, z, r, top - roof)) level = false; if (!level) top = q < 1 ? STREET + 5 + rnd() * 9 : roof - 12 - rnd() * 18; const tint = pick(tints, rnd());
+    if (level && q < 90 && w.blocks(x, z, r, top - roof)) level = false; if (!level) top = q < 1 ? STREET + 5 + rnd() * 9 : roof - 12 - rnd() * 18; const tint = pick(tints, rnd()); if (rails.some(p => Math.hypot(p[0] - x, p[2] - z) < r + 4)) top = Math.min(top, 12 + rnd() * 6);
     box(x, z, a, d, STREET, top, n, tint); const cap = new Shape().add(slab(a + .8, 1.2, d + .8), [caps[n], blend(caps[n], '#ffffff', .4)]); put(cap, x, top - .3, z);
     if (level && top > 20) { if (rnd() < .6) { const s = .55 + rnd() * .2, up = 5 + rnd() * 12; box(x, z, a * s, d * s, top, top + up, n, tint); put(new Shape().add(slab(a * s + .6, 1, d * s + .6), [caps[n], blend(caps[n], '#ffffff', .4)]), x, top + up, z); top += up + 1; } if (rnd() < .7) put(mastTall, x, top, z, rnd() * 3, .8 + rnd() * .6); }
     if (q < 260) { towers.push({ x, z, a, d, r, top, level, q }); if (level) w.taken.push({ x, z, r: Math.max(a, d) / 2 + 1 }); }
@@ -280,13 +297,13 @@ function build(w) {
   const N = 420, cg = new T.InstancedBufferGeometry(), way = new Float32Array(N * 4), cc = new Float32Array(N * 3); cg.setAttribute('position', new T.Float32BufferAttribute([-1, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, -1], 3)); cg.setIndex([0, 1, 2, 0, 2, 3]);
   for (let i = 0; i < N; i++) { const side = rnd() < .5 ? 1 : -1, k = C(side > 0 ? '#fff0b8' : '#ff4a5a'); way.set([i % 2, (Math.floor(rnd() * 14) - 6.5) * GRID + side * 3 + (i % 2 ? cx : cz), rnd() * 616, side * (9 + rnd() * 8)], i * 4); cc.set([k.r, k.g, k.b], i * 3); }
   cg.setAttribute('way', new T.InstancedBufferAttribute(way, 4)); cg.setAttribute('tint', new T.InstancedBufferAttribute(cc, 3)); cg.instanceCount = N;
-  const cm = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { time: { value: 0 } }, vertexShader: `attribute vec4 way;attribute vec3 tint;uniform float time;varying vec2 v;varying vec3 c;void main(){v=position.xz;c=tint;float a=mod(way.z+time*way.w,616.)-308.;vec2 q=position.xz*vec2(2.,4.5);vec3 p=way.x<.5?vec3(${cx}.+a+q.y,${STREET + .6},way.y+q.x):vec3(way.y+q.x,${STREET + .6},float(${cz})+a+q.y);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+  const cm = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { time: { value: 0 } }, vertexShader: `attribute vec4 way;attribute vec3 tint;uniform float time;varying vec2 v;varying vec3 c;void main(){v=position.xz;c=tint;float a=mod(way.z+time*way.w,616.)-308.;vec2 q=position.xz*vec2(2.,4.5);vec3 p=way.x<.5?vec3(${cx}.+a+q.y,${STREET + .6},way.y+q.x):vec3(way.y+q.x,${STREET + .6},float(${cz})+a+q.y);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: 'varying vec2 v;varying vec3 c;void main(){float k=max(0.,1.-length(v));gl_FragColor=vec4(c*k*1.6,1.);}', side: T.DoubleSide }), cars = new T.Mesh(cg, cm); cars.frustumCulled = false; cars.renderOrder = 3; cars.name = 'cars'; w.own(cars, t => { cm.uniforms.time.value = t * (calm ? .4 : 1); });
 
   // Провал за трамплином: пол из стекла, сквозь него видна настоящая улица внизу
   const glass = new T.ShaderMaterial({ uniforms: { map: { value: street }, off: { value: new T.Vector2(f.position.x, f.position.z) } }, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
-    vertexShader: 'varying vec3 p;varying vec2 g;void main(){p=position;g=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 p;varying vec2 g;uniform sampler2D map;uniform vec2 off;void main(){vec3 r=normalize(p-cameraPosition);float k=(${STREET}.-p.y)/min(r.y,-.12);vec3 h=p+r*k;vec2 q=(h.xz-off)*vec2(1.,-1.)/${GRID}.;
+    vertexShader: 'varying vec3 p;varying vec2 g;void main(){p=position;g=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec3 p;varying vec2 g;uniform sampler2D map;uniform vec2 off;void main(){vec3 r=normalize(p-cameraPosition/${w.air.scale.toFixed(3)});float k=(${STREET}.-p.y)/min(r.y,-.12);vec3 h=p+r*k;vec2 q=(h.xz-off)*vec2(1.,-1.)/${GRID}.;
       vec3 c=mix(texture2D(map,q).rgb*1.15,vec3(.16,.12,.42),clamp(k/420.,0.,.75))*.7+vec3(.24,.24,.34);vec2 w=abs(fract(g+.5)-.5);float line=min(1.,max(smoothstep(.035,.02,w.x),smoothstep(.035,.02,w.y)));
       c=mix(c,vec3(.32,.8,1.),line*.8);c+=vec3(.5,.7,1.)*.12*smoothstep(.45,.5,fract((g.x+g.y)*.25))*smoothstep(.62,.5,fract((g.x+g.y)*.25));gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
@@ -296,6 +313,25 @@ function build(w) {
   /* Воздушные шары, кран, телебашня */
   const air = [[70, 34, -100, '#ff5a7a'], [-52, 40, -150, '#ffc93c'], [150, 46, -230, '#4fd0ff'], [262, 40, 10, '#8dff7a'], [96, 38, 60, '#ff9a4a'], [20, 44, 210, '#c08aff'], [250, 36, -105, '#ff6fc0'], [380, 44, -60, '#ffd23f']], bm = new T.InstancedMesh(balloon().geometry(), new T.MeshLambertMaterial({ vertexColors: true }), air.length), o3 = new T.Object3D(); air.forEach((a, i) => bm.setColorAt(i, C(a[3]))); bm.name = 'balloon'; bm.frustumCulled = false;
   w.own(bm, t => { air.forEach(([x, y, z], i) => { const k = calm ? .3 : 1; o3.position.set(x + Math.sin(t * .1 + i * 2) * 5 * k, y + Math.sin(t * .35 + i) * 2.4 * k, z + Math.cos(t * .09 + i) * 5 * k); o3.rotation.y = t * .05 + i; o3.scale.setScalar(1.15); o3.updateMatrix(); bm.setMatrixAt(i, o3.matrix); }); bm.instanceMatrix.needsUpdate = true; });
+  metro(); fish(); lamps();
+  // Надземка кольцом внутри круга: рельс на опорах, поезд со светящимися окнами
+  function metro() {
+    const n = 120, pts = Array.from({ length: n }, (_, i) => railAt(i / n)), o = new Shape(), lit = new Shape(), bar = new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p)), true), 160, 1.1, 5, true); o.add(bar, ['#4a3f88', '#b0a4f0']); lit.add(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(([x, y, z]) => new T.Vector3(x, y - 1.2, z)), true), 160, .3, 4, true), '#3fe0ff');
+    for (let i = 0; i < 14; i++) { const [x, y, z] = railAt((i + .5) / 14); o.add(slab(2.2, y - STREET - 1, 2.2), ['#2f285f', '#7f72c4'], { at: [x, STREET, z] }).add(slab(5, 1.4, 5), '#8f82d8', { at: [x, y - 2.4, z] }); } land.put(o, { by: [84, 0] }); glow.put(lit, { by: [84, 0] });
+    const K = 6, body = new Shape().add(block(4.2, 4.4, 9.6, 1.1), (x, y) => y < 1 ? C('#ff4fa3') : y > 3.6 ? C('#ffffff') : C('#e6e0ff'), { at: [0, .8, 0] }), win = new Shape(); for (const k of [-1, 1]) for (let i = 0; i < 4; i++) win.add(cube(.1, 1.7, 1.7), ['#ffc05a', '#fff2b8'], { at: [k * 2.12, 3.3, (i - 1.5) * 2.2] }); win.add(cube(2.8, 1.5, .1), '#bff4ff', { at: [0, 3.4, 4.84] });
+    const a = new T.InstancedMesh(body.geometry(), w.solid, K), b = new T.InstancedMesh(win.geometry(), new T.MeshBasicMaterial({ vertexColors: true }), K), e = new T.Object3D(); a.name = 'metro'; b.name = 'metro-light'; a.frustumCulled = b.frustumCulled = false; w.own(b); w.own(a, t => { for (let i = 0; i < K; i++) { const u = t * (calm ? .012 : .034) - i * .0232, p = railAt(u), q = railAt(u + .004); e.position.set(...p); e.rotation.set(0, Math.atan2(q[0] - p[0], q[2] - p[2]), 0); e.updateMatrix(); a.setMatrixAt(i, e.matrix); b.setMatrixAt(i, e.matrix); } a.instanceMatrix.needsUpdate = b.instanceMatrix.needsUpdate = true; });
+  }
+  // Две рыбы-голограммы плавают между башнями над полётом
+  function fish() {
+    const o = new Shape().add(ball(1, 30, 18), '#ffffff', { size: [3.1, 4.2, 11] }).add(cut([[0, 0], [5.4, 6.4], [3.6, 0], [5.4, -6.4]], .3), '#ffffff', { at: [0, 0, -9.4], turn: [0, PI / 2, 0] }).add(cut([[-4, 0], [3, 0], [-3.4, 5]], .3), '#ffffff', { at: [0, 3.6, 0], turn: [0, PI / 2, 0] }); for (const k of [-1, 1]) o.add(cut([[0, 0], [5, -1.4], [3.4, -5]], .2), '#ffffff', { at: [k * 2.6, -1, 3], turn: [0, k > 0 ? .5 : PI - .5, 0] }).add(ball(.7, 10, 8), '#000000', { at: [k * 2.2, 1.2, 7.6] });
+    const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, vertexColors: true, uniforms: { time_: w.air.u.time_, tint: { value: new T.Vector3() } },
+      vertexShader: 'uniform float time_;varying vec3 p,n,e,k;void main(){p=position;k=color;vec3 q=position;float b=smoothstep(8.,-14.,q.z);q.x+=sin(time_*2.1+q.z*.28)*b*3.2;vec4 g=modelMatrix*vec4(q,1.);n=mat3(modelMatrix)*normal;e=cameraPosition-g.xyz;gl_Position=projectionMatrix*viewMatrix*g;}',
+      fragmentShader: `uniform float time_;uniform vec3 tint;varying vec3 p,n,e,k;${NOISE}void main(){float f=1.-abs(dot(normalize(n),normalize(e))),l=.6+.4*smoothstep(.3,.6,abs(fract(p.y*1.1-time_*.5)-.5)*2.);vec2 q=vec2(p.z*.62,p.y*.7+step(.5,fract(p.z*.31))*.5);float s=smoothstep(.62,.5,length(fract(q)-.5))*smoothstep(.36,.46,length(fract(q)-.5));float a=(.10+.75*f*f+.35*s*step(abs(p.z),8.))*l;vec3 c=mix(tint,vec3(1.),f*f*.5);gl_FragColor=vec4(c*k.r+(1.-k.r)*vec3(1.,.9,.5),a*.8);}` });
+    const g = o.geometry(), two = [['#3fe0ff', 0, 1], ['#ff5fb0', 2.5, .8]].map(([c, d, s]) => { const q = m.clone(); q.uniforms.time_ = w.air.u.time_; const r = C(c).getRGB({}, T.SRGBColorSpace); q.uniforms.tint = { value: new T.Vector3(r.r, r.g, r.b) }; const h = new T.Mesh(g, q); h.name = 'hologram'; h.renderOrder = 5; h.scale.setScalar(1.5 * s); return [h, d, s]; });
+    for (const [h, d, s] of two) w.own(h, t => { const a = t * (calm ? .05 : .13) + d, x = 14 + Math.sin(a) * 46, z = -120 + Math.cos(a) * 78; h.position.set(x, 47 + Math.sin(a * 3) * 5 + (1 - s) * 40, z); h.rotation.set(0, Math.atan2(Math.cos(a) * 46, -Math.sin(a) * 78), Math.sin(a * 2) * .12, 'YXZ'); });
+  }
+  // Прожекторы над городом
+  function lamps() { for (const [x, z, c, v] of [[60, -330, '#ffb0dc', 1], [430, -120, '#8fdcff', -1], [150, 260, '#ffd9a0', 1]]) { const b = w.own(ray([x, 40, z], [x, 270, z], [2.5, 17], c, .42), t => { const q = (calm ? .3 : 1) * t * .2 * v; b.quaternion.setFromEuler(new T.Euler(PI + Math.sin(q) * .3, 0, Math.sin(q * 1.3 + x) * .42)); }); } }
   crane(w, 112, -78); tvTower(w, 60, -330); tvTower(w, 470, 60, .8);
 
   const wm = WALLS.map((o, i) => new T.MeshBasicMaterial({ map: wallMap(o, i), vertexColors: true })); sheets.forEach((s, i) => { if (s.p.length) group.add(s.mesh(wm[i], 'tower')); });

@@ -10,7 +10,7 @@ const hz = n => 440 * 2 ** ((n - 69) / 12), clamp = (v, a = 0, b = 1) => v < a ?
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
 // Во сколько раз поднять каждый звук, чтобы его было слышно поверх музыки. Подобрано по замерам.
 const GEARS = [0, .2, .42, .66, .9, 9];                          // передачи: доля полной скорости, на которой включается следующая
-const LOUD = { launch: 1.7, jump: .62, 'boost drift': 1.9, 'boost pad': 2, 'boost magnet': 1.4, item: 1.25, 'use pepper': 1.3, 'use kisel': 1.35, 'use tomato': 1.2, 'use cloud': 1.6,
+const LOUD = { launch: 1.7, jump: .62, spring: 1, 'boost drift': 1.9, 'boost pad': 2, 'boost magnet': 1.4, item: 1.25, 'use pepper': 1.3, 'use kisel': 1.35, 'use tomato': 1.2, 'use cloud': 1.6,
   'use broom': 1.4, trick: 1.5, step: 1.3, shake: 2.6, shaken: 1.3, shove: 1.5, shoved: 1.3, draft: 1.3, jam: 1.3, 'use jam': 1.3, 'boost trick': 1.4, go: 1.25, box: .9, bump: 1.4, rain: .7, end: 1.3, place: 2, glide: 1.5, touchdown: 1.15, ring: 1.35, fork: 1.6 };
 
 export class Sound {
@@ -75,7 +75,7 @@ export class Sound {
 
   /* ---------- музыка ---------- */
   // Что понадобится: названия трасс по порядку. Остальное, что было сведено, отпускаем. Не позвали: трасса сведётся в race
-  prepare(ids) { this.plan = ['menu', ...ids.filter(id => SONG[id]), 'results']; this.#drop(); this.#cook(); }
+  prepare(ids, menu = true) { this.plan = [...menu ? ['menu'] : [], ...ids.filter(id => SONG[id]), 'results']; this.#drop(); this.#cook(); }
   #drop() { for (const id of Object.keys(this.songs)) if (id !== this.want && !this.plan.includes(id)) delete this.songs[id]; }
   // Сводим по одной. Первой ту, что нужна прямо сейчас. Не вышло: играем без музыки
   async #cook() {
@@ -194,6 +194,7 @@ export class Sound {
       light: () => { tone('square', 330, 330, .2, .1, { cut: 2000, space: .3, big: true }); tone('sine', 165, 165, .26, .24, { big: true }); tone('triangle', 990, 990, .06, .14, { big: true }); },
       go: () => { for (const n of [67, 72, 76, 79]) horn(n, 0, .6, .07); tone('sine', 262, 262, .5, .2, { big: true }); rush('bandpass', 500, 3800, .5, .24, { big: true }); horn(84, .16, .4, .06); },
       launch: () => { tone('sawtooth', 90, 620, .5, .13, { cut: 2400, wob: [24, 90] }); rush('bandpass', 400, 3600, .55, .4); tone('sine', 300, 1500, .4, .12, { at: .05 }); },
+      spring: () => { tone('sine', 150, 620, .34, .3, { wob: [15, 90], space: .3 }); tone('triangle', 300, 1240, .3, .12, { wob: [15, 160] }); },
       jump: () => tone('sine', 320, 1500, .5, .18, { hold: .6, wob: [7, 40], space: .3 }),
       land: () => { const p = .5 + .5 * clamp(e.power ?? .5); tone('sine', 130, 46, .2, .5 * p); tone('triangle', 190, 330, .28, .18 * p, { wob: [17, 260] }); rush('lowpass', 1400, 300, .13, .24 * p); },
       // Крыло: хлопок ткани и подъём ветра. Сел: мягкий удар и звоночек. Кольца подряд звенят всё выше
@@ -222,7 +223,8 @@ export class Sound {
       jam: () => { for (const [j, f] of [340, 270, 210].entries()) { tone('sine', f, f * .35, .15, .28, { at: .3 + j * .07 }); rush('lowpass', 2200, 300, .16, .32, { at: .3 + j * .07 }); } tone('sine', 900, 380, .28, .1); }, // летит, потом три шлепка
       box: () => { rush('highpass', 1800, 5200, .16, .3); tone('square', 700, 180, .06, .1); for (let j = 0; j < 4; j++) tone('sine', 1500 + Math.random() * 2200, 1400, .1, .08, { at: .03 + j * .035, space: .3 }); },
       item: () => { bell(79 + up, 0, .2, .14); bell(86 + up, .08, .4, .17); },
-      'use pepper': () => { tone('sawtooth', 260, 1300, .5, .12, { cut: 3200, wob: [15, 120] }); rush('bandpass', 1200, 4500, .75, .38, { attack: .03 }); rush('lowpass', 500, 180, .6, .4); },
+      // Банка: щёлкнул язычок, зашипело, глоток, и захлопали крылышки
+      'use pepper': () => { tone('square', 2100, 900, .03, .16); tone('sine', 420, 180, .05, .3); rush('highpass', 7000, 3200, .4, .34, { at: .03, attack: .01 }); for (const at of [.17, .27]) tone('sine', 210, 430, .08, .26, { at }); rush('bandpass', 900, 4200, .75, .36, { at: .14, attack: .05 }); tone('triangle', 330, 1320, .5, .13, { at: .16, wob: [15, 90] }); for (let j = 0; j < 4; j++) rush('lowpass', 1500, 380, .09, .38, { at: .36 + j * .15, attack: .02 }); },
       'use kisel': () => { for (const [j, f] of [240, 180, 300].entries()) tone('sine', f, f * 2.3, .13, .26, { at: j * .1 }); rush('lowpass', 1300, 300, .32, .34); },
       'use jam': () => { tone('sine', 150, 420, .14, .3); rush('lowpass', 1800, 500, .25, .34); for (let j = 0; j < 4; j++) tone('sine', 520 + j * 130, 980 + j * 160, .09, .12, { at: .07 + j * .05 }); },
       'use tomato': () => { rush('bandpass', 700, 2800, .2, .42, { q: 2 }); tone('triangle', 520, 1150, .13, .24); tone('sine', 180, 70, .14, .3); },
@@ -232,7 +234,7 @@ export class Sound {
       'use magnet': () => { tone('sawtooth', 150, 300, .85, .13, { cut: 1500, wob: [8, 700], hold: .7 }); tone('sine', 600, 1100, .8, .1, { wob: [8, 500], hold: .6 }); },
       'use broom': () => { for (let j = 0; j < 6; j++) rush('bandpass', j % 2 ? 3000 : 1700, j % 2 ? 1500 : 3400, .15, .4, { at: j * .13, attack: .05, q: .8 }); for (const [j, n] of [67, 71, 74, 79].entries()) tone('square', hz(n), hz(n), .12, .06, { at: j * .09, cut: 2500 }); },
       'hit kisel': () => { splat(0); splat(.12); dizzy(.15); },
-      'hit tomato': () => { splat(0); rush('bandpass', 1500, 500, .2, .45); dizzy(.1); },
+      'hit tomato': () => { splat(0); rush('bandpass', 1500, 500, .2, .45); for (let j = 0; j < 6; j++) { rush('bandpass', 3600 - j * 260, 2200, .035, .5, { at: .05 + j * .045, q: 2 }); tone('square', 1500 - j * 90, 700, .02, .07, { at: .05 + j * .045 }); } dizzy(.1); }, // шлепок соуса и хруст морковки
       'hit bee': () => { tone('sawtooth', 520, 190, .35, .16, { cut: 2600, wob: [32, 200] }); tone('square', 900, 1700, .1, .1, { at: .05 }); tone('sine', 150, 60, .2, .4); dizzy(.15); },
       'hit mover': () => { tone('triangle', 660, 290, .13, .34); tone('sine', 170, 60, .22, .5); rush('bandpass', 900, 400, .12, .35); tone('triangle', 440, 200, .12, .2, { at: .13 }); dizzy(.18); },
       'hit broom': () => { rush('bandpass', 3200, 900, .25, .5); tone('sine', 190, 60, .2, .45); tone('triangle', 500, 240, .12, .25); dizzy(.12); },

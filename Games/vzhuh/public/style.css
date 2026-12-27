@@ -64,7 +64,10 @@ kbd { display: inline-grid; place-items: center; min-width: 5rem; height: 5rem; 
 .cells .now { opacity: 1; background: linear-gradient(#ffe777, #ffbe1a); transform: scale(1.22); margin: 0 .6rem; animation: beat .4s ease-in-out infinite alternate; }
 .cells .done { opacity: .75; background: #5cf0a4; transform: scale(.78); } .cells .done .tick { display: block; }
 @keyframes beat { to { transform: scale(1.12); } }
-.calm .now { animation: none; }
+/* Стучат: шагов больше, поэтому они мельче. Трут: шаг сам ходит вбок */
+.many .cells { gap: .8rem; } .many .cell { width: 5.6rem; height: 5.6rem; padding: .4rem; border-radius: 1.7rem; } .cells .taps.now { animation-duration: .2s; }
+.cells .rubs.now { animation: rub .28s ease-in-out infinite alternate; } @keyframes rub { from { transform: translateX(-.9rem) scale(1.18); } to { transform: translateX(.9rem) scale(1.18); } }
+.calm .cells .now { animation: none; }
 .tip { padding: 0 1.6rem; border-radius: 1.6rem; background: var(--ink); color: #fff; font-weight: 700; font-size: 2.8rem; line-height: 4.4rem; white-space: nowrap; }
 
 /* Строка под предметом */
@@ -137,7 +140,7 @@ kbd { display: inline-grid; place-items: center; min-width: 5rem; height: 5rem; 
 .panel .list { position: absolute; right: 9.6rem; top: 2.4rem; bottom: 5.4rem; width: 38rem; }
 .line { position: absolute; top: 0; left: 0; right: 0; height: 12.5%; display: flex; align-items: center; gap: 1rem; }
 .line .rank { width: 4rem; text-align: center; font: 800 3.2rem/1 var(--font-display); color: var(--cream); }
-.line .badge { height: 5.2rem; flex: 0 1 auto; min-width: 0; } .line.human .rank { color: var(--sun); }
+.line .badge { height: 5.2rem; flex: 0 1 auto; min-width: 0; } .line .name { padding: 0 .8rem; font-size: 2.6rem; } .line.human .rank { color: var(--sun); }
 .line:not(.human) .badge { background: rgb(42 20 69 / .55); border-color: transparent; }
 .line:not(.human) .num { box-shadow: inset 0 0 0 .3rem var(--cream); }
 .line.human .badge { background: var(--c); border-color: var(--ink); } .line.human .name { color: var(--text-inverse); }
@@ -173,7 +176,7 @@ kbd { display: inline-grid; place-items: center; min-width: 5rem; height: 5rem; 
 .step { display: flex; align-items: center; gap: .8rem; border: .7rem solid var(--ink); border-radius: 2.2rem; background: var(--medal); color: var(--ink); }
 .step .rank, .step .sum { font: 800 4.4rem/1 var(--font-display); }
 .step .badge { min-width: 0; } .step:not(.human) .num { display: none; }
-.top .step { width: 56rem; height: 11rem; padding: 0 1.6rem; } .top .face { flex: none; width: 9rem; height: 9rem; } .top .sum { margin-left: auto; }
+.top .step { min-width: 54rem; height: 11rem; padding: 0 1.6rem; } .top .face { flex: none; width: 9rem; height: 9rem; } .top .sum { margin-left: auto; }
 .s1 { --medal: var(--sun); } .s2 { --medal: #dfe7fb; } .s3 { --medal: #ffa65a; }
 .top .s1 { height: 13.5rem; } .top .s1 .face { width: 11.5rem; height: 11.5rem; }
 .rest { display: flex; justify-content: center; flex-wrap: wrap; gap: 1.2rem; margin-top: 1.4rem; }
@@ -188,11 +191,12 @@ kbd { display: inline-grid; place-items: center; min-width: 5rem; height: 5rem; 
 .clock { padding: .8rem 2.2rem 1rem; border: var(--edge); border-radius: 2.2rem; background: var(--cream); color: var(--ink); font: 800 3.4rem/1.1 var(--font-display); white-space: nowrap; }
 .by { display: flex; align-items: center; gap: 1.2rem; font-weight: 700; font-size: 3rem; } .by .num:empty { display: none; }
 .title { color: var(--ink); font: 800 4rem/1.2 var(--font-display); white-space: nowrap; }
-.cups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4rem; align-self: stretch; padding: 0 1rem; }
+.cups { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.6rem; align-self: stretch; padding: 0 1rem; }
 .cup { height: 66rem; display: flex; flex-direction: column; align-items: center; padding: 2.4rem 0; border: .9rem solid var(--ink); border-radius: 4rem; background: linear-gradient(color-mix(in srgb, var(--d) 60%, #fff), #fff6e0 62%); box-shadow: 0 1.2rem 0 rgb(42 20 69 / .75); filter: brightness(.68) saturate(.8); transform: scale(.92); transition: transform .18s, filter .18s; }
 .cup.at { filter: none; transform: scale(1.03); outline: 1.2rem solid var(--sun); }
 .trophy { width: 25rem; height: 26rem; margin-bottom: 1.2rem; }
-.tracks { width: 42rem; margin-top: 1.2rem; display: flex; flex-direction: column; gap: .8rem; color: var(--ink); font-weight: 700; font-size: 3.4rem; line-height: 5rem; } .tracks div { display: flex; align-items: center; gap: 1.4rem; }
+.cup .title { font-size: 3.1rem; line-height: 4.8rem; }
+.tracks { width: 36rem; margin-top: 1.2rem; display: flex; flex-direction: column; gap: .8rem; color: var(--ink); font-weight: 700; font-size: 3rem; line-height: 5rem; } .tracks div { display: flex; align-items: center; gap: 1.4rem; }
 .tracks b { display: grid; place-items: center; width: 5rem; height: 5rem; border-radius: 50%; background: var(--ink); color: #fff; font: 800 2.8rem/1 var(--font-display); } .tracks p { text-align: center; margin-top: 4rem; }
 .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.6rem; align-self: stretch; align-items: center; }
 .card { position: relative; padding: 1.6rem; border: .7rem solid var(--ink); border-radius: 4.2rem; background: var(--frame); box-shadow: 0 1.2rem 0 rgb(42 20 69 / .75); transition: transform .15s; }
@@ -203,9 +207,18 @@ kbd { display: inline-grid; place-items: center; min-width: 5rem; height: 5rem; 
 .card .title { width: 100%; padding: .8rem 0 1.4rem; border-top: .6rem solid var(--ink); background: var(--cream); text-align: center; }
 .pick > .tip { margin-top: .8rem; }
 .garage { gap: 1.8rem; padding-top: 4rem; padding-bottom: 4rem; } .garage h2 { font-size: 6rem; } .garage .tip { margin-top: 0; }
-.garage .cards { grid-template-columns: repeat(5, 1fr); gap: 1.6rem 1.8rem; } .garage .card:last-child { grid-column: span 2; } .garage .card { padding: 1.2rem; border-radius: 3.4rem; } .garage .card:not(.taken) { padding: .2rem; margin: 1rem; }
+.garage .cards { grid-template-columns: repeat(5, 1fr); gap: 1.6rem 1.8rem; } .garage .card { padding: 1.2rem; border-radius: 3.4rem; } .garage .card:not(.taken) { padding: .2rem; margin: 1rem; }
 .garage .in, .garage .card:not(.taken) .in { height: 29rem; } .garage .face { width: 25rem; height: 25rem; margin: -1rem 0 -.4rem; } .garage .title { position: relative; font-size: 2.9rem; padding: .5rem 0 .8rem; }
-.garage .pin > b { width: 6.4rem; height: 6.4rem; border-radius: 1.8rem; font-size: 3.4rem; }
+/* Одна трасса: два ряда, сколько в ряд, решает --wide */
+.roads { gap: 2.4rem; } .roads .cards { grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); gap: 2.4rem 1rem; } .roads .card { padding: 1rem; border-radius: 3.2rem; } .roads .card:not(.taken) { padding: .2rem; margin: .8rem; }
+.roads .in, .roads .card:not(.taken) .in { height: 29rem; } .roads .art { flex: 1; min-height: 0; display: grid; place-items: center; } .roads .plan { width: 21rem; height: 21rem; } .roads .out .sign { width: 11rem; height: 11rem; color: var(--ink); }
+.roads .title { display: grid; place-items: center; height: 7.4rem; padding: 0 0 .3rem; font-size: 2.8rem; line-height: 3rem; white-space: normal; }
+.again { position: absolute; top: -2.2rem; left: 50%; translate: -50%; padding: .5rem 1.4rem .7rem; border: .5rem solid var(--ink); border-radius: 1.6rem; background: var(--mint, #5cf0a4); color: var(--ink); font: 800 2.8rem/1.1 var(--font-display); white-space: nowrap; }
+/* Гонщики: два ряда по четыре */
+.heroes { gap: 1.8rem; padding-top: 4rem; padding-bottom: 4rem; } .heroes h2 { font-size: 6rem; } .heroes .tip { margin-top: 0; }
+.heroes .cards { grid-template-columns: repeat(4, 1fr); gap: 1.6rem 2.2rem; } .heroes .card { padding: 1.2rem; border-radius: 3.4rem; } .heroes .card:not(.taken) { padding: .2rem; margin: 1rem; }
+.heroes .in, .heroes .card:not(.taken) .in { height: 31rem; } .heroes .face { width: 27rem; height: 27rem; margin: 0 0 -1.6rem; } .heroes .title { position: relative; font-size: 3.2rem; padding: .4rem 0 .7rem; } .heroes .long .title { font-size: 2.7rem; line-height: 3.84rem; }
+.garage .pin > b, .heroes .pin > b { width: 6.4rem; height: 6.4rem; border-radius: 1.8rem; font-size: 3.4rem; }
 .nums { position: absolute; top: -1.4rem; left: 0; right: 0; display: flex; justify-content: center; gap: .8rem; }
 .pin { position: relative; } .pin > b { display: grid; place-items: center; width: 8rem; height: 8rem; border: .7rem solid var(--ink); border-radius: 2.2rem; background: var(--c); color: var(--text-inverse); font: 800 4.4rem/1 var(--font-display); }
 .pin .tick, .mate .tick { display: none; } .pin.ready .tick { display: block; position: absolute; right: -1.4rem; bottom: -1.8rem; width: 4.8rem; height: 4.8rem; padding: .5rem; border: .5rem solid var(--ink); border-radius: 50%; background: #fff; }

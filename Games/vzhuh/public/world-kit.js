@@ -1,6 +1,7 @@
 // Кирпичики миров: формы с цветом в вершинах, склейка в куски, рельеф под дорогой, ленты вдоль дороги, тени-пятна.
 import * as T from './lib/three.js';
-import { TUBE } from './track.js';
+import { CLOUDS } from './polish.js';
+import { CORE as TUBE } from './track.js';
 export { T };
 export const PI = Math.PI, TAU = PI * 2;
 export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -71,7 +72,7 @@ const matrix = (at, turn, size) => {
 };
 // Вещь из деталей. paint: цвет, [низ, верх] или функция (x, y, z, t) в местах самой детали, t: доля высоты
 export class Shape {
-  p = []; n = []; c = []; i = [];
+  p = []; n = []; c = []; i = []; sway = 0; // sway: на сколько метров качается от ветра на высоте десяти метров
   add(g, paint, { at = [0, 0, 0], turn = [0, 0, 0], size = 1 } = {}) {
     const p = g.attributes.position, n = g.attributes.normal, base = this.p.length / 3, m = matrix(at, turn, size); N.getNormalMatrix(m);
     let low = 1e9, top = -1e9; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < low) low = y; if (y > top) top = y; }
@@ -115,7 +116,7 @@ export class Land {
     const wrong = (a, b) => { // длинное ребро (столб, балка) проверяем и посередине
       a *= 3; b *= 3; const u = q[b] - q[a], v = q[b + 1] - q[a + 1], w = q[b + 2] - q[a + 2], n = Math.ceil(Math.max(Math.abs(u), Math.abs(v), Math.abs(w)) / 2.5); for (let i = 0; i < Math.max(1, n); i++) { const k = i / Math.max(1, n); if (hit(q[a] + u * k, q[a + 1] + v * k, q[a + 2] + w * k)) return true; } return false; };
     for (let i = 0; i < I.length; i += 3) if (wrong(I[i], I[i + 1]) || wrong(I[i + 1], I[i + 2]) || wrong(I[i + 2], I[i])) { if (!by) { Land.gone.push({ x, y, z, points: p.length / 3, name: this.name }); return null; } (bad ??= new Set()).add(i); }
-    if (!bad) return shape; const o = new Shape(); o.p = p; o.n = shape.n; o.c = shape.c; for (let i = 0; i < I.length; i += 3) if (!bad.has(i)) o.i.push(I[i], I[i + 1], I[i + 2]); return o.i.length ? o : null;
+    if (!bad) return shape; const o = new Shape(); o.sway = shape.sway; o.p = p; o.n = shape.n; o.c = shape.c; for (let i = 0; i < I.length; i += 3) if (!bad.has(i)) o.i.push(I[i], I[i + 1], I[i + 2]); return o.i.length ? o : null;
   }
   // Убрать всё, что стояло на том же месте, что и выброшенное: огни, окна, шляпки
   sweep(gone) { for (const [key, list] of this.cells) this.cells.set(key, list.filter(o => (!o.at[0] && !o.at[2]) || !gone.some(g => Math.hypot(g.x - o.at[0], g.z - o.at[2]) < .6))); }
@@ -123,7 +124,7 @@ export class Land {
     for (const list of this.cells.values()) {
       if (!list.length) continue;
       let verts = 0, idx = 0; for (const o of list) { verts += o.shape.p.length; idx += o.shape.i.length; }
-      const p = new Float32Array(verts), n = new Float32Array(verts), c = new Float32Array(verts), ind = new Uint32Array(idx); let v = 0, w = 0;
+      const p = new Float32Array(verts), n = new Float32Array(verts), c = new Float32Array(verts), ind = new Uint32Array(idx), wind = list.some(o => o.shape.sway) ? new Float32Array(verts / 3) : null; let v = 0, w = 0;
       for (const { shape: s, at, turn, size, tint } of list) {
         const m = matrix(at, turn, size).elements, e = N.getNormalMatrix(M).elements, base = v / 3, r = tint?.r ?? 1, g = tint?.g ?? 1, b = tint?.b ?? 1;
         const { p: P, n: O, c: R, i: I } = s;
@@ -131,12 +132,12 @@ export class Land {
           const x = P[i], y = P[i + 1], z = P[i + 2], a = O[i], d = O[i + 1], f = O[i + 2];
           p[v] = m[0] * x + m[4] * y + m[8] * z + m[12]; p[v + 1] = m[1] * x + m[5] * y + m[9] * z + m[13]; p[v + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
           const X = e[0] * a + e[3] * d + e[6] * f, Y = e[1] * a + e[4] * d + e[7] * f, Z = e[2] * a + e[5] * d + e[8] * f, l = 1 / (Math.sqrt(X * X + Y * Y + Z * Z) || 1);
-          n[v] = X * l; n[v + 1] = Y * l; n[v + 2] = Z * l; c[v] = R[i] * r; c[v + 1] = R[i + 1] * g; c[v + 2] = R[i + 2] * b;
+          n[v] = X * l; n[v + 1] = Y * l; n[v + 2] = Z * l; c[v] = R[i] * r; c[v + 1] = R[i + 1] * g; c[v + 2] = R[i + 2] * b; if (s.sway) wind[v / 3] = s.sway * Math.max(0, y) * .1 * (typeof size === 'number' ? size : 1);
         }
         for (let i = 0; i < I.length; i++) ind[w++] = base + I[i];
       }
       const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(p, 3)); geo.setAttribute('normal', new T.BufferAttribute(n, 3));
-      geo.setAttribute('color', new T.BufferAttribute(c, 3)); geo.setIndex(new T.BufferAttribute(ind, 1));
+      geo.setAttribute('color', new T.BufferAttribute(c, 3)); geo.setIndex(new T.BufferAttribute(ind, 1)); if (wind) geo.setAttribute('sway', new T.BufferAttribute(wind, 1));
       const mesh = new T.Mesh(geo, this.material); mesh.name = this.name; mesh.matrixAutoUpdate = false; group.add(mesh);
     }
   }
@@ -166,7 +167,7 @@ export function ribbon(track, list, cross, { tile = 1, lift = 0, lane = 0 } = {}
       const d = typeof q.d === 'function' ? q.d(s) : q.d, up = (typeof q.up === 'function' ? q.up(s) : q.up ?? 0) + lift, k = C(typeof q.c === 'function' ? q.c(s, d) : q.c ?? '#fff');
       if (wall) { track.place(s, d, up, w); const i = Math.sin(w.roll), o = Math.cos(w.roll); p.push(w.x, w.y, w.z); n.push(-x * i, o, -z * i); }
       else { p.push(at.x + x * d, at.y + up, at.z + z * d); n.push(-z * slope * l, l, x * slope * l); }
-      uv.push(typeof q.u === 'function' ? q.u(d) : q.u ?? 0, s / tile); c.push(k.r, k.g, k.b);
+      uv.push(typeof q.u === 'function' ? q.u(d, s) : q.u ?? 0, s / tile); c.push(k.r, k.g, k.b);
     }
     if (whole) for (let j = 1; j < cols; j++) { const w = row + j, v = w - cols; idx.push(v - 1, v, w - 1, v, w, w - 1); } whole = true;
   }
@@ -195,7 +196,7 @@ export const away = (o, x, z) => { const u = Math.max(o.x0 - x, 0, x - o.x1), v 
 export function relief(track, { x0, x1, z0, z1, cell = 3, base, reach = 34 }, gorge = 16) {
   const nx = Math.ceil((x1 - x0) / cell), nz = Math.ceil((z1 - z0) / cell), w = nx + 1, H = new Float32Array(w * (nz + 1)), D = new Float32Array(H.length), F = new Float32Array(H.length), G = new Float32Array(H.length), keep = new Uint8Array(H.length), { count, edge, gap } = track, cuts = track.lanes.slice(1), X = track.x, Z = track.z, boxes = cuts.map(bounds);
   const pit = new Float32Array(count), dip = new Float32Array(count), odd = new Uint8Array(count);
-  for (let q = 0; q < count; q++) { const s = q * gap; dip[q] = track.tube(s) * 2.6; for (const o of track.skies) { const u = track.wrap(s - o.s + 4) - 4; if (u < o.len) pit[q] = gorge * smooth(Math.min(u + 3, o.len - 5 - u) / 5); if (u < o.len + 4) odd[q] = 1; } if (!paved(track, s) || !paved(track, s + 5) || !paved(track, s - 5)) odd[q] = 1; }
+  for (let q = 0; q < count; q++) { const s = q * gap; dip[q] = track.tube(s) * (track.tubes.some(o => o.fold < 1 && track.wrap(s - o.s) < o.len) ? 5 : 2.6); for (const o of track.skies) { const u = track.wrap(s - o.s + 4) - 4; if (u < o.len) pit[q] = gorge * smooth(Math.min(u + 3, o.len - 5 - u) / 5); if (u < o.len + 4) odd[q] = 1; } if (!paved(track, s) || !paved(track, s + 5) || !paved(track, s - 5)) odd[q] = 1; }
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = x0 + i * cell, z = z0 + j * cell, o = j * w + i; let d1 = 1e9, a = 0;
     for (let q = 0; q < count; q++) { const u = X[q] - x, v = Z[q] - z, d = u * u + v * v; if (d < d1) { d1 = d; a = q; } }
@@ -242,7 +243,7 @@ export function watch(track, { x0, x1, z0, z1 }) {
   const w = Math.ceil(x1 - x0) + 1, h = Math.ceil(z1 - z0) + 1, low = new Float32Array(w * h).fill(1e9), top = new Float32Array(w * h).fill(-1e9), p = {};
   const mark = (s, d, a, b, lane) => { aside(track, s, d, 0, p, lane); const i = Math.floor(p.x - x0), j = Math.floor(p.z - z0); if (i < 0 || j < 0 || i >= w || j >= h) return; const o = j * w + i; low[o] = Math.min(low[o], p.y + a); top[o] = Math.max(top[o], p.y + b); };
   for (const c of track.lanes.slice(1)) for (let s = c.s; s < c.s + c.len; s += .6) for (let d = -c.edge; d <= c.edge; d += .6) mark(s, d, .3, 6.5, c.i);
-  for (const q of track.tubes) for (let s = q.s; s < q.s + q.len; s += .6) { const m = track.tube(s), wide = mix(track.edge, TUBE + 1.2, m); for (let d = -wide; d <= wide; d += .6) mark(s, d, m > .5 ? -.6 : .3, 2 * TUBE + 1.2); }
+  for (const q of track.tubes) for (let s = q.s; s < q.s + q.len; s += .6) { const m = track.tube(s), wide = q.fold < 1 ? track.edge + 1 : mix(track.edge, TUBE + 1.2, m); for (let d = -wide; d <= wide; d += .6) mark(s, d, m > .5 ? -.6 : .3, 2 * TUBE + 1.2); }
   for (const q of track.skies) for (let s = q.s - 13; s < q.s + q.len + 14; s += .6) for (let d = -track.edge - 1; d <= track.edge + 1; d += .6) { const u = s - q.s; mark(s, d, u < 0 || u > q.len - DECK ? .3 : -5, 17); }
   return (x, y, z) => { const i = Math.floor(x - x0), j = Math.floor(z - z0); if (i < 0 || j < 0 || i >= w || j >= h) return false; const o = j * w + i; return y > low[o] && y < top[o]; };
 }
@@ -264,12 +265,12 @@ export function shadows(land, edge, list, tone = '#0b2410') {
 
 /* ---------- небо и сияния ---------- */
 // night: звёзды и сияние над горизонтом. space: звёзды и туманности со всех сторон, цвета туманностей mist: [один, другой]
-export function dome({ top, mid, low, sun, glow = '#ffffff', night = false, space = false, mist = ['#3a6bff', '#c44bd0'], calm }) {
-  const m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, depthTest: false, defines: space ? { SPACE: 1 } : night ? { NIGHT: 1 } : {},
-    uniforms: { top: { value: C(top) }, mid: { value: C(mid) }, low: { value: C(low) }, sun: { value: new T.Vector3(...sun).normalize() }, glow: { value: C(glow) }, time: { value: 0 }, mist1: { value: C(mist[0]) }, mist2: { value: C(mist[1]) } },
+export function dome({ top, mid, low, sun, glow = '#ffffff', night = false, space = false, mist = ['#3a6bff', '#c44bd0'], clouds = null, calm }) {
+  const m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, depthTest: false, defines: { ...(space ? { SPACE: 1 } : night ? { NIGHT: 1 } : {}), ...(clouds ? { CLOUDS: 1 } : {}) },
+    uniforms: { top: { value: C(top) }, mid: { value: C(mid) }, low: { value: C(low) }, sun: { value: new T.Vector3(...sun).normalize() }, glow: { value: C(glow) }, time: { value: 0 }, mist1: { value: C(mist[0]) }, mist2: { value: C(mist[1]) }, cloudK: { value: clouds?.[0] ?? 0 }, cloudA: { value: C(clouds?.[1] ?? '#fff') }, cloudB: { value: C(clouds?.[2] ?? '#fff') } },
     vertexShader: 'varying vec3 dir;void main(){dir=position;gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;}',
     fragmentShader: `
-      varying vec3 dir;uniform vec3 top,mid,low,sun,glow,mist1,mist2;uniform float time;
+      varying vec3 dir;uniform vec3 top,mid,low,sun,glow,mist1,mist2,cloudA,cloudB;uniform float time,cloudK;
       float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y);}
       #ifdef SPACE
@@ -295,6 +296,9 @@ export function dome({ top, mid, low, sun, glow = '#ffffff', night = false, spac
         #else
           c+=glow*(smoothstep(.9975,.9985,k)*.9+.3*pow(k,40.)+.14*pow(k,6.));
         #endif
+        #ifdef CLOUDS
+          ${CLOUDS}
+        #endif
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }` });
@@ -307,7 +311,7 @@ export function halos(list, power = 1) {
   list.forEach((o, i) => { const k = C(o.tint); at.set([o.x, o.y, o.z, o.size], i * 4); c.set([k.r * power, k.g * power, k.b * power], i * 3); });
   g.setAttribute('at', new T.InstancedBufferAttribute(at, 4)); g.setAttribute('tint', new T.InstancedBufferAttribute(c, 3)); g.instanceCount = list.length;
   const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    vertexShader: 'attribute vec4 at;attribute vec3 tint;varying vec3 c;varying vec2 v;void main(){v=position.xy;vec4 p=viewMatrix*vec4(at.xyz,1.);c=tint*exp(p.z*.004);p.xy+=position.xy*at.w;p.z+=.4;gl_Position=projectionMatrix*p;}',
+    vertexShader: 'attribute vec4 at;attribute vec3 tint;varying vec3 c;varying vec2 v;void main(){v=position.xy;float k=length(modelMatrix[0].xyz);vec4 p=viewMatrix*modelMatrix*vec4(at.xyz,1.);c=tint*exp(p.z/k*.004);p.xy+=position.xy*at.w*k;p.z+=.4;gl_Position=projectionMatrix*p;}',
     fragmentShader: 'varying vec3 c;varying vec2 v;void main(){float k=max(0.,1.-length(v));gl_FragColor=vec4(c*k*k*(.45+k),1.);}' });
   const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.name = 'halo'; return mesh;
 }

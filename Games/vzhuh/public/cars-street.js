@@ -1,4 +1,4 @@
-// Уличные машины: раллийная синяя, почтовый фургон, «Копейка» без крыши и магазинная тележка. Формат модели описан в cars.js.
+// Уличные машины: раллийная синяя, почтовый фургон и магазинная тележка. Формат модели описан в cars.js.
 import { PI, ball, tube, box, donut, lathe, hose, hull, put, join, clamp, mix } from './drivers.js';
 import { T, group, label as stick, bake, words } from './heroes-kit.js';
 
@@ -14,7 +14,7 @@ function rod(a, b, r, paint, n = 6, open = true) {
 }
 
 // Надпись без самых краёв клетки: иначе издали просвечивает соседняя
-const label = (root, kind, point, n, m) => { const g = stick(root, kind, point, n, m), uv = g.geometry.attributes.uv, [cx, cy] = [0, 1].map(j => { let a = 9, b = -9; for (let i = j; i < uv.array.length; i += 2) { a = Math.min(a, uv.array[i]); b = Math.max(b, uv.array[i]); } return (a + b) / 2; }), k = kind === 'rug' ? .98 : .92;
+const label = (root, kind, point, n, m) => { const g = stick(root, kind, point, n, m), uv = g.geometry.attributes.uv, [cx, cy] = [0, 1].map(j => { let a = 9, b = -9; for (let i = j; i < uv.array.length; i += 2) { a = Math.min(a, uv.array[i]); b = Math.max(b, uv.array[i]); } return (a + b) / 2; }), k = .92;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, cx + (uv.getX(i) - cx) * .985, cy + (uv.getY(i) - cy) * k); return g; };
 
 /* ---------- кузов ---------- */
@@ -78,21 +78,12 @@ const spokes = (s, n, r0, r1, w, x, paint, bend = 0) => round(n, a => p(box(.09,
 const rimRing = (s, r, t, x, paint) => p(donut(r, t, 20, 4), { at: [s * x, 0, 0], turn: [0, PI / 2, 0], paint });
 
 /* ---------- надписи ---------- */
-words({ sti: [776, 600, 248, 92], b22: [776, 694, 124, 62], glass: [902, 694, 122, 62], taz: [776, 758, 248, 64], rug: [640, 400, 232, 196], sale: [876, 400, 148, 92], fragile: [876, 494, 148, 50], strip: [876, 546, 148, 48] }, {
+words({ sti: [776, 600, 248, 92], b22: [776, 694, 124, 62], glass: [902, 694, 122, 62], sale: [876, 400, 148, 92], fragile: [876, 494, 148, 50] }, {
   sti(c, w, h) { c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.font = 'italic 1000 92px Arial'; c.strokeStyle = '#fff'; c.lineWidth = 12; c.strokeText('STI', w / 2 - 4, h / 2 + 5, w - 30); c.fillStyle = '#ff2f8e'; c.fillText('STI', w / 2 - 4, h / 2 + 5, w - 30); },
   b22(c, w, h) { c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'italic 1000 54px Arial'; c.fillStyle = '#f4f6ff'; c.fillText('22B', w / 2 - 2, h / 2 + 3, w - 12); },
   glass(c, w, h) { c.fillStyle = 'rgba(178,226,255,.26)'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(255,255,255,.4)'; for (const [x, b] of [[22, 16], [46, 7]]) { c.beginPath(); c.moveTo(x + 24, 0); c.lineTo(x + 24 + b, 0); c.lineTo(x + b, h); c.lineTo(x, h); c.fill(); } },
-  taz(c, w, h) { c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'italic 1000 50px Arial'; c.fillStyle = '#5b2f1c'; c.fillText('ТАЗ-2101', w / 2, h / 2 + 3, w - 14); },
-  // Тот самый ковёр со стены
-  rug(c, w, h) {
-    const box = (d, color) => { c.fillStyle = color; c.fillRect(d, d, w - d * 2, h - d * 2); }, gem = (x, y, a, b, color) => { c.fillStyle = color; c.beginPath(); c.moveTo(x, y - b); c.lineTo(x + a, y); c.lineTo(x, y + b); c.lineTo(x - a, y); c.fill(); };
-    box(0, '#8f1322'); box(5, '#f0d9a0'); box(9, '#1f2350'); for (let x = 20; x < w - 12; x += 16) for (const y of [18, h - 18]) gem(x, y, 7, 7, x / 16 % 2 < 1 ? '#f0d9a0' : '#e0483c'); for (let y = 34; y < h - 26; y += 16) for (const x of [18, w - 18]) gem(x, y, 7, 7, '#f0d9a0');
-    box(28, '#f0d9a0'); box(32, '#b3182b'); for (const [x, y] of [[32, 32], [w - 32, 32], [32, h - 32], [w - 32, h - 32]]) { c.save(); c.beginPath(); c.rect(32, 32, w - 64, h - 64); c.clip(); gem(x, y, 40, 34, '#1f2350'); gem(x, y, 28, 23, '#e8b84a'); c.restore(); }
-    const X = w / 2, Y = h / 2; for (const [a, b, color] of [[76, 60, '#f0d9a0'], [70, 54, '#1f2350'], [54, 42, '#e8b84a'], [44, 34, '#b3182b'], [28, 22, '#f0d9a0'], [18, 14, '#1f2350']]) gem(X, Y, a, b, color); for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; gem(X + Math.cos(a) * 52, Y + Math.sin(a) * 40, 6, 6, '#fff1c9'); }
-  },
   sale(c, w, h) { c.fillStyle = '#ffd21f'; c.fillRect(0, 0, w, h); c.fillStyle = '#e01228'; c.fillRect(0, 0, w, 32); c.textAlign = 'center'; c.fillStyle = '#fff'; c.font = '900 27px Arial'; c.fillText('АКЦИЯ!', w / 2, 26, w - 10); c.fillStyle = '#17141f'; c.font = '1000 50px Arial'; c.fillText('99,90', w / 2, 80, w - 14); },
   fragile(c, w, h) { c.fillStyle = '#e01228'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 32px Arial'; c.fillText('ХРУПКОЕ', w / 2, h / 2 + 2, w - 12); },
-  strip(c, w, h) { c.fillStyle = '#17141f'; c.fillRect(0, 0, w, h); c.fillStyle = '#ffe14a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'italic 900 34px Arial'; c.fillText('НА ДАЧУ', w / 2, h / 2 + 2, w - 12); },
 });
 
 /* ---------- 1. Синяя раллийная ---------- */
@@ -153,39 +144,7 @@ function dhl() {
       p(ball(16, 10), { at: cat, size: [.125, .11, .1], paint: fur }), both(s => [p(lathe([[.05, 0], [.002, .09]], 6), { at: [cat[0] + s * .075, cat[1] + .08, cat[2]], turn: [0, 0, -s * .3], paint: fur }), p(ball(10, 8), { at: [cat[0] + s * .05, cat[1] + .015, cat[2] + .088], size: [.036, .042, .018], paint: '#d9ff5a' }), p(ball(6, 5), { at: [cat[0] + s * .05, cat[1] + .015, cat[2] + .104], size: [.012, .034, .008], paint: BLACK }), p(ball(8, 6), { at: [cat[0] + s * .09, 1.0, 1.05], size: [.036, .03, .045], paint: '#f3f1ea' })]), p(ball(8, 5), { at: [cat[0], cat[1] - .03, cat[2] + .098], size: [.05, .032, .022], paint: '#f3f1ea' }), p(ball(6, 4), { at: [cat[0], cat[1] - .012, cat[2] + .12], size: .013, paint: '#ff8f8a' })] };
 }
 
-/* ---------- 3. «Копейка» без крыши ---------- */
-function lada() {
-  const BEIGE = '#efdcae', WOOD = '#c98d4c', arches = [[-.6, .26, .3], [.62, .29, .325]], root = group();
-  const w = way([-1.13, .69], [-.6, .735], [-.1, .715], [.62, .735], [1.12, .69]), top = way([-1.13, .63], [-.6, .665], [.6, .68], [1.12, .68]);
-  const body = shell({ from: -1.13, to: 1.12, end: .06, arches, cuts: [-.53, .64], paint: BEIGE, inside: '#5b2a26', form: z => ({ w: w(z), top: top(z), low: .19, r: .05, tuck: .03, crown: z < -.5 ? .02 : .01, dip: z > -.53 && z < .64 ? .15 : 0 }) });
-  const glass = screen({ low: .57, high: .5, z: [-.68, -.61], y: [.68, 1.0], paint: CHROME, r: .026 });
-  label(root, 'strip', (u, v) => { const k = 1 - u * 2; return [k * .47, mix(.9, .97, v), mix(-.635, -.62, v) - (1 - k * k) * .07 - .012]; }, 8, 1);
-  // Ковёр лежит на багажнике и свисает на корму
-  const fall = [[.7, .702], [.9, .702], [1.07, .702], [1.128, .68], [1.142, .62], [1.146, .42]], rug = out => (u, v) => { const k = (1 - v) * 5, i = Math.min(4, Math.floor(k)), [z, y] = [0, 1].map(j => mix(fall[i][j], fall[i + 1][j], k - i)); return [(u - .5) * .52, y + out, z + out + Math.sin(u * 9) * .004]; };
-  label(root, 'rug', rug(.004), 6, 10); write(root, 'taz', 0, .545, .385, 1.128, .2, .056); root.add(glass.root);
-  const speaker = s => { const o = { at: [s * .5, .86, .88], turn: [0, s * -.1, 0] }, on = (x, y) => [s * .5 + x + s * -.012, y, 1.008]; return [p(box(.32, .32, .25), { ...o, paint: '#33303d' }), [[.8, .105], [.95, .05]].map(([y, r]) => [p(donut(r, .016, 18, 5), { at: on(0, y), turn: o.turn, paint: STEEL }), p(ball(14, 6), { at: on(0, y), turn: o.turn, size: [r, r, .015], paint: '#f2c230' }), p(ball(8, 5), { at: on(0, y), turn: o.turn, size: [r * .4, r * .4, .035], paint: BLACK })])]; };
-  return { decals: done(root), radius: [.26, .29], plate: { back: { at: [0, .868, 1.072], tilt: 0, size: [.46, .33] }, nose: { at: [0, .31, -1.232], tilt: .08, size: [.28, .2] } },
-    wheel: wheel(tire(.6), s => [disk(s, .82, .4, '#f7f3e6', .06, 18), disk(s, .58, .41, '#4a4a58', .07), p(ball(14, 6), { at: [s * .43, 0, 0], size: [.13, .42, .42], paint: '#eef2fb' }), p(ball(8, 5), { at: [s * .54, 0, 0], size: [.05, .1, .1], paint: RED })]),
-    parts: [body.parts, lip(arches, body, BEIGE, .02), glass.parts,
-      // Двери из разных гаражей, молдинг, ручки
-      patch(6, 4, onSide(body, -1, -.0, .435, .54, .39, .01), '#3f8f5b'), patch(6, 4, onSide(body, 1, -.0, .435, .54, .39, .01), '#c5562f'), both(s => [p(hull([[s * .735, .55, .12], [s * .735, .55, .22]], .016, { mirror: false, detail: 1 }), { paint: CHROME }), p(hull([[s * .722, .42, -.24], [s * .722, .42, .25]], .014, { mirror: false, detail: 1 }), { paint: CHROME }), p(hull([[s * .7, .2, -.22], [s * .7, .2, .22]], .035, { mirror: false, detail: 2 }), { paint: CHROME })]),
-      p(ball(10, 6), { at: [.6, body.roof(-.92, .55) + .001, -.92], size: [.07, .012, .1], paint: '#a4562e' }),
-      // Морда: решётка, фары с ресницами, бампер с клыками
-      p(box(1.16, .25, .05), { at: [0, .5, -1.125], paint: '#2b2a35' }), [0, 1, 2, 3, 4, 5].map(i => p(box(.62, .014, .03), { at: [0, .405 + i * .037, -1.15], paint: CHROME })), p(hose([[-.6, .38, -1.14], [.6, .38, -1.14], [.6, .62, -1.14], [-.6, .62, -1.14], [-.6, .38, -1.14]].flatMap((q, i, a) => i < 4 ? [q, q.map((v, j) => mix(v, a[i + 1][j], .06)), q.map((v, j) => mix(v, a[i + 1][j], .94))] : [q]), .018, 40, 5), { paint: CHROME }), p(box(.05, .2, .035), { at: [0, .5, -1.152], paint: CHROME }), p(box(.12, .07, .04), { at: [0, .5, -1.156], paint: RED }),
-      both(s => [p(donut(.115, .024, 20, 6), { at: [s * .46, .5, -1.155], paint: CHROME }), p(ball(16, 8), { at: [s * .46, .5, -1.15], size: [.108, .108, .055], paint: '#fff4c4' }), [-1, 0, 1].map(i => p(lathe([[.017, 0], [.002, .11]], 5), { at: [s * .46 + i * .07, .6 - Math.abs(i) * .015, -1.17], turn: [-.9, 0, -i * .5], paint: BLACK })),
-        p(hull([[s * .24, .2, -1.19], [s * .24, .31, -1.19]], .035, { mirror: false, detail: 2 }), { paint: CHROME }), p(hull([[s * .47, .2, 1.2], [s * .47, .3, 1.2]], .03, { mirror: false, detail: 2 }), { paint: CHROME })]),
-      p(hull([[.66, .26, -1.08], [.58, .26, -1.16]], .045, { detail: 2 }), { paint: CHROME }), p(hull([[.66, .25, 1.08], [.6, .25, 1.16]], .045, { detail: 2 }), { paint: CHROME }),
-      // Корма: фонари, ковёр, трубы от трактора
-      both(s => [p(box(.14, .1, .04), { at: [s * .57, .615, 1.115], paint: AMBER }), p(box(.14, .1, .04), { at: [s * .57, .515, 1.115], paint: RED }), p(box(.16, .22, .03), { at: [s * .57, .565, 1.108], paint: CHROME })]),
-      patch(8, 10, rug(0), '#8f1322'), Array.from({ length: 13 }, (_, i) => p(box(.014, .05, .008), { at: [(i / 12 - .5) * .5, .4, 1.146], paint: '#f6e6bd' })), pipes(STEEL, .072, .36),
-      // Колонки держат доску, доска держит дорогу
-      both(speaker), p(box(1.42, .05, .24), { at: [0, 1.045, .93], turn: [.12, 0, .025], paint: coat() }), both(s => [p(box(.1, .054, .244), { at: [s * .755, 1.045 + s * .019, .93], turn: [.12, 0, .025], paint: WOOD }), p(box(.07, .062, .252), { at: [s * .5, 1.045 + s * .0125, .93], turn: [.12, 0, .025], paint: '#c9ccd6' }), ]), p(box(.5, .35, .02), { at: [0, .868, 1.058], paint: coat(.8) }),
-      // Антенна из вешалки и ёлочка на зеркале
-      p(hose([[-.62, .66, -.78], [-.63, .85, -.77], [-.58, .98, -.75], [-.66, 1.1, -.74], [-.6, 1.24, -.72], [-.66, 1.42, -.68]], .012, 24, 5), { paint: '#c4cad8' }), p(ball(10, 7), { at: [-.66, 1.44, -.68], size: .05, paint: '#ff7a2e' }),
-      p(box(.2, .06, .03), { at: [0, .97, -.655], paint: DARK }), rod([.14, .96, -.65], [.14, .88, -.65], .005, BLACK, 4), [0, 1, 2].map(i => p(lathe([[.045 - i * .01, 0], [.004, .05]], 6), { at: [.14, .8 + i * .028, -.65], size: [1, 1, .4], paint: '#2fae5a' }))] };
-}
-
-/* ---------- 4. Магазинная тележка ---------- */
+/* ---------- 3. Магазинная тележка ---------- */
 function cart() {
   const WIRE = '#c3cbdc', TANK = '#e0202c', root = group();
   // Корзина: h от дна до обода, t от носа до кормы
@@ -220,4 +179,6 @@ function cart() {
       [0, 1, 2, 3].map(i => p(hull([[-.06, 0, 0], [.06, 0, 0]], .038, { mirror: false, detail: 2 }), { at: [-.44 + i * .035, .75 - i * .115, -1.17 - (i % 2) * .02], turn: [0, 0, 1.2 - i % 2 * 2.2], paint: '#e8705e' }))] };
 }
 
-export const STREET = { impreza, dhl, lada, cart };
+export const STREET = { impreza, dhl, cart };
+// Из этих же кирпичиков собрана колонка в cars-speaker.js
+export { p, both, coat, way, rod, shell, onSide, onTop, lip, label, write, done, tire, wheel, disk, rimRing };

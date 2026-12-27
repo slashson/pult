@@ -34,11 +34,13 @@ function card(el, { mark, title = '', text = '' }, state = '') {
   const key = JSON.stringify([mark, title, text]); if (el.dataset.key === key) return; el.dataset.key = key;
   const [icon, h, p] = el.children; icon.innerHTML = MARKS[mark](); h.textContent = title; p.textContent = text; p.hidden = !text;
 }
+// Чем сбить дебафф: need это шаг, который ждут сейчас, why что повисло
+const RID = { rain: ['Стучи!', 'Тапай быстро, разгони тучу'], jam: ['Протри!', 'Три пальцем вбок, туда-сюда'], magnet: ['Стукни дважды!', 'И сразу смахни вверх'] }, mash = () => d.need === 'tap' || d.need === 'rub';
 function look() {
-  const play = d.kind === 'race', need = play && MARKS[d.need] ? d.need : null; // need: стрелка, которой сбивают дебафф
+  const play = d.kind === 'race', need = !play ? null : d.need === 'rub' ? 'side' : MARKS[d.need] ? d.need : null, [title, text] = d.why === 'magnet' && need === 'up' ? ['Рви вверх!', 'Смахни вверх'] : RID[d.why] ?? ['Стряхни!', 'Смахивай по стрелкам'];
   stage.classList.toggle('whole', !play); stage.style.setProperty('--c', color);
   if (play) card(left, d.fly ? { mark: 'all', title: 'Лети!', text: 'Куда палец, туда и летишь. Отпусти: зависнет' } : { mark: 'move', title: 'Руль', text: 'Веди пальцем вбок. Газ сам' });
-  card(right, !play ? d : need ? { mark: need, title: 'Стряхни!', text: 'Смахивай по стрелкам' } : { mark: 'tap', title: 'Предмет', text: 'Коснись: вперёд. Смахни вниз: назад, вбок: толчок' }, need ? 'ready' : '');
+  card(right, !play ? d : need ? { mark: need, title, text } : { mark: 'tap', title: 'Предмет', text: 'Коснись: вперёд. Смахни вниз: назад, вбок: толчок' }, need ? `ready${mash() ? ` ${d.need}` : ''}` : '');
 }
 Phone.on('data', next => {
   if (!next) return;
@@ -59,6 +61,8 @@ function answer(mark, word = '') {
   said.getAnimations().forEach(a => a.cancel()); said.animate([{ opacity: 1, scale: .8 }, { opacity: 1, scale: 1, offset: .25 }, { opacity: 1, offset: .6 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
 }
 
+// Стучат и трут часто: вся половина на каждый удар не мигает, подпрыгивает только значок
+function thump() { const icon = right.children[0]; icon.getAnimations().forEach(a => a.id === 'thump' && a.cancel()); icon.animate([{ scale: .72 }, { scale: 1 }], { id: 'thump', duration: 150, easing: 'ease-out' }); Phone.vibrate(16); }
 function hush() { clearTimeout(quiet); right.classList.remove('said'); for (const el of [said, left, right]) el.getAnimations().forEach(a => a.cancel()); ghosts.length = 0; } // экран сменился, прошлый ответ уже не к месту
 
 /* ---------- пальцы ---------- */
@@ -68,7 +72,7 @@ function heard(m, f) {
     if (m.t === 'tap') { Phone.send({ t: 1 }); flash(right); answer(big.tap()); Phone.vibrate(16); }
   }
   if (d.kind !== 'race') return;
-  if (m.t === 'swipe') { Phone.send({ ...state(), s: m.dir, ...m.back && { b: 1 } }); if (!m.back || d.need === m.dir) { f.lit = now(); flash(right); answer(big.arrow(m.dir)); Phone.vibrate(16); } } // b: палец возвращался, телевизор примет это только за нужную стрелку
+  if (m.t === 'swipe') { Phone.send({ ...state(), s: m.dir, ...m.back && { b: 1 } }); if (d.need === 'rub') { if (m.dir === 'left' || m.dir === 'right') thump(); } else if (!m.back || d.need === m.dir) { f.lit = now(); flash(right); answer(big.arrow(m.dir)); Phone.vibrate(16); } } // b: палец возвращался, телевизор примет это только за нужную стрелку
   // Нажатие: коснулся и отпустил или просто держит. Одно касание — один раз
   if ((m.t === 'tap' || m.t === 'hold' && m.on) && !f.used) { f.used = true; if (!d.need) { Phone.send({ ...state(), t: 1 }); f.lit = now(); flash(right); answer(big.tap()); Phone.vibrate(16); } }
   tell(true);
@@ -92,7 +96,7 @@ function press(e) {
   else {
     // Два пальца справа, и один у самого края: это ладонь. Слушаем другой
     for (const q of over('right')) if (q !== f && !q.palm && Math.max(q.x, f.x) >= W - 70) (q.x > f.x ? q : f).palm = true;
-    f.strokes = new Strokes({ ...TUNE, tap: d.kind === 'pick' ? 400 : TUNE.tap }, m => { if (!f.palm) heard(m, f); }); f.strokes.down(x, y, now()); if (d.kind === 'race') Phone.send({ ...state(), d: 1 }); // d: палец только что лёг, на старте это рывок
+    f.strokes = new Strokes({ ...TUNE, tap: d.kind === 'pick' ? 400 : TUNE.tap }, m => { if (!f.palm) heard(m, f); }); f.strokes.down(x, y, now()); if (d.kind === 'race') { Phone.send({ ...state(), d: 1 }); if (d.need) f.used = true; if (d.need === 'tap') thump(); } // d: палец только что лёг: на старте это рывок, под тучей и магнитом удар. Лёг под дебаффом: предмет он уже не бросит, даже если дебафф кончился раньше, чем палец поднялся
   }
   look(); return f;
 }

@@ -1,6 +1,7 @@
 // «Ночь под ёлкой»: ночь, снег, внутри круга ёлка до неба, вдоль дороги гирлянды, подарки с дом, пряничные домики, сияние.
 import { T, PI, TAU, C, blend, clamp, mix, smooth, noise, Shape, picture, ball, cyl, cube, slab, block, ring, lathe, pipe, cut, open } from './world-kit.js';
 import { overCut, chevrons } from './world-roofs.js';
+import { jets as spurt } from './light.js';
 
 const X0 = -292, X1 = 76, Z0 = -220, Z1 = 222, BULBS = ['#ff4b5c', '#ffc93c', '#4be08a', '#4bb8ff', '#ff7bd5'], WARM = '#ffc26a', POLE = 24;
 const tone = new T.Color(), stripe = (a, b, k = 1.1) => (x, y, z) => (((y * k + Math.atan2(x, z) / TAU * 2) % 2 + 2) % 2) < 1 ? C(a) : C(b);
@@ -93,12 +94,27 @@ function locomotive() { // паровозик с двумя вагонами, е
 
 const lampAt = []; // где стоят столбики гирлянд: от них светлые круги на дороге
 const theme = {
+  look: { shade: .24, rim: ['#9fe8ff', .45], haze: ['#7fd8c8', .3], glow: { cut: .84, power: .45 }, grade: { sat: 1.12, tone: [1, 1, 1.02], deep: .18, edge: .24 },
+    // Сияние ложится на снег медленными пятнами
+    air: 'c+=mix(vec3(.0,.13,.09),vec3(.08,.03,.15),n2(at.xz*.009+4.))*smoothstep(.45,.8,n2(at.xz*.014+vec2(time*.035,-time*.02)))*max(N.y,0.);' },
+  // Ледяной жёлоб, как для саней
+  bowl: { low: '#5fa8e0', high: '#c8ecff', line: '#ffffff', out: ['#c4122f', '#f4f1ff'], lip: '#ff4b5c', lamp: '#ffd86a',
+    draw(c, { wide, half, tile, rnd }) { const g = c.createLinearGradient(-wide, 0, wide, 0); for (const [t, q] of [[0, '#c4e4fa'], [.24, '#9accf0'], [.5, '#7ab2e4'], [.76, '#9accf0'], [1, '#c4e4fa']]) g.addColorStop(t, q); c.fillStyle = g; c.fillRect(-wide, 0, wide * 2, tile);
+      c.lineCap = 'round'; for (let i = 0; i < 70; i++) { const x = (rnd() * 2 - 1) * wide * .97, y = rnd() * tile, l = 1.5 + rnd() * 6; c.strokeStyle = `rgba(255,255,255,${.12 + rnd() * .3})`; c.lineWidth = .04 + rnd() * .1; for (const o of [-tile, 0, tile]) { c.beginPath(); c.moveTo(x, y + o); c.lineTo(x, y + o + l); c.stroke(); } }
+      for (const k of [-1, 1]) { c.fillStyle = 'rgba(255,75,92,.85)'; for (let i = 0; i < 4; i++) c.fillRect(k * half - .16, i * tile / 4, .32, tile / 8); c.fillStyle = 'rgba(255,255,255,.75)'; for (const o of [0, tile / 2]) { c.beginPath(); for (const [x, y] of [[10.2, 1.2], [13.2, 3], [10.2, 4.8], [10.2, 3.7], [11.5, 3], [10.2, 2.3]]) c.lineTo(k * x, y + o); c.fill(); } } },
+    skin: `vec3 R=reflect(-V,normalize(N+vec3(n2(at.xz*.8)-.5,0.,n2(at.xz*.8+7.)-.5)*.16));float F=pow(1.-max(dot(N,V),0.),2.),a=smoothstep(.4,.78,n2(R.xz*2.6+vec2(time*.06,way.y*.02))),k=1.-abs(n2(way*vec2(.45,.3))-n2(way*vec2(.4,.33)+11.));
+      c=mix(c*.9,c+vec3(.10,.22,.30),pow(k,22.));c+=mix(vec3(.02,.55,.38),vec3(.34,.16,.62),n2(way*.09+time*.05))*a*(.12+.6*F);`,
+    gate: p => caneGate(p) },
   sky: { top: '#0d1144', mid: '#26307e', low: '#4a4f9e', sun: [.42, .5, -.75], glow: '#fff0cf', night: true },
-  fog: ['#4a4f9e', 130, 620], light: { hemi: ['#c3ceff', '#8a7fc4', 2.1], sun: ['#e6e6ff', 1.55, [.5, .8, .4]] }, shade: '#1a1650', halo: .8,
+  fog: ['#4a4f9e', 130, 620], light: { hemi: ['#b4c4ff', '#8a78c8', 1.6], sun: ['#dfe4ff', 2.2, [.5, .74, -.46]] }, shade: '#1a1650', halo: .8,
   ground: { x0: X0, x1: X1, z0: Z0, z1: Z1, cell: 3.8, tile: 14, base: (x, z) => 1 + 4.6 * noise(x * .024 + 3, z * .024) + 1.6 * noise(x * .075, z * .075 + 8),
     paint(x, z, d, h, k) { const n = noise(x * .045 + 5, z * .045), warm = smooth(d, 34, 13); return tone.copy(C('#aebcf2')).lerp(C('#f1f4ff'), smooth(n * .7 + h * .03, .15, .75)).lerp(C('#ffe6cf'), warm * .32).multiplyScalar(mix(.75, 1, smooth(k, .8, 1))); },
     map: () => picture(512, 512, (c, W, H) => { c.fillStyle = '#f6f8ff'; c.fillRect(0, 0, W, H); let a = 11; const r = () => (a = a * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 260; i++) { const x = r() * W, y = r() * H, q = 8 + r() * 26, t = r(); for (const ox of [-W, 0, W]) for (const oy of [-H, 0, H]) { c.fillStyle = t > .5 ? 'rgba(255,255,255,.35)' : 'rgba(150,165,225,.13)'; c.beginPath(); c.ellipse(x + ox, y + oy, q, q * .5, .3, 0, TAU); c.fill(); } } for (let i = 0; i < 340; i++) { c.fillStyle = i % 3 ? '#ffffff' : 'rgba(135,155,230,.6)'; c.beginPath(); c.arc(r() * W, r() * H, 1 + r() * 1.6, 0, TAU); c.fill(); } }, true) },
   quiet: .3, road: { ink: '#ffffff', dark: '#3a2a72', soft: .5,
+    // Накатанный лёд отражает сияние, снег на обочине искрится
+    skin: `vec3 R=reflect(-V,normalize(vec3((n2(at.xz*.9)-.5)*.14,1.,(n2(at.xz*.9+7.)-.5)*.14)));float F=pow(1.-max(V.y,0.),3.),pol=smoothstep(.42,.6,n2(way*vec2(.33,.11)+3.))*smoothstep(-.6,.6,side),a=smoothstep(.38,.78,n2(R.xz/max(R.y,.14)*.5+vec2(time*.05,0.)));
+      c=mix(c,c*vec3(.72,.84,1.04),pol*.7);c+=mix(vec3(.02,.60,.42),vec3(.36,.18,.66),n2(R.xz*2.2+time*.03))*a*F*(.12+.75*pol)*step(-.5,side);
+      if(side<0.){vec2 q=at.xz*7.;float h=h2(floor(q)),d=length(cameraPosition-at);c+=vec3(.9,.95,1.)*step(.972,h)*smoothstep(.4,.1,length(fract(q)-.5))*(.5+.5*sin(time*2.5+h*900.))*smoothstep(34.,10.,d);}`,
     light(s, d) { let k = 0; for (const o of lampAt) { let q = Math.abs(s - o.s); q = Math.min(q, Math.abs(q - o.all)); if (q < 26) k += Math.exp(-(q * q + (d - o.d) ** 2) / 62); } return tone.copy(C('#e2e2ff')).lerp(C('#ffffff'), .3).add(new T.Color(.62, .32, .06).multiplyScalar(Math.min(1.1, k))); },
     draw(c, { edge, half, tile, rnd }) {
       const blob = (x, y, r, col, k = 1) => { c.fillStyle = col; for (const o of [-tile, 0, tile]) { c.beginPath(); c.ellipse(x, y + o, r, r * k, 0, 0, TAU); c.fill(); } };
@@ -121,6 +137,7 @@ const theme = {
   gorge: { deep: 16, wall: ['#7088d6', '#e6eeff'], floor: { low: '#79b2e6', high: '#eefaff', up: 5, speed: 0 } }, // замёрзшее озеро: стоит
   ring: { get shape() { return wreath(); }, a: '#ffd86a', trail: '#ffe9a0' }, landing: { low: '#a6b0e4', high: '#ffe27a' },
   curb: { step: 2.3, wide: 1, multiple: 2, get pieces() { return [['#c92238', '#ff5a68'], ['#cfd6f6', '#ffffff']].map(([a, b]) => new Shape().add(new T.CylinderGeometry(.62, .62, 2.3, 9, 1, true), (x, y, z) => blend(a, b, smooth(-z, -.35, .55)), { at: [0, .55, 0], turn: [PI / 2, 0, 0], size: [.81, 1, 1] })); } },
+  spring: { base: '#d8323f', cap: '#d8323f', ink: '#ffe9a8' },
   pad: { low: '#12b8a6', high: '#fff38a', rim: '#ffffff' }, ramp: { low: '#ff8f9c', high: '#ffffff' },
   sign: { post: '#c98a4a', rim: '#ffffff', back: '#e8304a', ink: '#ffffff' },
   arch: { back: '#d3213c', edge: '#6b0f28', ink: '#ffffff', check: ['#ffffff', '#2b2560'],
@@ -182,7 +199,7 @@ function build(w) {
   // Лампочки одной сеткой, мягко мерцают в шейдере, медленнее вспышки в секунду
   const bg = new T.InstancedBufferGeometry(), ba = new Float32Array(blink.length * 4), bc = new Float32Array(blink.length * 3); blink.forEach((o, i) => { const c = blend(o.c, '#ffffff', .18); ba.set([o.x, o.y, o.z, o.r], i * 4); bc.set([c.r, c.g, c.b], i * 3); });
   bg.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); bg.setIndex([0, 1, 2, 0, 2, 3]); bg.setAttribute('at', new T.InstancedBufferAttribute(ba, 4)); bg.setAttribute('tint', new T.InstancedBufferAttribute(bc, 3)); bg.instanceCount = blink.length;
-  const bm = new T.ShaderMaterial({ uniforms: { time: { value: 0 } }, vertexShader: 'attribute vec4 at;attribute vec3 tint;uniform float time;varying vec2 v;varying vec3 c;void main(){v=position.xy;c=tint*(.8+.26*sin(time*1.9+at.x*3.1+at.z*2.3));vec4 p=viewMatrix*vec4(at.xyz,1.);p.xy+=position.xy*at.w*vec2(1.,1.2);gl_Position=projectionMatrix*p;}',
+  const bm = new T.ShaderMaterial({ uniforms: { time: { value: 0 } }, vertexShader: 'attribute vec4 at;attribute vec3 tint;uniform float time;varying vec2 v;varying vec3 c;void main(){v=position.xy;c=tint*(.8+.26*sin(time*1.9+at.x*3.1+at.z*2.3));vec4 p=viewMatrix*modelMatrix*vec4(at.xyz,1.);p.xy+=position.xy*at.w*length(modelMatrix[0].xyz)*vec2(1.,1.2);gl_Position=projectionMatrix*p;}',
     fragmentShader: 'varying vec2 v;varying vec3 c;void main(){float r=length(v);if(r>1.)discard;float k=smoothstep(.75,0.,length(v-vec2(-.2,.25)));gl_FragColor=vec4(mix(c,vec3(1.),k*.75)*(1.-.3*r*r),1.);\n#include <colorspace_fragment>\n}' }), bulb = new T.Mesh(bg, bm); bulb.frustumCulled = false; bulb.name = 'bulb'; w.own(bulb, t => { bm.uniforms.time.value = w.calm ? 0 : t; });
 
   // Домики, подарки, снеговики
@@ -192,7 +209,7 @@ function build(w) {
 
   // Ворота над дорогой
   const p0 = edge + 2.8, L = track.length, sugar = [caneGate(p0), caneGate(p0, '#19b878', false), caneGate(p0, '#ff3b4e', false)], dough = doughGate(p0), frost = iceGate(p0), ribbon = bowGate(p0, gifts), over = (o, s, post = p0, r = 1.6) => w.across(o, L * s, { post, r });
-  over(sugar[0], .035); for (let i = 0; i < 4; i++) w.across(sugar[1 + i % 2], L * .152 + i * 9, { post: p0, r: 1.4 }); over(frost, .325, p0 + 1.6, 2.6); over(ribbon, .44, p0 + 2.4, 3.2); over(dough, .5, p0 + .4, 2.4); for (let i = 0; i < 3; i++) w.across(sugar[2 - i % 2], L * .56 + i * 9, { post: p0, r: 1.4 });
+  over(sugar[0], .035); over(frost, .325, p0 + 1.6, 2.6); over(ribbon, .44, p0 + 2.4, 3.2); over(dough, .5, p0 + .4, 2.4); for (let i = 0; i < 3; i++) w.across(sugar[2 - i % 2], L * .56 + i * 9, { post: p0, r: 1.4 });
   over(dough, .786, p0 + .4, 2.4); over(ribbon, .885, p0 + 2.4, 3.2);
   // Игрушечная железная дорога: эстакада между двумя снежными горами, поезд ходит над трассой
   const cross = L * .525, rail = track.at(cross), Y = rail.y + 10.6, span = 46, way = new Shape(), mount = new Shape().add(lathe([[14, -3], [13.4, 4], [11, 13], [7, 20], [2.5, 24], [0, 24.6]], 16), ['#a5b1ee', '#ffffff']).add(cyl(4, 4, 28, 14).translate(0, -14, 0), '#1d1838', { at: [0, 11.8, 0], turn: [0, 0, PI / 2], size: [1, .93, .8] });
@@ -200,6 +217,7 @@ function build(w) {
   land.put(way, { x: rail.x, y: Y, z: rail.z, turn: -rail.a }); for (const k of [-1, 1]) { const q = track.place(cross, k * span); land.put(mount, { x: q.x, y: rail.y, z: q.z, turn: -rail.a }); w.taken.push({ x: q.x, z: q.z, r: 14 }); for (const x of [p0 + .6, p0 + 11, p0 + 6]) { const f = track.place(cross, k * x); w.taken.push({ x: f.x, z: f.z, r: 2.2 }); } }
   const train = w.own(new T.Mesh(locomotive().geometry(), w.solid), t => { const q = (t * (w.calm ? 5 : 10) + 40) % 150 - 48, k = q > 48 ? 99 : q; train.visible = Math.abs(k) < 47; const u = track.place(cross, k); train.position.set(u.x, Y, u.z); }); train.rotation.y = -rail.a; train.name = 'train';
 
+  clock(); sleigh(); if (!w.calm) salute();
   cottage(46, -70, -PI / 2 - .2, 1.3); cottage(36, 24, -PI / 2 + .15, 1.2); cottage(38, -150, -.9, 1.3); cottage(-196, -80, 1.2, 1.4); cottage(-184, -20, 1.5, 1.2); cottage(-250, 20, 1.5, 1.2); cottage(-100, 176, PI - .2, 1.3); cottage(-246, 136, 2.2, 1.3); cottage(-72, -188, .15, 1.3); cottage(-160, 80, .5, 1.2); cottage(-40, 104, 1.2, 1.1); cottage(-24, 184, PI, 1.2); cottage(-180, 184, PI - .3, 1.3);
   for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + .4, r = R + 3; let x = ex + Math.sin(a) * r, z = ez + Math.cos(a) * r; if (w.near(x, z) > edge + 7) land.put(gifts[i], { x, y: h(x, z) - .3, z, turn: a * 2, size: .62 }); }
   for (const [x, z, i, t, s] of [[34, 62, 0, .3, 1.5], [32, -20, 1, .5, 1.4], [58, -8, 2, .2, 1.6], [34, -110, 3, .4, 1.5], [-30, 40, 4, .7, 1.4], [-32, 68, 5, .2, 1.5], [-62, 84, 0, .9, 1.4], [26, 168, 1, .4, 1.6], [46, 136, 2, .1, 1.6], [-150, -172, 3, .5, 1.6], [-184, -124, 4, .2, 1.8], [-154, -20, 1, .6, 1.3], [-120, -8, 5, .1, 1.3], [-178, 78, 0, .4, 1.6], [-252, 76, 5, .3, 1.6], [-120, 82, 3, .8, 1.4], [-60, 184, 2, .4, 1.5], [-118, -84, 1, .4, 1.1], [-30, -8, 3, .3, 1.3], [-10, -160, 4, .3, 1.5], [-184, 104, 2, .2, 1.4], [-216, -40, 0, .6, 1.7], [-90, 78, 4, .5, 1.2], [-222, 168, 3, .2, 1.6]]) put(gifts[i], x, z, 9, 14 * s, t, s);
@@ -222,4 +240,35 @@ function build(w) {
     vertexShader: `attribute vec4 seed;uniform float time;varying vec2 v;varying float k;void main(){v=position.xy;vec3 box=vec3(60.,34.,60.),p=seed.xyz*box;p.y-=time*(2.2+seed.w*1.8);p.x+=sin(time*.7+seed.w*40.)*1.3;p.z+=cos(time*.5+seed.w*70.)*1.1;
       p=mod(p-cameraPosition,box)-box*.5;vec4 c=viewMatrix*vec4(p+cameraPosition,1.);float far=-c.z;k=smoothstep(3.,8.,far)*smoothstep(32.,20.,far);c.xy+=position.xy*(.055+.06*seed.w);gl_Position=projectionMatrix*c;}`,
     fragmentShader: 'varying vec2 v;varying float k;void main(){float a=smoothstep(1.,.35,length(v))*k*.85;if(a<.01)discard;gl_FragColor=vec4(1.,1.,1.,a);}' }), snow = new T.Mesh(q, sm); snow.frustumCulled = false; snow.renderOrder = 6; snow.name = 'snow'; w.own(snow, t => { sm.uniforms.time.value = t * (w.calm ? .45 : 1); });
+
+  // Паровоз пыхтит, из труб над тоннелями идёт дым
+  { const list = []; for (const k of [-1, 1]) { const q = track.place(cross, k * span); list.push({ at: [q.x, rail.y + 25, q.z], dir: [1.2, 4, 0], spread: 1.4, n: 26, wide: .8 }); } w.own(spurt(list, w.air, { fall: -.3, life: 4, size: [1.4, 5], colors: ['#ffffff', '#aab4ec'], power: .3, soft: true })); }
+
+  // Башня с часами: без пяти двенадцать, маятник качается
+  function clock() {
+    const [x, z] = w.best(-29, 14, 8), y = h(x, z) - .6, o = new Shape(), S = 1.15, faces = new Shape(), wood = ['#8a4524', '#d98a48']; w.taken.push({ x, z, r: 9 }); w.spot({ x, z, r: 13, power: .5 });
+    o.add(block(13, 5, 13, .6), ['#8f1430', '#e8304a']).add(block(10, 24, 10, .5), wood, { at: [0, 4.6, 0] }).add(block(13, 13, 13, .8), wood, { at: [0, 27, 0] }).add(new T.ConeGeometry(11.6, 13, 4).rotateY(PI / 4), ['#a81830', '#ff6070'], { at: [0, 46.5, 0] }).add(new T.ConeGeometry(8, 8, 4).rotateY(PI / 4), ['#c9d6f8', '#ffffff'], { at: [0, 49.6, 0] }); for (const a of [0, 1, 2, 3]) { const t = a * PI / 2, s = Math.sin(t), c = Math.cos(t), on = (u, v, d) => [s * d + c * u, v, c * d - s * u];
+      for (const k of [-1, 1]) o.add(cyl(.9, .9, 23, 9), stripe('#ff3b4e', '#ffffff', .6), { at: on(k * 4.9, 4.8, 4.9) }); for (let i = 0; i < 6; i++) o.add(ball(1.4, 9, 5), ['#c3cff6', '#ffffff'], { at: on((i - 2.5) * 2.5, 40.1, 6.7), size: [1.2, .6, .9] }); o.add(ring(5.2, .6, 6, 30), ['#d99a1f', '#ffe08a'], { at: on(0, 33.6, 6.6), turn: [0, t, 0] });
+      faces.add(new T.CircleGeometry(5.1, 30), ['#ffe2a0', '#fff8e0'], { at: on(0, 33.6, 6.62), turn: [0, t, 0] }); for (let i = 0; i < 12; i++) { const q = i / 12 * TAU; o.add(cube(i % 3 ? .3 : .6, i % 3 ? .8 : 1.3, .12), '#5a1a30', { at: on(Math.sin(q) * 4.1, 33.6 + Math.cos(q) * 4.1, 6.7), turn: [0, t, -q] }); }
+      for (const [q, l, r] of [[-.04, 2.6, .5], [-.52, 3.8, .34]]) o.add(slab(r, l, .16), '#2b1640', { at: on(0, 33.6, 6.84), turn: [0, t, -q] }); o.add(ball(.5, 8, 6), '#ffd25a', { at: on(0, 33.6, 6.9) }); }
+    land.put(o, { x, y, z, size: S }); glow.put(faces, { x, y, z, size: S }); for (const k of [-1, 1]) w.light(x, y + 33.6 * S, z + k * 8 * S, 16, '#8a6428'); glow.put(new Shape().add(star(2, .7), ['#ffb52e', '#fff0a0']), { x, y: y + 60 * S, z });
+    const p = w.own(new T.Mesh(new Shape().add(cube(.4, 12, .3), '#ffd25a', { at: [0, -6, 0] }).add(cyl(2, 2, .6, 20).translate(0, -.3, 0), ['#ffc23a', '#fff0b0'], { at: [0, -12.4, 0], turn: [PI / 2, 0, 0] }).geometry(), w.solid), t => { p.rotation.z = Math.sin(t * 1.9) * .2; }); p.position.set(x, y + 25 * S, z + 5.7 * S); p.name = 'pendulum';
+  }
+  // Сани с оленями летят по кругу над ёлкой, за ними тянется искристый след
+  function sleigh() {
+    const g = new T.Group(), o = new Shape(), Rr = 74, red = ['#a81228', '#ff5a68'], gold = ['#d99a1f', '#ffe08a']; // едут к +x
+    o.add(block(7, 2.6, 3.8, .7), red, { at: [-1, 1, 0] }).add(block(1.4, 3.6, 3.8, .6), red, { at: [-4.2, 2.2, 0], turn: [0, 0, .25] }).add(ball(2.1, 12, 8), ['#7a4a2a', '#c98a4a'], { at: [-3.4, 4.6, 0], size: [1, 1.2, .9] }).add(ball(1.5, 12, 8), red, { at: [0, 4.2, 0], size: [.9, 1.2, 1] }).add(ball(.95, 12, 8), ['#f2b48c', '#ffdcbc'], { at: [.2, 6.4, 0] }).add(ball(.95, 10, 6), '#ffffff', { at: [.75, 5.8, 0], size: [.6, 1, .95] }).add(new T.ConeGeometry(.95, 2.2, 10), red, { at: [-.1, 7.7, 0], turn: [0, 0, .35] }).add(ring(.92, .26, 5, 12), '#ffffff', { at: [.1, 6.95, 0], turn: [PI / 2, 0, 0] });
+    for (const k of [-1, 1]) o.add(pipe([[-5, .1, k * 1.6], [2, .1, k * 1.6], [4, .5, k * 1.6], [4.6, 1.8, k * 1.6], [3.8, 2.4, k * 1.6]], .2, 16, 5), gold).add(pipe([[3, 1.6, k * .9], [12, 2.4, k * 1.3], [24, 2.4, k * 1.3]], .09, 10, 3), '#7a4a2a'); const deer = new Shape(), fur = ['#7a4a2a', '#c98f5a']; deer.add(ball(1.2, 12, 8), fur, { at: [0, 2.6, 0], size: [1.7, .9, .8] }).add(cyl(.5, .4, 2, 7), fur, { at: [1.5, 2.9, 0], turn: [0, 0, -.6] }).add(ball(.7, 10, 7), fur, { at: [2.9, 4.9, 0], size: [1.4, .85, .8] }).add(ball(.28, 8, 6), '#ff3b4e', { at: [3.9, 4.9, 0] }).add(ball(.35, 7, 5), '#ffffff', { at: [-2, 3.1, 0] });
+    for (const k of [-1, 1]) deer.add(pipe([[2.6, 5.3, k * .3], [2.2, 6.6, k * .8], [2.7, 7.7, k * 1.2]], .11, 6, 4), '#e8c89a').add(pipe([[2.3, 6.4, k * .75], [3.1, 7, k * .9]], .09, 3, 4), '#e8c89a').add(cyl(.2, .15, 2, 5), fur, { at: [1.2, 2.2, k * .5], turn: [0, 0, -2.1] }).add(cyl(.2, .15, 2, 5), fur, { at: [-1.2, 2.2, k * .5], turn: [0, 0, 2] });
+    for (const x of [10, 16.5, 23]) for (const k of [-1, 1]) o.shape(deer, { at: [x, (x * 7 % 3) * .16, k * 2.2] }); const body = new T.Mesh(o.geometry(), w.solid); body.scale.setScalar(1.25); body.name = 'sleigh'; body.position.set(0, 0, Rr); body.rotation.z = .05; g.add(body);
+    const n = 260, at = [], own = []; for (let i = 0; i < n; i++) { const u = (i / n) ** 1.3, a = -.08 - u * 1.25; at.push(Math.sin(a) * Rr + (rnd() - .5) * 3 * (1 + u * 2), 1 - u * 5 + (rnd() - .5) * 3 * (1 + u * 2), Math.cos(a) * Rr + (rnd() - .5) * 3 * (1 + u * 2)); own.push(u, rnd()); } const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(at, 3)); q.setAttribute('own', new T.Float32BufferAttribute(own, 2));
+    g.add(new T.Points(q, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { time_: w.air.u.time_ }, vertexShader: 'attribute vec2 own;uniform float time_;varying float k;void main(){vec4 e=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*e;gl_PointSize=clamp(2100./max(1.,-e.z)*(.5+own.y),2.,22.)*(1.-own.x*.6);k=(1.-own.x)*(.55+.45*sin(time_*3.+own.y*40.));}', fragmentShader: 'varying float k;void main(){float r=length(gl_PointCoord*2.-1.);float a=pow(max(0.,1.-r),1.6)*k;if(a<.01)discard;gl_FragColor=vec4(1.,.86,.5,a);}' }))); g.children[1].frustumCulled = false; g.children[1].name = 'trail';
+    g.position.set(ex + 10, y0 + 62, ez + 40); g.rotation.set(.12, 0, .1, 'ZXY'); w.own(g, t => { g.rotation.y = t * (w.calm ? .06 : .16) + 1; });
+  }
+  // Салют за лесом: по залпу в две секунды, вспышек нет, искры разгораются плавно
+  function salute() {
+    const K = 6, M = 120, at = [], v = [], own = [], tint = []; for (let i = 0; i < K; i++) { const a = [-1.75, -1.2, -2.3, 2.6, .4, -2.9][i], p = [-105 + Math.cos(a) * 300, 105 + i * 17 % 40, Math.sin(a) * 310], c = C(BULBS[i % 5]); for (let j = 0; j < M; j++) { const u = rnd() * 2 - 1, q = rnd() * TAU, r = Math.sqrt(1 - u * u), l = 30 * (.75 + rnd() * .25); at.push(...p); v.push(Math.cos(q) * r * l, u * l, Math.sin(q) * r * l); own.push(i / K, rnd()); const z = blend('#' + c.getHexString(), '#ffffff', j % 4 ? .15 : .7).getRGB({}, T.SRGBColorSpace); tint.push(z.r, z.g, z.b); } }
+    const g = new T.BufferGeometry(); for (const [k, a, n] of [['position', at, 3], ['v', v, 3], ['own', own, 2], ['tint', tint, 3]]) g.setAttribute(k, new T.Float32BufferAttribute(a, n));
+    const m = w.own(new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { time_: w.air.u.time_ }, vertexShader: 'attribute vec3 v,tint;attribute vec2 own;uniform float time_;varying vec4 c;void main(){float q=fract(time_/13.+own.x)*13.,t=min(q,4.);vec3 p=position+v*(1.-exp(-t*1.5))-vec3(0.,1.6*t*t,0.);vec4 e=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*e;gl_PointSize=clamp(3600./max(1.,-e.z)*(.6+.6*own.y),2.,20.);c=vec4(tint,smoothstep(0.,.35,q)*smoothstep(3.6,1.3,q+own.y*.8));}', fragmentShader: 'varying vec4 c;void main(){if(c.a<.01)discard;float r=length(gl_PointCoord*2.-1.);gl_FragColor=vec4(c.rgb,pow(max(0.,1.-r),1.4)*c.a);}' }))); m.frustumCulled = false; m.name = 'salute';
+  }
 }

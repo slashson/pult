@@ -1,6 +1,7 @@
 // «Вулкан»: дорога взбирается серпантином над лавовым озером. Базальтовые столбы, каменные арки, скелет дракона, гейзеры, мостки на цепях, вдали гора с дымом.
-import { T, PI, TAU, C, blend, mix, smooth, noise, Shape, picture, ball, cyl, cube, slab, block, brick, ring, lathe, pipe, steps, ribbon } from './world-kit.js';
+import { T, PI, TAU, C, blend, mix, smooth, noise, Shape, picture, ball, cyl, cube, slab, block, brick, ring, lathe, pipe, steps, ribbon, cut } from './world-kit.js';
 import { heaven, overCut, chevrons } from './world-roofs.js';
+import { jets as spurt } from './light.js';
 
 const X0 = -350, X1 = 84, Z0 = -240, Z1 = 240, LAKE = -3.4, GLOW = [-.4, .05, -.92], FOG = ['#6a3352', 150, 800], PEAK = { x: -165, z: -345, r: 150, h: 158, top: 21 }, YOUNG = { x: -312, z: 208, r: 50, h: 54, top: 9 }; // YOUNG: молодой вулкан сбоку от полёта, извергается всё время
 const tone = new T.Color(), BONE = ['#cbb594', '#fff3d6'], ROCK = ['#4a3c5c', '#9484a4'];
@@ -26,24 +27,43 @@ function arch(seed) { // каменная арка через дорогу: пр
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = n => (noise(x * .55 + n + seed, (y + z * 1.7) * .55 + n) - .5) * 1.7, k = smooth(y, 7, 0); p.setXYZ(i, x + q(20) + Math.sign(x) * k * .5, y + q(50), z * (1 + k * .5) + q(80)); } const g = raw.toNonIndexed(); g.computeVertexNormals(); raw.dispose(); const n = g.attributes.normal;
   let i = -1; o.add(g, (x, y) => { i++; return blend(blend('#ff7a35', blend('#54446a', '#8d7a9c', noise(x * .4 + 9, y * .4)), smooth(y, 0, 4.5)), '#d3c0cf', smooth(n.getY(i), .35, .9)); }); for (const k of [-1, 1]) for (let j = 0; j < 3; j++) o.add(stone(1.5, seed + j * 4 + k), hot('#54446a', '#a995b4', 1), { at: [k * (20.6 + j * .8), .2, (j - 1) * 2.7] }); return o;
 }
-function rib(k = 1) { const o = new Shape(); for (const s of [-1, 1]) { o.add(pipe([[s * 1, 15.2, 0], [s * 9, 15.6 * k, -.4], [s * 17.2, 11.5 * k, -.9], [s * 18.6, 5, -.4], [s * 17.1, -.5, .6]], .72, 14, 7), (x, y) => blend(BONE[0], BONE[1], y / 14)); } return o.add(stone(1.7, 4, .1), BONE, { at: [0, 15.4, 0], size: [1, .9, 1.5] }).add(new T.ConeGeometry(.8, 3.6, 5), BONE, { at: [0, 18, .4], turn: [.3, 0, 0] }); }
-function skull() { // голова дракона, смотрит в +z, добрая
-  const o = new Shape().add(rough(ball(4, 14, 10), .05), BONE, { at: [0, 4.8, -1], size: [1, .85, 1.1] }).add(block(5, 2.6, 7.4, .9), BONE, { at: [0, 2.6, 5] }).add(block(4.4, 1.1, 8, .5), ['#a8906e', '#e6d3ae'], { at: [0, .3, 4.4] });
-  for (const k of [-1, 1]) { o.add(ball(1.25, 10, 8), '#33203f', { at: [k * 2.1, 5.6, 2.1], size: [1, 1.1, .7] }).add(ball(.45, 8, 6), '#ffb03a', { at: [k * 2.1, 5.6, 2.95] }).add(ball(.42, 7, 5), '#33203f', { at: [k * 1.1, 4.9, 8.5] }).add(pipe([[k * 2.4, 7.4, -2], [k * 4.6, 9.4, -4], [k * 5, 12.4, -5.4]], .62, 8, 6), ['#b89a72', '#fff6e0']); for (let i = 0; i < 5; i++) o.add(new T.ConeGeometry(.38, 1.3, 5), '#fffaf0', { at: [k * 2, 2.1, 2.6 + i * 1.3], turn: [PI, 0, 0] }); } return o.floor(1, .7);
-}
+function jaws(p) { // дорога въезжает дракону в пасть: морда в +z, к едущим
+  const o = new Shape(), W = p + 1.2; o.add(rough(ball(1, 22, 14), .035, 3), BONE, { at: [0, 17.5, -4], size: [W * .86, 7.4, 9] }).add(rough(block(W * 1.42, 4.6, 14, 2), .02), BONE, { at: [0, 12, 4] }).add(rough(block(W * 1.06, 3.2, 6, 1.4), .02), BONE, { at: [0, 11.8, 10.6] });
+  for (const k of [-1, 1]) { o.add(ball(2.9, 14, 10), '#2a1835', { at: [k * W * .5, 18.2, 3], size: [1.1, 1, .8], turn: [0, 0, k * -.25] }).add(ball(1.15, 10, 8), '#ffb03a', { at: [k * W * .5, 18, 4.9] }).add(block(7, 1.4, 3, .6), BONE, { at: [k * W * .52, 20.6, 4.6], turn: [0, 0, k * .28] }).add(ball(.95, 9, 7), '#2a1835', { at: [k * 2.6, 15.1, 13.1] }) // глаз, бровь, ноздря
+      .add(pipe([[k * W * .62, 21, -6], [k * W * .95, 25.5, -10], [k * W * 1.02, 32, -12.5]], 1.5, 12, 7), ['#b89a72', '#fff6e0']).add(new T.ConeGeometry(1.5, 5, 7).translate(0, 2.5, 0), '#fff6e0', { at: [k * W * 1.02, 31, -12.3], turn: [-.25, 0, k * .12] })
+      .add(pipe([[k * W * .8, 15, -7], [k * (W + 1.4), 8, -5], [k * (W + 1.6), 1.6, 1], [k * (W + .4), .2, 9]], 1.25, 18, 7), ['#b89a72', '#efdfbd']); // нижняя челюсть лежит по бокам от дороги
+    for (let i = 0; i < 6; i++) o.add(new T.ConeGeometry(.72, 2.6 + (i === 5) * 1, 6).translate(0, -1.3, 0).rotateX(0), '#fffaf0', { at: [k * W * (.64 - (i > 3) * .13), 12.4, -1 + i * 2.6], turn: [PI, 0, 0] }); for (let i = 0; i < 3; i++) o.add(new T.ConeGeometry(.6, 2.1, 6).translate(0, 1, 0), '#fffaf0', { at: [k * (W + 1), 1.4 - i * .1, 2 + i * 2.6] }); }
+  for (let i = -2; i <= 2; i++) o.add(new T.ConeGeometry(.66, 2.3, 6).translate(0, 1.1, 0), '#fffaf0', { at: [i * 3, 12.1, 13], turn: [PI, 0, 0] }); return o; }
 function vent() { return new Shape().add(lathe([[4, 0], [2.6, .8], [1.7, 2.1], [1.2, 2.5], [.9, 2.2], [.7, 1.2], [0, 1.1]], 11), (x, y, z) => Math.hypot(x, z) < 1.1 ? C('#9ff0ff') : blend('#7a5a6a', '#f2dcc8', smooth(y, 0, 2.3) * (.7 + .5 * noise(x * 2 + 9, z * 2 + 9)))); }
 function spit() { const o = new Shape(); for (const z of [-5, 5]) for (const k of [-1, 1]) o.add(cyl(.3, .22, 6.4, 6), ['#5a3424', '#a86a3c'], { at: [k * 1.4, 0, z], turn: [0, 0, k * .26] }); o.add(cyl(.18, .18, 13, 6).translate(0, -6.5, 0), '#dfe6f2', { at: [0, 5.6, 0], turn: [PI / 2, 0, 0] }); ['#b5432e', '#f0e0c0', '#e0523a', '#6fbf4a', '#b5432e', '#f0e0c0', '#e0523a'].forEach((c, i) => o.add(i % 2 ? cyl(1.25, 1.25, .5, 12).translate(0, -.25, 0) : block(2.1, 2.1, 1.3, .4).translate(0, -1.05, 0), [blend(c, '#5a2420', .3), c], { at: [0, 5.6, (i - 3) * 1.18], turn: i % 2 ? [PI / 2, 0, 0] : [0, 0, i * .4] })); return o; } // великанский шашлык
 function sweet() { return new Shape().add(pipe([[0, 0, -3], [0, 3.4, -1.4], [0, 6.6, 1.6]], .2, 6, 5), ['#5a3424', '#a86a3c']).add(cyl(1.5, 1.5, 2.4, 14), (x, y) => blend('#e0a060', '#fffdf5', smooth(y, 0, 1.3)), { at: [0, 5.4, .2], turn: [.8, 0, 0] }).add(cyl(1.5, 1.35, .25, 14), '#ffffff', { at: [0, 7.05, 1.9], turn: [.8, 0, 0] }); } // зефир на палочке
 
 /* ---------- тема ---------- */
+// Трещины с лавой: rock корка, seam 0…1 жила, pulse дыхание жара. Краски линейные
+const CRACK = (k, cut) => `float w=n2(q*.6+3.)*1.4,a1=abs(n2(q+w)-.5),a2=abs(n2(q*1.9+w+7.)-.5),seam=1.-smoothstep(0.,${cut},min(a1,a2*1.7)),pulse=.62+.38*sin(time*.9+n2(q*.35)*9.);vec3 hot=mix(vec3(1.,.10,.01),vec3(1.,.62,.12),seam)*pulse*${k};`;
+
 const theme = {
+  look: { shade: .32, rim: ['#ff9a5a', .5], haze: ['#ff8a4a', .8], glow: { cut: .82, power: .5 }, grade: { sat: 1.1, tone: [1.02, 1, 1], deep: .22, edge: .26 },
+    // Отсвет лавы ходит по камням снизу вверх
+    air: 'c+=vec3(.42,.10,.02)*smoothstep(9.,-3.5,at.y)*(.35+.65*n2(at.xz*.06+vec2(time*.12,-time*.09)))*(1.-max(N.y,0.)*.55);' },
+  drift: { n: 240, box: 60, size: [.05, .14], colors: ['#ffb04a', '#ff6a2a', '#ffe08a'], speed: [.5, 1.7, .3], sway: 1.4, shape: 'dot', add: true, power: .9 },
+  // Остывшее русло лавы: чёрная корка, в трещинах жар, по дну бегут огни
+  bowl: { low: '#4a3a5c', high: '#8a6a8a', line: '#fff0c0', out: ['#3f3152', '#6a4a62'], lip: '#ff8a2a', lamp: '#ffd23f',
+    draw(c, { wide, half, tile, rnd }) { c.fillStyle = '#6d5a78'; c.fillRect(-wide, 0, wide * 2, tile); const rows = 8, dy = tile / rows, cols = Math.round(wide * 2 / (dy * 1.155)), w = wide * 2 / cols; c.fillStyle = '#4a3a58'; c.fillRect(-wide, 0, wide * 2, tile); // торцы базальтовых столбов
+      for (let j = -1; j <= rows; j++) for (let i = -1; i <= cols; i++) { const jj = (j + rows) % rows; c.fillStyle = ['#77658a', '#6f5d80', '#7f6c90', '#735f7e', '#7a6482'][(i * 3 + jj * 7 + (i * jj) % 3 + 20) % 5]; c.beginPath(); for (let q = 0; q < 6; q++) { const t = q * PI / 3 + PI / 6; c.lineTo(-wide + (i + (jj % 2 ? 1 : .5)) * w + Math.cos(t) * w / 1.732 * .95, (j + .5) * dy + Math.sin(t) * dy / 1.5 * .95); } c.fill(); }
+      for (const k of [-1, 1]) { c.fillStyle = '#ffd23f'; c.fillRect(k * half - .18, 0, .36, tile); c.fillStyle = 'rgba(255,240,200,.8)'; for (const o of [0, tile / 2]) { c.beginPath(); for (const [x, y] of [[10.2, 1.2], [13.2, 3], [10.2, 4.8], [10.2, 3.7], [11.5, 3], [10.2, 2.3]]) c.lineTo(k * x, y + o); c.fill(); } } },
+    skin: `vec2 q=way*vec2(.34,.24);${CRACK('1.', '.05')}float m=abs(way.x),wall=smoothstep(7.5,10.5,m);c=mix(c,c*vec3(.86,.74,.8),.5);c=mix(c,hot,seam*(.12+.88*wall));c+=vec3(.55,.10,.01)*(1.-smoothstep(0.,.2,min(a1,a2*1.7)))*wall*pulse*.55;`,
+    gate: p => { const o = new Shape(); for (const k of [-1, 1]) for (const [x, z, h] of [[.4, 0, 12.5], [1.3, .9, 9], [1.4, -.8, 6.4]]) o.add(cyl(.86, .8, h, 6), hot('#4a3d60', '#a595b8', 2), { at: [k * (p + x), -3, z] }).add(cyl(.8, .66, .24, 6), '#ffb066', { at: [k * (p + x), h - 3, z] }); return o; } },
   sky: { top: '#1b1a48', mid: '#5a2a5c', low: '#8a3f55', sun: GLOW, glow: '#ff8a4a' }, fog: FOG, light: { hemi: ['#ecd2ec', '#c2664e', 2.1], sun: ['#ffd0a8', 1.75, [.3, .85, .45]] }, shade: '#160b22',
   ground: { x0: X0, x1: X1, z0: Z0, z1: Z1, cell: 3.7, tile: 14, reach: 25,
     base: (x, z) => -10.5 + 13 * noise(x * .026 + 5, z * .026 + 3) + 2.4 * noise(x * .09, z * .09 + 40) - 12 * smooth(Math.min(x - X0, X1 - x, z - Z0, Z1 - z), 42, 8), // к краю сетки земля уходит под лаву
     paint(x, z, d, h, k) { const n = noise(x * .07 + 50, z * .07 + 9); tone.set('#6a5474').lerp(C('#8a6a80'), n).lerp(C('#3c2f4e'), smooth(1 - k, .06, .45) * .75); return tone.lerp(C('#ff7a3a'), .72 * smooth(h, LAKE + 4.2, LAKE + .4)); },
     map: () => picture(512, 512, (c, W, H) => { c.fillStyle = '#efe6ee'; c.fillRect(0, 0, W, H); const P = []; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) P.push([(i + .2 + .6 * noise(i * 7.1, j * 3.3)) * W / 6, (j + .2 + .6 * noise(i * 2.7 + 9, j * 5.1)) * H / 6]); // корка: трещины между плитами
       for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { const g = (a, b) => { const p = P[(a % 6) * 6 + b % 6]; return [p[0] + (a > 5 ? W : 0), p[1] + (b > 5 ? H : 0)]; }, a = g(i, j); for (const b of [g(i + 1, j), g(i, j + 1)]) for (const [dx, dy] of [[0, 0], [-W, 0], [0, -H], [-W, -H]]) { c.beginPath(); c.moveTo(a[0] + dx, a[1] + dy); c.lineTo((a[0] + b[0]) / 2 + 9 + dx, (a[1] + b[1]) / 2 - 7 + dy); c.lineTo(b[0] + dx, b[1] + dy); c.strokeStyle = 'rgba(60,30,60,.55)'; c.lineWidth = 6; c.stroke(); } } }, true) },
-  road: { ink: '#ffffff', dark: '#3a2848',
+  road: { ink: '#ffffff', dark: '#3a2848', soft: .5,
+    // Тёсаные плиты тёплые: обочина тлеет, в швах посередине жар едва виден, чтобы карт и предметы читались
+    skin: `vec2 q=at.xz*.42;${CRACK('.95', '.055')}float out_=smoothstep(.3,-.5,side);c=mix(c,c*.62,out_);c=mix(c,hot,seam*out_*.92);c+=vec3(.5,.09,.01)*(1.-smoothstep(0.,.16,min(a1,a2*1.7)))*out_*pulse*.5;
+      vec3 R=reflect(-V,vec3(0.,1.,0.));float west=max(dot(normalize(R.xz+1e-4),normalize(vec2(-.4,-.92))),0.),F=pow(1.-max(V.y,0.),4.);c+=vec3(.75,.22,.06)*west*west*west*F*(.25+.75*n2(way*vec2(.5,.16)))*(1.-out_);`,
     draw(c, { edge, half, tile, rnd }) {
       c.fillStyle = '#8f4a52'; c.fillRect(-edge, 0, edge * 2, tile); for (let i = 0; i < 420; i++) { c.fillStyle = ['#a35a5c', '#7a3f4c', '#b56a62', '#863f4a'][i % 4]; const k = i % 2 ? 1 : -1, r = .12 + rnd() * .3; c.beginPath(); c.arc(k * mix(half + .4, edge, rnd()), rnd() * tile, r, 0, 7); c.fill(); } // обочина: красный шлак
       c.fillStyle = '#7d6a78'; c.fillRect(-half, 0, half * 2, tile); const n = 10, h = tile / n; // полотно: светлые тёсаные плиты
@@ -53,7 +73,10 @@ const theme = {
       c.fillStyle = '#ffffff'; for (let i = 0; i < 4; i++) { c.beginPath(); c.roundRect(-.22, (i + .25) * tile / 4, .44, tile / 8, .2); c.fill(); }
     } },
   // Срезка: каменный мост из светлых шестигранных плит через лаву
-  quiet: .35, cut: { edge: '#ffc83a', side: '#b7735f', sign: { back: '#5a2fa8' },
+  quiet: .35, cut: { edge: '#ffc83a', side: '#b7735f',
+    // Обочина срезки тлеет так же, как у дороги
+    skin: `vec2 q=at.xz*.42;${CRACK('1.25', '.055')}float out_=smoothstep(.25,-.3,side);c=mix(c,c*.6,out_);c=mix(c,hot,seam*out_*.92);c+=vec3(.7,.14,.02)*(1.-smoothstep(0.,.16,min(a1,a2*1.7)))*out_*pulse*.5;`,
+    sign: { back: '#5a2fa8' },
     draw(c, { half, edge, tile, rnd }) { c.fillStyle = '#a8655a'; c.fillRect(-edge, 0, edge * 2, tile); c.fillStyle = '#8d8098'; c.fillRect(-half, 0, half * 2, tile); const cols = 5, w = half * 2 / cols, rows = 8, dy = tile / rows, R = dy / 1.5; c.save(); c.beginPath(); c.rect(-half, 0, half * 2, tile); c.clip();
       for (let j = -1; j <= rows; j++) for (let i = -1; i <= cols; i++) { const jj = (j + rows) % rows; c.fillStyle = ['#c3b7cc', '#b8abc2', '#cdc2d4', '#beb1c8'][(i * 2 + jj * 3 + 8) % 4]; c.beginPath(); for (let q = 0; q < 6; q++) { const a = q * PI / 3 + PI / 6; c.lineTo(-half + (i + (jj % 2 ? 1 : .5)) * w + Math.cos(a) * w / Math.sqrt(3) * .95, (j + .5) * dy + Math.sin(a) * R * .95); } c.fill(); } c.restore();
       for (const k of [-1, 1]) { c.fillStyle = '#ff8a2e'; c.fillRect(k * (half - .28) - .26, 0, .52, tile); c.fillStyle = '#ffe07a'; c.fillRect(k * (half - .28) - .09, 0, .18, tile); } chevrons(c, '#7a3fa0', .5); },
@@ -62,6 +85,7 @@ const theme = {
     gate: p => { const o = new Shape().add(cube(p * 2, 3.3, .4), '#3a1f5a', { at: [0, 8.3, 0] }); for (const k of [-1, 1]) { for (const [x, z, h] of [[.3, 0, 10.8], [.9, .8, 7.4], [1.1, -.7, 5]]) o.add(cyl(.72, .68, h, 6), hot('#4a3d60', '#a595b8', 2), { at: [k * (p + x), -.4, z] }).add(cyl(.68, .58, .2, 6), '#c9b8d2', { at: [k * (p + x), h - .4, z] }); o.add(new T.ConeGeometry(.75, 2.4, 7).translate(0, 1.2, 0), ['#ff8a2a', '#fff6a0'], { at: [k * (p + .3), 10.5, 0] }); } return o; } },
   gorge: { deep: 16, wall: ['#6a2f3a', '#8d7288'], floor: { low: '#c2300e', high: '#ffb431', up: 5, speed: .6 } }, ring: { a: '#38d8ff', b: '#ffffff', trail: '#d8f8ff' }, landing: { low: '#d3c4b2', high: '#ff9a3a' },
   curb: { step: 2.6, wide: 1, multiple: 2, get pieces() { return [['#e8501f', '#ff9a4a'], ['#e6d2c4', '#fff8ec']].map(p => new Shape().add(brick(1, 1.05, 2.6, .24), p)); } },
+  spring: { base: '#5a3444', cap: '#0fa8c9', ink: '#f4ff9a' },
   pad: { low: '#0fa8c9', high: '#f4ff9a', rim: '#ffffff' }, ramp: { low: '#ad8fdc', high: '#ffe08a' }, sign: { post: '#5a3424', rim: '#ffffff', back: '#ffcf28', ink: '#4a1f3a' },
   arch: { back: '#e8431f', edge: '#5a1020', ink: '#fff6d0', check: ['#fff6e0', '#3a2040'],
     post: () => { const o = new Shape(); for (const [x, z, h] of [[0, 0, 14.6], [.75, .7, 11], [-.75, .6, 9], [.1, -1.2, 12], [.75, -.7, 6.5], [-.75, -.7, 7.6]]) o.add(cyl(.72, .7, h, 6), hot('#4a3d60', '#9888ac', 2), { at: [x, 0, z] }).add(cyl(.7, .58, .2, 6), '#c9b8d2', { at: [x, h, z] }); return o.add(cyl(.6, 1.3, 1.1, 8), ['#5b4a6c', '#c0aec8'], { at: [0, 14.7, 0] }).add(new T.ConeGeometry(1, 3.4, 7), ['#ff8a2a', '#fff6a0'], { at: [0, 17.3, 0] }); },
@@ -84,7 +108,7 @@ class Lava {
   strip(rows, speed = 1) { rows.forEach(({ pts, v, wide }, r) => { const n = pts.length, o = this.p.length / 3; pts.forEach((q, j) => { this.p.push(...q); this.u.push(j / (n - 1) * 2 - 1, v, wide, speed); }); if (r) for (let j = 1; j < n; j++) this.i.push(o + j - 1, o + j, o + j - 1 - n, o + j, o + j - n, o + j - 1 - n); }); }
   mesh(calm) {
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('way', new T.Float32BufferAttribute(this.u, 4)); g.setIndex(this.i);
-    const m = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { time: { value: 0 }, haze: { value: C(FOG[0]) } }, vertexShader: 'attribute vec4 way;varying vec4 w;varying vec3 p;varying float far;void main(){w=way;p=position;vec4 q=viewMatrix*vec4(position,1.);far=-q.z;gl_Position=projectionMatrix*q;}',
+    const m = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { time: { value: 0 }, haze: { value: C(FOG[0]) } }, vertexShader: 'attribute vec4 way;varying vec4 w;varying vec3 p;varying float far;void main(){w=way;p=position;vec4 q=modelViewMatrix*vec4(position,1.);far=-q.z/length(modelMatrix[0].xyz);gl_Position=projectionMatrix*q;}',
       fragmentShader: `varying vec4 w;varying vec3 p;varying float far;uniform float time;uniform vec3 haze;
         float h(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*43758.5);}float n(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y);}
         void main(){bool lake=w.z<0.;vec2 q=lake?p.xz*.11+vec2(time*.05,time*.02):vec2(w.x*w.z*.8+w.y*.03,(w.y-time*w.w*3.)*.26);float a=n(q+n(q*1.7+time*.06)*1.4),b=n(q*2.7+vec2(3.,-time*.1)),k=a*.68+b*.32;
@@ -114,8 +138,13 @@ function build(w) {
 
   /* Арки через дорогу и скелет дракона: первыми, чтобы им хватило места */
   const gate = (o, s, foot, r) => { const p = track.at(s), ends = [-1, 1].map(k => track.place(s, k * foot)); if (ends.some(e => near(e.x, e.z) < edge + 1.3 + r - .4)) return false; land.put(o, { x: p.x, y: Math.max(p.y, track.at(s - 4).y, track.at(s + 4).y) - .4, z: p.z, turn: -p.a }); for (const e of ends) { take(e.x, e.z, r + .4); w.spot({ x: e.x, z: e.z, r: r + 2 }); } return true; };
-  const ribs = [rib(1), rib(.94)]; for (let i = 0; i < 7; i++) gate(ribs[i % 2], 508 + i * 9.5, 18.2, 1.2);
-  for (const [s, k] of [[496, 1], [494, -1], [486, 1], [488, -1]]) { const p = track.place(s, k * (edge + 8.5)); if (!clear(p.x, p.z, 5.4, 11)) continue; land.put(skull(), { x: p.x, y: h(p.x, p.z) - .5, z: p.z, turn: -p.a - k * .5, size: 1.1 }); take(p.x, p.z, 5.6); w.spot({ x: p.x, z: p.z, r: 7 }); break; }
+  { const q = track.tubes.find(t => t.fold < 1), bones = new Shape(), top = [], n = 11, down = (x, z, y) => Math.min(-1, h(x, z) - y - 1); // скелет: пасть на въезде в жёлоб, над жёлобом рёбра и хребет
+    for (let i = 0; i <= n; i++) { const s = q.s + 9 + (q.len - 20) * i / n, p = track.at(s), k = 1 - .3 * (i / n) ** 2, H = 23.5 * k, W = 21.5, rot = { at: [p.x, p.y, p.z], turn: [0, -p.a, 0] }, o = new Shape(); top.push([p.x, p.y + H + .4, p.z]);
+      for (const e of [-1, 1]) { const f = track.place(s, e * W, 0), fx = p.x + Math.cos(p.a) * e * W, fz = p.z + Math.sin(p.a) * e * W; if (near(fx, fz) < edge + 3.4) continue; o.add(pipe([[e * .8, H, 0], [e * W * .55, H - .6, -.5], [e * W * .97, H * .68, -1.2], [e * (W + .8), H * .28, -.8], [e * W, down(fx, fz, p.y), .4]], .95 * k, 18, 7), (x, y) => blend('#ff8a4a', blend(BONE[0], BONE[1], smooth(y, 2, 18)), smooth(y, -5, 5))); take(fx, fz, 1.7); }
+      o.add(stone(2.1 * k, 4, .1), BONE, { at: [0, H + .2, 0], size: [1, .8, 1.4] }).add(new T.ConeGeometry(.95, 4.6 * k, 5), BONE, { at: [0, H + 3, .6], turn: [.35, 0, 0] }); bones.shape(o, rot); }
+    bones.add(pipe(top, .85, 60, 7), BONE); const p = track.at(q.s - 9), e = edge + 2.2; bones.shape(jaws(e), { at: [p.x, p.y - .2, p.z], turn: [0, -p.a, 0] }); for (const k of [-1, 1]) for (const z of [-8, 0, 8]) { const a = track.place(q.s - 9 + z, k * (e + 2)); take(a.x, a.z, 2.6); w.spot({ x: a.x, z: a.z, r: 4 }); w.light(a.x, a.y + 2, a.z, 9, '#7a2c0a'); }
+    for (const k of [-1, 1]) { const a = track.place(q.s - 14, k * e * .54); w.light(a.x, a.y + 18, a.z, 6, '#ff8a2a'); }
+    const m = new T.Mesh(bones.geometry(), w.lam({ vertexColors: true })); m.name = 'thing'; w.own(m); }
   const arches = [arch(1), arch(8)]; let count = 0, last = -99; for (const s0 of [205, 290, 420, 700, 1050]) for (const o of [0, 8, -8, 16]) { const s = s0 + o; if (s - last < 60 || ramped(s, 24, 64) || begin(s) || track.movers.some(m => Math.abs(m.s - s) < 12)) continue; if (gate(arches[count % 2], s, 20.6, 2.9)) { last = s; count++; break; } }
 
   /* Гора: склон с промоинами, по ним течёт лава */
@@ -154,8 +183,13 @@ function build(w) {
 
   /* Гейзеры: столб пара растёт и опадает, у каждого свой черёд */
   const pits = [], hill = vent(); for (let i = 0; i < 9; i++) for (let q = 0; q < 26; q++) { const s = ((i + .3) / 9 + q * .017) * L, k = (i + q) % 2 ? 1 : -1, p = track.place(s, k * (edge + 6.4 + q % 4)); if (!clear(p.x, p.z, 3.4, 9)) continue; w.set(hill, p.x, p.z, { r: 3.4, force: true, sink: .3 }); pits.push({ x: p.x, y: h(p.x, p.z) + 2, z: p.z, t: i * 1.7 }); break; }
-  const PUFF = 13, steam = new T.InstancedMesh(new T.SphereGeometry(1, 10, 7), new T.MeshBasicMaterial({ color: '#ffeae0', transparent: true, opacity: .24, depthWrite: false }), pits.length * PUFF), o3 = new T.Object3D(); steam.name = 'steam'; steam.frustumCulled = false; steam.renderOrder = 4;
-  w.own(steam, t => { pits.forEach((p, i) => { const force = .35 + .65 * smooth(Math.sin(t * .8 + p.t), -.1, .7), high = 15 * force; for (let j = 0; j < PUFF; j++) { const q = (t * (calm ? .2 : .42) + j / PUFF) % 1, r = (.7 + q * 2) * Math.min(1, (1 - q) * 4) * force + .001; o3.position.set(p.x + Math.sin(j * 2.4 + t * .4) * q * 1.3, p.y + q * high, p.z + Math.cos(j * 2.4) * q * 1.3); o3.rotation.set(j, j * 2, 0); o3.scale.setScalar(r); o3.updateMatrix(); steam.setMatrixAt(i * PUFF + j, o3.matrix); } }); steam.instanceMatrix.needsUpdate = true; });
+  w.own(spurt(pits.map(p => ({ at: [p.x, p.y, p.z], dir: [0, 13, 0], spread: 1.5, n: calm ? 14 : 26, wide: .5 })), w.air, { fall: 5, life: 2.4, size: [.7, 3.4], colors: ['#fff2e6', '#e8a8a0'], power: .3, soft: true }));
+
+  const o3 = new T.Object3D();
+  /* Огненный змей: ныряет в лаве сбоку от полёта */
+  { const N = 44, skin = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshLambertMaterial({ emissive: '#2a0a3a' }), N), at = (u, o) => o.set(-352 + Math.cos(u) * 46, LAKE - 6 + 15 * Math.sin(u * 4), 78 + Math.sin(u) * 74), a = new T.Vector3(), b = new T.Vector3(); skin.name = 'serpent'; skin.frustumCulled = false; for (let i = 0; i < N; i++) skin.setColorAt(i, C(i % 4 === 2 ? '#ffd23f' : i % 2 ? '#8a4ae8' : '#6a35c8'));
+    const head = new Shape().add(ball(4.4, 14, 10), ['#6a35c8', '#9a62f0'], { size: [1, .8, 1.15] }).add(block(5.4, 2.6, 6, 1), ['#ffb04a', '#ff7a35'], { at: [0, -1.6, 3.6] }), g = new T.Mesh(); for (const k of [-1, 1]) head.add(ball(1.15, 10, 8), '#ffffff', { at: [k * 2.3, 2.2, 2.4] }).add(ball(.62, 8, 6), '#2a1230', { at: [k * 2.4, 2.4, 3.3] }).add(new T.ConeGeometry(.8, 5, 6).translate(0, 2.5, 0), ['#ffd23f', '#fff6c0'], { at: [k * 2, 2.6, -1.6], turn: [-.7, 0, k * -.4] }).add(cut([[0, 0], [4.6, 2.6], [3.6, -.4], [4.2, -2.6]], .3), '#ffd23f', { at: [k * 3.4, 0, -1], size: [k, 1, 1] });
+    g.geometry = head.geometry(); g.material = w.lam({ vertexColors: true, side: T.DoubleSide }); g.name = 'serpenthead'; g.frustumCulled = false; w.own(g); w.own(skin, t => { const u = t * (calm ? .1 : .2); at(u, g.position); at(u + .03, a); g.lookAt(a); for (let i = 0; i < N; i++) { at(u - .045 - i * .034, a); at(u - .02 - i * .034, b); o3.position.copy(a); o3.lookAt(b); const r = 3.9 * (1 - (i / N) ** 2.2) + .5; o3.scale.set(r, r, r * .95); o3.updateMatrix(); skin.setMatrixAt(i, o3.matrix); } skin.instanceMatrix.needsUpdate = true; }); }
 
   /* Россыпь: столбы, деревья, кристаллы, камни и чей-то ужин */
   const put = (o, x, z, r, high, turn, size = 1, extra) => { const a = w.set(o, x, z, { r: r * size, high: high * size, turn, size, shade: r * 1.25 * size, sink: .4 }); if (a && extra) extra(a); return a; }, dry = (x, z) => h(x, z) > LAKE + .3;

@@ -1,6 +1,7 @@
 // «Дача»: летний полдень, карты размером с игрушку катят между грядками.
 import { T, PI, TAU, C, blend, clamp, mix, smooth, noise, Shape, picture, ball, cyl, cube, slab, block, ring, lathe, pipe, cut, leaf, ribbon, steps } from './world-kit.js';
 import { soft } from './world-parking.js';
+import { jets } from './light.js';
 
 const X0 = -118, X1 = 258, Z0 = -250, Z1 = 282;
 const GREEN = [C('#5fb52f'), C('#8fd23f'), C('#4b9d33'), C('#c3dc52')];
@@ -45,7 +46,7 @@ const veg = {
   stone() { return new Shape().add(new T.IcosahedronGeometry(1, 1), ['#8d8f98', '#d7d5cc'], { at: [0, .35, 0], size: [1.2, .75, 1] }).floor(.7, .6); },
   tree(top, low, apples = 0) {
     const o = new Shape().add(cyl(2.4, 1.5, 17, 7), ['#6b4a30', '#9a6e45']); for (const [x, y, z, r] of [[0, 25, 0, 11], [8, 21, 3, 8], [-8, 22, -2, 8.4], [-1, 21, 7, 8], [1, 33, 1, 7.5]]) o.add(new T.IcosahedronGeometry(r, 1), (a, b, c, t) => blend(low, top, t * .7 + (y - 18) / 40), { at: [x, y, z], turn: [x, y, z] });
-    for (let i = 0; i < apples; i++) { const a = i * 2.4, y = 15 + i % 5 * 3.6, r = 11.5 + i % 3; o.add(ball(1.25, 6, 4), ['#cf2a22', '#ff6a45'], { at: [Math.sin(a) * r, y, Math.cos(a) * r] }); } return o;
+    const crown = [[0, 25, 0, 11], [8, 21, 3, 8], [-8, 22, -2, 8.4], [-1, 21, 7, 8], [1, 33, 1, 7.5]]; for (let i = 0; i < apples; i++) { const [x, y, z, r] = crown[i % 5], a = i * 2.4, u = Math.sin(i * 1.7) * .5, k = Math.sqrt(1 - u * u) * r * .97; if (!crown.some((q, j) => j !== i % 5 && Math.hypot(x + Math.sin(a) * k - q[0], y + u * r - q[1], z + Math.cos(a) * k - q[2]) < q[3] * .9)) o.add(ball(1.25, 8, 6), ['#cf2a22', '#ff6a45'], { at: [x + Math.sin(a) * k, y + u * r, z + Math.cos(a) * k] }); } return o; // яблоки сидят на листве
   },
   // Второй ряд вещей: то, что стоит вплотную к дороге
   gnome(hat, coat) {
@@ -162,6 +163,13 @@ function tyre(a, b) { return new Shape().add(ring(1.04, .32, 4, 6, PI), (x, y, z
 const birch = seed => new Shape().add(new T.CylinderGeometry(.5, .5, 2.1, 9, 3), (x, y, z) => noise(y * 5 + seed, Math.atan2(x, z) * 1.6 + seed) > .66 ? C('#6b6660') : blend('#c9c4b8', '#f3efe4', clamp(x + .5)), { at: [0, .42, 0], turn: [PI / 2, 0, 0], size: [.7, 1, 1] });
 const theme = {
   quiet: .38,
+  look: { shade: .1, rim: ['#fff3c8', .3], haze: ['#fff0b8', .7], wind: 1, glow: { cut: .9, power: .3 }, grade: { sat: 1.08, tone: [1.02, 1, .97], deep: .14, edge: .18 },
+    air: 'c*=mix(.8,1.03,smoothstep(.34,.6,n2(at.xz*.012+vec2(time*.03,time*.011))));' }, // тени облаков
+  drift: { n: 220, box: 50, size: [.05, .13], colors: ['#ffffff', '#fff6c8', '#ffe9a0'], speed: [.7, .06, .4], sway: .8, shape: 'flake', power: .75 }, // пух и пыльца
+  // Жёлоб для полива: по дну бежит вода
+  bowl: { low: '#a9764a', high: '#dcae72', line: '#fff6dc', out: ['#7d532f', '#a06f42'], lip: '#38a7e8', lamp: '#ffe25a',
+    skin: `float r=abs(way.x+.7*sin(way.y*.16)+.35*sin(way.y*.41)),w=smoothstep(3.1,2.7,r),f=n2(vec2(way.x*1.7,way.y*.22-time*3.2)),g=n2(vec2(way.x*3.4+7.,way.y*.5-time*5.));
+      vec3 q=mix(vec3(.10,.42,.62),vec3(.42,.78,.90),f);q=mix(q,vec3(1.),smoothstep(.62,.8,g)*.7);q=mix(q,vec3(1.),smoothstep(2.4,3.,r)*.55);c=mix(c,q*(.55+.45*dot(lit,vec3(.33))),w*.88);c*=1.-.28*smoothstep(4.4,3.1,r)*(1.-w);` },
   // Срезки: мостки из серых досок между берёзовыми брёвнами
   cut: { low: '#75685c', high: '#8a7b6b', side: '#7d8f5c', get curb() { return { step: 2.1, wide: .7, pieces: [birch(1), birch(9), birch(17)] }; },
     get nose() { return new Shape().add(lathe([[.7, 0], [.95, 1.3], [1.12, 1.3], [1.12, 1.7], [.9, 1.7], [0, 1.6]], 12), ['#a8573a', '#d98a62']).shape(veg.daisy('#ffffff'), { at: [-.35, 1.2, .2], size: 1.1 }).shape(veg.daisy('#ffe25a'), { at: [.4, 1.1, -.2], size: 1.2 }).shape(veg.tuft(), { at: [0, 1.5, 0] }); },
@@ -170,7 +178,7 @@ const theme = {
   get ring() { const o = new Shape().add(ring(3.2, .4, 7, 28), (x, y, z) => C(z > .1 ? '#fff3a0' : '#ffd23f')); for (let i = 0; i < 12; i++) { const q = i / 12 * TAU; o.shape(petals(), { at: [Math.cos(q) * 3.5, Math.sin(q) * 3.5, .35], size: i % 2 ? .42 : .36, tint: i % 2 ? '#ffffff' : '#fff0a0' }).shape(petals(), { at: [Math.cos(q) * 3.5, Math.sin(q) * 3.5, -.35], turn: [0, PI, 0], size: i % 2 ? .42 : .36 }); } return { a: '#ffe25a', b: '#ffffff', shape: o }; }, // венки из ромашек
   landing: { low: '#b98f66', high: '#fff0b0' },
   sky: { top: '#2b86e0', mid: '#79c6f4', low: '#d9f1ee', sun: [-.5, .8, -.45], glow: '#fff2c4' },
-  fog: ['#d9f1ee', 190, 640], light: { hemi: ['#e8f6ff', '#9dbb62', 2.05], sun: ['#fff0cf', 2.1, [-.5, .85, .42]] }, shade: '#0c3310',
+  fog: ['#d9f1ee', 190, 640], light: { hemi: ['#dcecff', '#9dbb62', 1.6], sun: ['#ffe9bd', 3, [-.62, .74, .36]] }, shade: '#0c3310',
   ground: { x0: X0, x1: X1, z0: Z0, z1: Z1, cell: 4, tile: 9, base: (x, z) => .4 + 3.4 * noise(x * .021 + 4, z * .021) + 1.2 * noise(x * .07, z * .07),
     paint(x, z, d) {
       const n = noise(x * .035, z * .035), m = noise(x * .13 + 9, z * .13); grass.copy(GREEN[0]).lerp(GREEN[1], smooth(n, .35, .75)).lerp(GREEN[2], smooth(m, .55, .95) * .55).lerp(GREEN[3], smooth(noise(x * .06 + 40, z * .06), .68, .9) * .5);
@@ -181,6 +189,13 @@ const theme = {
       for (let i = 0; i < 1500; i++) { const x = r() * W, y = r() * H, l = 10 + r() * 22, k = r(); c.strokeStyle = k > .55 ? `rgba(255,255,240,${.25 + r() * .4})` : `rgba(120,150,95,${.12 + r() * .25})`; c.lineWidth = 2 + r() * 2.5; for (const ox of [-W, 0, W]) for (const oy of [-H, 0, H]) { if (x + ox < -40 || x + ox > W + 40 || y + oy < -40 || y + oy > H + 40) continue; c.beginPath(); c.moveTo(x + ox, y + oy); c.quadraticCurveTo(x + ox + (k - .5) * 8, y + oy - l * .5, x + ox + (k - .5) * 20, y + oy - l); c.stroke(); } }
     }, true) },
   road: { ink: '#fff8e2', dark: '#4a2f22', soft: .5,
+    // У бревенчатого мостика и за ним дорожка из кирпича, под цветочными арками лепестки, у шланга лужи с небом
+    skin: `float s=way.y,b=smoothstep(352.,356.,s)*smoothstep(440.,436.,s)+smoothstep(548.,552.,s)*smoothstep(634.,630.,s);
+      if(b>0.&&side>.7){vec2 q=vec2(way.x/1.5,s/.8);float row=floor(q.y);q.x+=.5*mod(row,2.);vec2 id=vec2(floor(q.x),row),f=fract(q),w=fwidth(vec2(way.x/1.5,s/.8))+.001;float far=smoothstep(.9,.25,w.y),gap=max(smoothstep(.06+w.x,.05,min(f.x,1.-f.x)),smoothstep(.1+w.y,.08,min(f.y,1.-f.y)));
+        vec3 k=mix(vec3(.50,.23,.15),vec3(.66,.36,.23),h2(id));k=mix(k,vec3(.62,.44,.32),step(.86,h2(id+7.)));c=mix(c,lit*mix(mix(vec3(.55,.29,.19),k,far),vec3(.40,.27,.19),gap*far),b*.86*smoothstep(.7,1.,side));}
+      for(int i=0;i<3;i++){float at0=i==0?178.:i==1?518.:62.,m=smoothstep(20.,8.,abs(s-at0));if(m<=0.)continue;
+        if(i<2){vec2 q=way*1.15,id=floor(q),f=fract(q)-.5;float r=h2(id);vec2 o=(vec2(h2(id+3.),h2(id+9.))-.5)*.6;c=mix(c,lit*(i==0?vec3(.95,.42,.62):vec3(1.,.66,.2)),step(.62,r)*m*smoothstep(.2,.14,length((f-o)*vec2(1.,1.5))));}
+        else{float p=smoothstep(.56,.62,n2(way*vec2(.32,.2)+3.)*m);vec3 R=reflect(-V,normalize(vec3(.02*sin(s*3.+time*2.),1.,.02*sin(way.x*4.+time*2.6))));vec3 q=mix(vec3(.50,.74,.92),vec3(.16,.44,.80),clamp(R.y*1.4,0.,1.));q+=vec3(1.,.93,.7)*pow(max(dot(R,sun_),0.),90.);c=mix(c*mix(1.,.72,smoothstep(.5,.56,n2(way*vec2(.32,.2)+3.)*m)),q,p*.8);}}`,
     draw(c, { edge, half, tile, rnd }) {
       const blob = (x, y, r, col, k = 1) => { c.fillStyle = col; for (const o of [-tile, 0, tile]) { c.beginPath(); c.ellipse(x, y + o, r, r * k, 0, 0, TAU); c.fill(); } };
       c.fillStyle = '#5aa53a'; c.fillRect(-edge, 0, edge * 2, tile); for (let i = 0; i < 420; i++) { const k = rnd() < .5 ? -1 : 1; blob(k * mix(half, edge, rnd()), rnd() * tile, .1 + rnd() * .22, rnd() < .5 ? 'rgba(134,201,74,.55)' : 'rgba(58,132,44,.4)', 2.4); }
@@ -194,6 +209,7 @@ const theme = {
       c.fillStyle = '#fff3d6'; for (let i = 0; i < 4; i++) { c.beginPath(); c.roundRect(-.2, (i + .25) * tile / 4, .4, tile / 8, .2); c.fill(); }
     } },
   curb: { step: 2.5, wide: .64, get pieces() { const p = [tyre('#ff5a4d', '#d93c36'), tyre('#fffaf0', '#dcd6cc'), tyre('#ffc928', '#e6a412'), tyre('#fffaf0', '#dcd6cc'), tyre('#38a7e8', '#1f82c2'), tyre('#fffaf0', '#dcd6cc')]; return p; } },
+  spring: { base: '#e8402f', cap: '#e8402f', ink: '#ffffff', round: true },
   pad: { low: '#ff7a1a', high: '#fff3a0', rim: '#ffffff' }, ramp: { low: '#cf8272', high: '#f4e6c8' },
   sign: { post: '#8a5a33', rim: '#fffaf0', back: '#ffc928', ink: '#e2382f' },
   arch: { back: '#ff5a4d', edge: '#7a1f1a', ink: '#fffaf0', check: ['#fffaf0', '#3b2a24'],
@@ -221,7 +237,7 @@ function hen() {
 /* ---------- округа ---------- */
 function build(w) {
   const { track, land, ground, rnd } = w, { edge } = track, h = ground.height;
-  const kinds = { cabbage: veg.cabbage(), carrot: veg.carrot(), pumpkin: veg.pumpkin(), tomato: veg.tomato(), onion: veg.onion(), berry: veg.berry() }, flower = veg.sunflower(), tuft = veg.tuft(), stone = veg.stone(), daisies = [veg.daisy('#ffffff'), veg.daisy('#ff9cc6'), veg.daisy('#ffe25a')];
+  const kinds = { cabbage: veg.cabbage(), carrot: veg.carrot(), pumpkin: veg.pumpkin(), tomato: veg.tomato(), onion: veg.onion(), berry: veg.berry() }, flower = Object.assign(veg.sunflower(), { sway: .5 }), tuft = Object.assign(veg.tuft(), { sway: 1.6 }), stone = veg.stone(), daisies = [veg.daisy('#ffffff'), veg.daisy('#ff9cc6'), veg.daisy('#ffe25a')];
 
   // Крупное, места выбраны по карте трассы
   w.set(house(), -51, -34, { r: 31, turn: PI / 2 + .12, shade: 42, size: 1.25, force: true });
@@ -250,7 +266,7 @@ function build(w) {
   function pond() {
     const q = track.skies[0], top = -11, at = (f, d, up = top) => track.place(q.s + q.len * f, d, up), pads = [lily(), lily('#ff7fb4'), lily(), lily('#ffc04a')], frogs = [frog(), frog('#3f8f6a', '#9adcb0'), frog('#8a8f2f', '#dcd86a')], hop = []; let n = 0;
     for (let f = .06; f < .9; f += .052, n++) for (const k of [-1, 0, 1]) { const d = k * 9.5 + Math.sin(n * 2.3 + k * 4) * 3.6, p = at(f + Math.sin(n * 5 + k) * .012, d), size = 2.8 + (n * 7 + k * 3 + 9) % 5 * .75; land.put(pads[(n + k + 4) % 4], { x: p.x, y: p.y + .12, z: p.z, turn: n * 2 + k, size: [size, 1.6, size] }); if (k) hop.push([p.x, p.y + .25, p.z]); if ((n + k + 4) % 4 === 0 || (k && n % 3 === 1)) land.put(frogs[(n + k + 3) % 3], { x: p.x, y: p.y + .22, z: p.z, turn: -p.a + Math.sin(n) * .8, size: 1.5 + n % 2 * .5 }); }
-    const reed = reeds(); for (let f = .03; f < .97; f += .024) for (const k of [-1, 1]) { const p = at(f, k * (edge + 7 + Math.sin(f * 90) * 1.6), 0), y = h(p.x, p.z); if (y < p.y - 3 && w.inside(p.x, p.z, 4)) land.put(reed, { x: p.x, y: Math.max(y - .5, p.y + top), z: p.z, turn: f * 70, size: .85 + (f * 61 % 1) * .4 }); }
+    const reed = Object.assign(reeds(), { sway: .9 }); for (let f = .03; f < .97; f += .024) for (const k of [-1, 1]) { const p = at(f, k * (edge + 7 + Math.sin(f * 90) * 1.6), 0), y = h(p.x, p.z); if (y < p.y - 3 && w.inside(p.x, p.z, 4)) land.put(reed, { x: p.x, y: Math.max(y - .5, p.y + top), z: p.z, turn: f * 70, size: .85 + (f * 61 % 1) * .4 }); }
     // Прыгают с листа на лист, выше берега не взлетают
     const still = w.calm, o = new T.Object3D(), jump = w.own(new T.InstancedMesh(frog().geometry(), w.solid, 6), t => { for (let i = 0; i < 6; i++) { const u = (still ? 0 : t) * .42 + i * .37, a = hop[(Math.floor(u) * 2 + i * 4) % hop.length], b = hop[(Math.floor(u) * 2 + 2 + i * 4) % hop.length], v = smooth(u % 1, .45, .95), far = Math.hypot(b[0] - a[0], b[2] - a[2]), up = far > 40 ? -30 : 5.5; o.position.set(mix(a[0], b[0], v), mix(a[1], b[1], v) + 4 * v * (1 - v) * up, mix(a[2], b[2], v)); o.rotation.set(-Math.cos(v * PI) * .5 * Math.sin(v * PI), Math.atan2(b[0] - a[0], b[2] - a[2]), 0); o.scale.setScalar(1.7); o.updateMatrix(); jump.setMatrixAt(i, o.matrix); } jump.instanceMatrix.needsUpdate = true; }); jump.name = 'frogs'; jump.frustumCulled = false;
     const nest = [.16, .33, .47, .6, .74, .86].map((f, i) => { const k = i % 2 ? 1 : -1, p = at(f, k * (edge + 5), [5, 8, 6][i % 3]); return [p.x, p.y, p.z, -p.a + k * 1.9]; }), flies = w.own(new T.InstancedMesh(dragonfly().geometry(), w.solid, nest.length), t => { nest.forEach(([x, y, z, a], i) => { const v = still ? 0 : t; o.position.set(x + Math.sin(v * .9 + i) * 1.6, y + Math.sin(v * 2.3 + i * 2) * .7, z + Math.cos(v * .7 + i * 3) * 1.6); o.rotation.set(0, a + Math.sin(v * .8 + i) * .5, Math.sin(v * 3 + i) * .12); o.scale.setScalar(1.35); o.updateMatrix(); flies.setMatrixAt(i, o.matrix); }); flies.instanceMatrix.needsUpdate = true; }); flies.name = 'flies'; flies.frustumCulled = false;
@@ -259,7 +275,7 @@ function build(w) {
   // Арки и мостики над дорогой
   const p0 = edge + 2.8, bush = [pergola(p0, '#ff6fa8'), pergola(p0, '#ffb52e'), pergola(p0, '#ff5a4d')], L = track.length;
   w.across(hose(p0), L * .03, { post: p0 }); for (let i = 0; i < 3; i++) w.across(bush[0], L * .162 + i * 8.5, { post: p0 }); w.across(tools(p0 + 5), L * .335, { post: p0 + 5, r: 3 }); w.across(bridge(p0, 9.2), L * .375, { post: p0, r: 3 });
-  for (let i = 0; i < 3; i++) w.across(bush[1], L * .485 + i * 8.5, { post: p0 }); w.across(hose(p0), L * .585, { post: p0 }); for (let i = 0; i < 3; i++) w.across(bush[2], L * .905 + i * 8.5, { post: p0 });
+  for (let i = 0; i < 3; i++) w.across(bush[1], L * .485 + i * 8.5, { post: p0 }); w.across(hose(p0), L * .585, { post: p0 });
   // Крупное вплотную к бортику
   const near = [{ shape: veg.gnome('#e2382f', '#3a7fd0'), r: 3.2, high: 13 }, { shape: veg.pot('#e0703f', '#ff6fa8'), r: 4.4, high: 11 }, { shape: veg.mushroom(), r: 5.2, high: 10 }, { shape: veg.hive(), r: 4.6, high: 13 }, { shape: veg.boots('#ffc928'), r: 4.4, high: 8 }, { shape: veg.barrow(), r: 5.4, high: 9, turn: 1 }, { shape: veg.gnome('#2f9a4a', '#e2543f'), r: 3.2, high: 13 }, { shape: veg.pot('#3aa7c4', '#ffb52e'), r: 4.4, high: 11 }, { shape: veg.boots('#e8415a'), r: 4.4, high: 8 }];
   for (const o of near) soft(o.shape, .28); w.line(near.map(o => ({ ...o, size: 1.15 })), { step: 42, from: 26, gap: 2.2 }); w.line(near.map(o => ({ ...o, size: .8 })), { step: 42, from: 47, shift: 4, gap: 1.6 });
@@ -299,9 +315,40 @@ function build(w) {
   const wall = (x0, z0, x1, z1, turn) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / wide); for (let i = 0; i < n; i++) { const t = (i + .5) / n, x = mix(x0, x1, t), z = mix(z0, z1, t); land.put(plank[i * 7 % 3], { x, y: h(x, z) - .5 + rnd() * .5, z, turn: [0, turn, (rnd() - .5) * .05] }); }
     const m = Math.round(L / 26); for (let i = 0; i < m; i++) for (const y of [3.6, 10.4]) { const t = (i + .5) / m, x = mix(x0, x1, t), z = mix(z0, z1, t); land.put(new Shape().add(cube(L / m + .3, 1, .5), ['#2a837a', '#3a9d92']), { x: x + Math.sin(turn) * .55, y: h(x, z) + y, z: z + Math.cos(turn) * .55, turn }); } };
   wall(a, c, b, c, 0); wall(a, d, b, d, PI); wall(a, c, a, d, PI / 2); wall(b, c, b, d, -PI / 2);
-  const trees = [veg.tree('#a8dd4a', '#2f7f35'), veg.tree('#7fcb4c', '#27703a')], apple = veg.tree('#a8dd4a', '#2f7f35', 9);
+  for (const k of ['carrot', 'onion', 'cabbage']) kinds[k].sway = .6; for (const d of daisies) d.sway = 1.8; const trees = [veg.tree('#a8dd4a', '#2f7f35'), veg.tree('#7fcb4c', '#27703a')], apple = veg.tree('#a8dd4a', '#2f7f35', 24);
   for (let i = 0; i < 34; i++) { const t = i / 34 * TAU, cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2, k = 1 / Math.max(Math.abs(Math.cos(t)) / ((X1 - X0) / 2 + 20), Math.abs(Math.sin(t)) / ((Z1 - Z0) / 2 + 20)), r = k + (i % 3) * 15; land.put(trees[i % 2], { x: cx + Math.cos(t) * r, y: -3, z: cz + Math.sin(t) * r, turn: i * 2.1, size: 1 + (i * 7 % 5) * .13 }); }
   for (const [x, z] of [[-34, 62], [-44, 118], [-40, 176], [-88, 40], [-84, 150], [204, -120], [206, 34], [214, 96], [-20, 232], [60, 250], [150, 246], [212, 196], [-62, -150], [-34, -186], [116, -104], [98, 138], [232, 150], [46, 80]]) w.set(apple, x, z, { r: 12, high: 40, turn: x, shade: 17, size: .85 });
+
+  mill(); cat(); shower(); butterflies();
+  // Мельница прямо по курсу стартовой прямой, крылья крутятся
+  function mill() {
+    const [x, z] = [6, -222], y = h(x, z), o = new Shape().add(cyl(9.5, 6.4, 30, 8), (a, b) => blend('#e9dcc4', '#fffaf0', clamp(b / 24)), { at: [0, -1, 0] }).add(cyl(10.2, 9.8, 3.4, 8), ['#8c8378', '#b5ab9b'], { at: [0, -1, 0] }).add(new T.ConeGeometry(8.6, 9, 8).translate(0, 33.5, 0), ['#b8382f', '#ff6a55']);
+    for (const yy of [9, 18]) o.add(cyl(8.6 - yy * .1, 8.5 - yy * .1, .8, 8, true), '#d8573f', { at: [0, yy, 0] }); o.add(slab(5, 9, 1.2), ['#2e7f77', '#4fb0a4'], { at: [0, 0, 8.4] }); for (const [a, b] of [[0, 14], [0, 22]]) o.add(slab(3.4, 4, 1), '#8fd4f2', { at: [a, b, 7.6 - b * .06] }).add(slab(4.4, .7, 1.6), '#fffaf0', { at: [a, b - .5, 7.7 - b * .06] }); o.add(cyl(.9, .9, 5, 9), '#6b4a30', { at: [0, 28, 5], turn: [PI / 2, 0, 0] });
+    if (!w.set(o, x, z, { r: 11, turn: .02, shade: 16, force: true })) return; const s = new Shape().add(ball(1.7, 12, 8), '#ffd23f'); for (let i = 0; i < 4; i++) { const v = new Shape().add(slab(.7, 17, .5), '#8a5a33').add(slab(4.6, 13.4, .25), (a, b) => Math.floor(b / 2.7) % 2 ? C('#ffffff') : C(i % 2 ? '#ff8a7a' : '#ffd97a'), { at: [2.3, 3.2, 0] }); for (let q = 0; q < 6; q++) v.add(slab(5, .3, .5), '#8a5a33', { at: [2.3, 3 + q * 2.7, 0] }); s.shape(v, { turn: [0, 0, i * PI / 2] }); }
+    const sails = w.own(new T.Mesh(s.geometry(), w.solid), t => { sails.rotation.z = -t * (w.calm ? .15 : .55); }); sails.position.set(x, y + 28.4, z + 10.4); sails.name = 'sails';
+  }
+  // Рыжий кот величиной с дом сидит у жёлоба и смотрит на гонку
+  function cat() {
+    const s = L * .915, p = track.place(s, -(edge + 21)), [x, z] = [p.x, p.z], y = h(x, z) - .4, fur = ['#e8802a', '#ffb45c'], white = '#fff3e2', turn = PI / 2 + .25, o = new Shape(), stripe = (k, a = '#c25f18') => (px, py, pz, t) => Math.sin(py * k + Math.abs(px) * .5) > .62 ? C(a) : blend(...fur, t);
+    o.add(lathe([[0, 0], [8.2, .2], [9, 3], [8.2, 8], [6, 13], [4.2, 17], [0, 18]], 20), stripe(1.25)).add(ball(5, 14, 10), white, { at: [0, 9, 4.2], size: [.8, 1.25, .8] }); for (const k of [-1, 1]) o.add(ball(4.2, 14, 9), stripe(1.5), { at: [k * 6, 3.4, 2.6], size: [.9, .95, 1.35] }).add(lathe([[0, 0], [2.1, .1], [2, 2], [1.7, 9], [0, 11]], 12), [white, '#ffb45c'], { at: [k * 2.4, 0, 6.6] }).add(ball(2.1, 12, 7), white, { at: [k * 2.4, 1, 7.9], size: [1, .62, 1.3] });
+    const tail = pipe([[0, 2, -7], [-6, 1.6, -9], [-12, 2, -5], [-14, 3, 2]], 1.7, 18, 9); o.add(tail, (a, b, c2) => a < -12.4 ? C(white) : Math.sin(a * 1.6) > .5 ? C('#c25f18') : C(fur[1])); if (!w.set(o.floor(4, .75), x, z, { r: 12, turn, sink: .4, shade: 15, force: true })) return;
+    const f = new Shape().add(ball(6.2, 20, 14), (a, b, c2, t) => c2 > 3.6 && b < .6 ? C(white) : Math.abs(a) < 3.2 && b > 2.8 && Math.sin(a * 4) > .35 ? C('#c25f18') : blend(...fur, t), { size: [1.12, .92, .95] }); for (const k of [-1, 1]) f.add(new T.ConeGeometry(2.4, 4.6, 5), fur, { at: [k * 4.2, 5.6, 0], turn: [0, k * .4, -k * .34] }).add(new T.ConeGeometry(1.4, 3, 5), '#ff9d8a', { at: [k * 4.1, 5.4, .95], turn: [.1, k * .4, -k * .34] }).add(ball(1.55, 12, 9), '#ffffff', { at: [k * 2.5, 1.1, 4.85], size: [1, 1.1, .6] }).add(ball(1.05, 10, 8), '#4f9a3a', { at: [k * 2.5, 1.05, 5.4], size: [1, 1.1, .5] }).add(ball(.55, 9, 7), '#1b1520', { at: [k * 2.45, 1.05, 5.82], size: [.7, 1.5, .4] }).add(ball(.24, 6, 5), '#ffffff', { at: [k * 2.45 + .3, 1.6, 6] }).add(ball(1.7, 12, 8), '#ffffff', { at: [k * 1.25, -2, 5.1], size: [1, .78, .8] }); for (const k of [-1, 1]) for (const q of [-.28, 0, .28]) f.add(cyl(.07, .03, 6.5, 4).translate(0, 1.6, 0), '#ffffff', { at: [k * 1.4, -1.8, 5.6], turn: [0, -k * .5, -k * (PI / 2 + q)] });
+    f.add(ball(.72, 9, 6), '#ff7f8a', { at: [0, -.75, 6.35], size: [1.2, .8, .7] }).add(ball(1, 9, 5), '#e2566a', { at: [0, -3.3, 5.1], size: [.8, .45, .6] });
+    const face = w.own(new T.Mesh(f.geometry(), w.solid), (t) => { const q = w.calm ? 0 : t; face.rotation.set(.12 + Math.sin(q * .9) * .04, turn + Math.sin(q * .35) * .5, Math.sin(q * .5) * .1, 'YXZ'); face.position.y = y + 21.4 + Math.sin(q * 1.3) * .25; }); face.position.set(x + Math.sin(turn) * 2.6, y + 21.4, z + Math.cos(turn) * 2.6); face.name = 'cat';
+  }
+  // Поливалка: крутится, над ней радуга
+  function shower() {
+    const [x, z] = w.best(60, 40, 22), y = h(x, z); if (!w.set(new Shape().add(cyl(1.6, .8, 1.4, 10), ['#5d6a7c', '#a9b8c9']).add(cyl(.45, .45, 4.4, 8), '#ffd23f').add(ball(.95, 10, 8), '#ff5a4d', { at: [0, 4.6, 0] }), x, z, { r: 2, shade: 5, force: true })) return;
+    const arms = [0, 1, 2].map(i => ({ at: [x, y + 4.8, z], dir: [Math.sin(i / 3 * TAU) * 7.6, 9.4, Math.cos(i / 3 * TAU) * 7.6], spread: .8, n: 170 })); w.own(jets(arms, w.air, { fall: 9, life: 2.2, size: [.22, .34], colors: ['#ffffff', '#b8ecff'], spin: .1, power: .85 }));
+    const bow = new T.Mesh(new T.RingGeometry(15, 19.5, 48, 1, 0, PI), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 p;void main(){float r=(length(p)-15.)/4.5;vec3 c=clamp(abs(fract(vec3(.0,.667,.333)+(1.-r)*.78)*6.-3.)-1.,0.,1.);gl_FragColor=vec4(c,.34*smoothstep(0.,.18,r)*smoothstep(1.,.82,r)*smoothstep(0.,.35,p.y/19.));}' }));
+    bow.name = 'rainbow'; bow.position.set(x, y - 1, z); bow.rotation.y = .6; bow.renderOrder = 4; w.own(bow);
+  }
+  // Бабочки над обочиной
+  function butterflies() {
+    const wing = new Shape(); wing.add(cut([[0, -.2], [.5, -.9], [1.25, -.8], [1.1, -.1], [1.6, .55], [1.3, 1.25], [.5, 1], [0, .25]], .02), (x) => x > 1.05 ? C('#3a2a4a') : C('#ffffff')); const g = wing.geometry(); g.rotateX(-PI / 2); const n = 30, homes = Array.from({ length: n }, (_, i) => { const p = track.place(L * ((i + .5) / n), (i % 2 ? 1 : -1) * (edge + 2.6 + i % 4 * 1.7)); return [p.x, h(p.x, p.z) + 3 + i % 3 * .9, p.z]; }), o = new T.Object3D(), all = w.own(new T.InstancedMesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), n * 2), t => {
+      const q = w.calm ? t * .3 : t; homes.forEach(([x, y, z], i) => { const a = q * (.5 + i % 3 * .12) + i * 2, flap = .25 + Math.abs(Math.sin(q * 9 + i)) * 1.05; o.position.set(x + Math.sin(a) * 2.2, y + Math.sin(a * 2.3) * .8, z + Math.cos(a * .8) * 2.2); for (const k of [0, 1]) { o.rotation.set(0, a + PI / 2, k ? -flap : flap, 'YXZ'); o.scale.set(k ? -.62 : .62, .62, .62); o.updateMatrix(); all.setMatrixAt(i * 2 + k, o.matrix); } }); all.instanceMatrix.needsUpdate = true; });
+    for (let i = 0; i < n * 2; i++) all.setColorAt(i, C(['#ff9a3d', '#5cc4ff', '#fff27a', '#ff7fb4'][(i >> 1) % 4])); all.name = 'butterflies'; all.frustumCulled = false;
+  }
 
   // Мелочь: трава, ромашки, камни
   w.scatter(560, { r: 1.2, from: .1, to: 34, tries: 3 }, (x, z) => land.put(tuft, { x, y: h(x, z), z, turn: rnd() * TAU, size: .8 + rnd() * .9 }));

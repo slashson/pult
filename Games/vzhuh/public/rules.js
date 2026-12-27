@@ -1,7 +1,7 @@
 // Правила: заезд, карт на дороге и в воздухе, предметы. Ни Pult, ни Three.js здесь нет, поэтому всё проверяется без браузера.
 // Внутри время идёт ровными шагами TICK, поэтому заезд одинаковый при любой частоте кадров. Наружу s, d, h, up отдаются
 // сглаженными между двумя шагами (на шаг позже), чтобы картинка не дрожала: настоящие лежат в now, прошлые в was, перед расчётом настоящие возвращаются.
-import { LAPS, TIME, KART, DRIFT, SLIDE, CUTS, PIPE, FLY, BOOST, PAD, START, HIT, SWIPE, SHAKE, TRICK, SHOVE, DRAFT, ICE, BELT, ROULETTE, BOX_BACK, ITEMS, REACH, HELP } from './numbers.js';
+import { LAPS, TIME, KART, DRIFT, SLIDE, CUTS, PIPE, FLY, BOOST, PAD, SPRING, START, HIT, SWIPE, SHAKE, TRICK, SHOVE, DRAFT, ICE, BELT, ROULETTE, BOX_BACK, ITEMS, REACH, HELP } from './numbers.js';
 import { random, TUBE } from './track.js';
 import { Driver } from './bot.js';
 
@@ -15,13 +15,14 @@ const DIRS = ['up', 'down', 'left', 'right'], HAND = ease(KART.hand), ICY = ease
 const ROUND = 2 * Math.PI * TUBE, FULL = .999; // один оборот по трубе; с какой доли труба уже сомкнулась
 
 export class Race {
-  phase = 'lights'; time = -TIME.lights; karts = []; things = []; boxes = []; movers = [];
-  #events = []; #left = 0; #rnd; #order = []; #drivers = []; #inputs = []; #lamps = 4; #id = 0; #done = 0; #pace = []; #joints = []; #first = null; #bumped = new Map();
+  phase = 'lights'; time = -TIME.lights; springs = []; karts = []; things = []; boxes = []; movers = [];
+  #events = []; #left = 0; #rnd; #order = []; #drivers = []; #inputs = []; #lamps = 4; #id = 0; #done = 0; #pace = []; #joints = []; #first = null; #alone = null; rest = null; // rest: столько секунд осталось тем, кто ещё едет; null: не торопим
+  #bumped = new Map();
 
   constructor({ track, racers, seed = 1 }) {
     this.track = track; this.#rnd = random(seed * 7919 + 17); this.finish = track.length * LAPS;
     this.#pace = track.lanes.map(b => {
-      if (!b.i) return 1; const missed = [...track.pads, ...track.ramps].filter(o => { const w = track.apart(o.s, b.s); return !o.lane && !o.fly && w > 0 && w < b.len; }).length;
+      if (!b.i) return 1; const missed = [...track.pads, ...track.ramps, ...track.springs].filter(o => { const w = track.apart(o.s, b.s); return !o.lane && !o.fly && w > 0 && w < b.len; }).length;
       let bends = 0, more = 0; for (let w = 0; w < b.len; w += 2) { const q = Math.abs(track.curve(b.s + w)) * 2; bends += q; more += q - Math.abs(track.curve(b.s + w, b.i)) * 2 * b.own / b.len; } const main = b.len - bends * CUTS.inside; // столько метров на самом деле едут по главной
       return clamp(b.own / (main - KART.top * (CUTS.gain + missed * CUTS.bonus + Math.max(0, more) * CUTS.drift)), ...CUTS.pace);
     });
@@ -29,17 +30,17 @@ export class Race {
     this.#joints = track.lanes.map(b => Uint8Array.from({ length: Math.ceil(track.length) }, (_, m) => { for (const c of track.lanes) if (c.i && (!b.i || b === c)) { if (inside(m + .5, c.fork)) return 1; if (inside(m + .5, c.merge)) return 2; } return 0; }));
     const grid = this.#grid(racers);
     this.karts = racers.map((r, i) => ({
-      i, human: !!r.human, gone: false, skill: r.skill ?? .5, s: -4 - grid[i] * 2.6, d: grid[i] % 2 ? 3 : -3, h: 0, v: 0, up: 0, vy: 0, lap: 1,
+      i, human: !!r.human, gone: false, skill: r.skill ?? .5, s: -4 - grid[i] * 2.8, d: grid[i] % 2 ? 4.2 : -4.2, h: 0, v: 0, up: 0, vy: 0, shelf: 0, lap: 1,
       steer: 0, drift: 0, charge: 0, level: 0, boost: 0, item: null, roulette: 0, lid: 0, broom: 0, wet: 0, magnet: 0, magnetTo: null, spin: 0, safe: 0,
       rough: false, air: false, wrong: false, place: grid[i] + 1, finished: null,
       shake: null, jam: 0, trick: 0, trickDir: null, tricks: 0, leap: false, draft: 0, shoveIn: 0, shoveDir: 0,
       lane: 0, keep: 0, quit: 0, paved: false, fly: false, pitch: 0, slide: 0, // полоса; летит на крыле; куда носом в полёте −1…1; насколько вошёл в занос 0…1 (плавно)
-      push: 0, help: 0, shoving: 0, shoved: false, asks: [], hush: 0, idle: 0, rid: 0, cold: 0, held: false, armed: false, lean: 0, lead: 0, tapAt: -99, clean: false, forked: 0, guide: null, pipe: false, landing: false, ringAt: {}, wing: 0, hover: 0, pad: false, touch: 0, dragged: false, // служебное: картинке не нужно
+      push: 0, help: 0, shoving: 0, shoved: false, asks: [], hush: 0, deaf: false, still: 0, idle: 0, grip: 0, rise: 0, rid: 0, cold: 0, held: false, armed: false, lean: 0, lead: 0, tapAt: -99, clean: false, forked: 0, guide: null, pipe: false, landing: false, ringAt: {}, wing: 0, hover: 0, pad: false, touch: 0, dragged: false, // служебное: картинке не нужно
     }));
     this.#order = [...this.karts].sort((a, b) => a.place - b.place); this.#order.forEach((k, n) => { k.place = n + 1; });
     this.#drivers = racers.map((r, i) => new Driver({ skill: r.human ? .4 : r.skill ?? .5, seed: seed * 131 + i * 17 + 5 }));
     this.boxes = track.boxes.map(b => ({ s: b.s, d: b.d, lane: b.lane, ready: true, back: 0 }));
-    this.movers = track.movers.map((m, n) => ({ s: m.s, d: this.moverAt(n, this.time), lane: 0, h: 0, up: 0, kind: m.kind, r: m.r }));
+    this.movers = track.movers.map((m, n) => ({ s: m.s, d: this.moverAt(n, this.time), lane: 0, h: 0, up: 0, kind: m.kind, r: m.r, still: m.still }));
     this.#keep();
   }
 
@@ -53,12 +54,13 @@ export class Race {
     rest.forEach((i, n) => { out[i] = left[n]; }); return out;
   }
 
-  moverAt(n, time) { const m = this.track.movers[n], turns = time / m.period; if (m.round) return m.reach * (2 * (turns - Math.floor(turns)) - 1); return m.reach * Math.sin(2 * Math.PI * time / m.period); }
+  moverAt(n, time) { const m = this.track.movers[n], turns = time / m.period; if (m.still !== undefined) return m.still; if (m.round) return m.reach * (2 * (turns - Math.floor(turns)) - 1); return m.reach * Math.sin(2 * Math.PI * time / m.period); }
   drain() { return this.#events.splice(0); }
   leave(i) { const k = this.karts[i]; if (k) { k.gone = true; k.asks = []; if (k.shake) { k.shake = null; k.rid = this.#ridTime(k); } } }
   // Свайп человека: 'up' | 'down' | 'left' | 'right', с клавиатуры ещё 'any'. Что он значит, решает #act. Пришёл чуть рано: немного подождёт
   swipe(i, dir) { const k = this.karts[i]; if (k?.human && !k.gone && (dir === 'any' || DIRS.includes(dir))) this.#ask(k, dir); }
   use(i, back = false) { const k = this.karts[i]; if (k?.human && !k.gone) this.#ask(k, back ? 'back' : 'item'); } // только предмет: стрелки и трюки не трогает, а пока стрелки висят, ничего
+  tap(i) { const k = this.karts[i]; if (k?.human && !k.gone) this.#ask(k, 'tap'); } // палец только что лёг справа: стучит по дебаффу. Больше ничего не значит, предмет бросает use
   launch(i) { const k = this.karts[i]; if (k?.human && !k.gone) this.#press(k); } // коснулся справа до зелёного
   // Рывок со старта: одно касание вовремя. Кто стучит без остановки, тому ничего
   #press(k) { if (this.phase !== 'lights') return; k.clean = this.time - k.tapAt > .8; k.tapAt = this.time; }
@@ -91,7 +93,7 @@ export class Race {
       const bot = !k.human || k.gone || k.finished !== null || this.phase === 'done', raw = bot ? this.#drivers[k.i].think(k, this, TICK) : this.#inputs[k.i];
       const num = v => clamp(Number.isFinite(v) ? v : 0, -1, 1), x = num(raw?.x), hold = bot && !!raw?.drift; k.auto = !bot; k.wing = num(raw?.y);
       k.steer += (x - k.steer) * (this.track.zone(k.s, k.lane) === 'ice' && !k.air ? ICY : HAND); if (Math.abs(k.steer) < 1e-4) k.steer = 0; k.lead += (k.steer - k.lead) * LEAD;
-      k.tap = hold && !k.held; k.held = hold; k.idle = Math.abs(x) > .05 || k.wing || hold || k.asks.length ? 0 : k.idle + TICK; if (k.tap) this.#press(k); if (!hold) k.armed = false;
+      k.tap = hold && !k.held; k.held = hold; if (hold || Math.abs(x - k.grip) > .08 || Math.abs(k.wing - k.rise) > .08) { k.idle = 0; k.grip = x; k.rise = k.wing; } else k.idle += TICK; // не рулит: касания и свайпы за езду не считаются if (k.tap) this.#press(k); if (!hold) k.armed = false;
       if (bot && raw.swipe) this.#ask(k, raw.swipe);
       const early = this.time - k.tapAt; if (green && k.clean && early >= START.good[0] && early <= START.good[1]) { this.#tell('launch', k.i); this.#boost(k, 'start', 2, START.boost); }
     }
@@ -135,36 +137,39 @@ export class Race {
   #sick(k, why) {
     if (!k.human || k.gone) { if (why === 'spin' || !(k.rid > 0)) k.rid = this.#ridTime(k); return; }
     if (k.shake?.why === 'spin' && why !== 'spin' || k.shake?.why === why && why === 'magnet') return;
-    const need = []; while (need.length < SHAKE[why]) { const dir = DIRS[Math.floor(this.#rnd() * 4)]; if (dir !== need.at(-1)) need.push(dir); }
-    k.shake = { why, need, done: 0 }; k.asks = []; this.#tell('shake', k.i, { why, need: [...need] });
+    const need = []; for (const step of SHAKE[why]) { let dir = step; while (dir === 'any' || step === 'any' && dir === need.at(-1)) dir = DIRS[Math.floor(this.#rnd() * 4)]; need.push(dir); }
+    k.shake = { why, need, done: 0, last: null }; k.asks = []; this.#tell('shake', k.i, { why, need: [...need] });
   }
   // Прошло само: стрелки пропадают. Под одним дебаффом был другой: его стрелки возвращаются, если ему ещё долго
   #hang(k) {
-    if (k.shake && !this.#ill(k, k.shake.why)) { k.shake = null; k.hush = SHAKE.hush; }
+    if (k.shake && !this.#ill(k, k.shake.why)) this.#free(k);
     if (k.finished !== null) { k.shake = null; k.rid = 0; return; }
     if (!k.human || k.gone) { if (k.rid > 0 && !(k.rid = less(k.rid))) { for (const why of ['spin', 'jam', 'rain', 'magnet']) if (this.#ill(k, why)) { this.#rid(k, why); break; } }
       else if (!k.rid && (k.jam > .5 || k.wet > .5 || k.dragged)) k.rid = this.#ridTime(k); return; }
     if (!k.shake) { const why = k.jam > 1 ? 'jam' : k.wet > 1 ? 'rain' : k.dragged ? 'magnet' : null; if (why) this.#sick(k, why); }
   }
+  // Дебаффа больше нет, а палец ещё стучит или трёт: лишнее не должно бросить предмет или толкнуть соседа
+  #free(k) { k.deaf = k.shake.need.includes('tap') || k.wet > 0 || k.dragged; k.hush = k.deaf ? SHAKE.deaf : SHAKE.hush; k.still = this.time + SHAKE.still; k.shake = null; }
+  #quiet(k) { if (this.time < k.still) k.hush = Math.max(k.hush, k.deaf ? SHAKE.deaf : SHAKE.hush); return true; }
   #rid(k, why) {
-    if (k.shake) { k.shake = null; k.hush = SHAKE.hush; } this.#tell('shaken', k.i, { why });
+    if (k.shake) this.#free(k); this.#tell('shaken', k.i, { why });
     if (why === 'spin') { k.spin = 0; k.safe = HIT.safe; k.v = Math.max(k.v, KART.top * SHAKE.speed); this.#boost(k, 'shaken', 1, SHAKE.boost); }
     if (why === 'rain') k.wet = 0; if (why === 'jam') k.jam = 0;
     if (why === 'magnet') { k.dragged = false; for (const q of this.karts) if (q.magnetTo === k.i) { q.magnet = 0; q.magnetTo = null; } }
   }
   #answer(k) { if (k.asks.length) k.asks = k.asks.filter(ask => !this.#act(k, ask) && (ask.left -= TICK) > 0); }
   // Скоро край трамплина: свайп подождёт до полёта. Из того же расчёта он не выстрелит предметом под носом у трюка
-  #edge(k) { return !k.air && !k.lane && this.track.ramps.some(r => { if (r.fly) return false; const g = this.#gap(r.s + r.len, k.s); return g > 0 && g < Math.max(k.v, 12) * SWIPE.ramp; }); }
+  #edge(k) { return !k.air && !k.lane && (this.track.springs.some(p => { const g = this.#gap(p.s - p.r, k.s); return g > 0 && g < Math.max(k.v, 12) * SWIPE.ramp && Math.abs(p.d - k.d) < p.r; }) || this.track.ramps.some(r => { if (r.fly) return false; const g = this.#gap(r.s + r.len, k.s); return g > 0 && g < Math.max(k.v, 12) * SWIPE.ramp; })); }
   // true: свайп истрачен. Порядок: стрелка дебаффа, трюк, предмет или толчок
   #act(k, ask) {
     const { dir } = ask, any = dir === 'any', touch = dir === 'item' || dir === 'back';
-    if (touch && k.shake) return true;
+    if (touch && k.shake) return true; if (dir === 'tap' && !k.shake) return k.hush && k.deaf ? this.#quiet(k) : true; if (touch && k.hush && k.deaf) return this.#quiet(k);
     if (!touch) {
       if (k.shake) {
-        const { why, need } = k.shake; if (!any && dir !== need[k.shake.done]) return true;
-        k.shake.done++; this.#tell('step', k.i, { n: k.shake.done }); if (k.shake.done >= need.length) this.#rid(k, why); return true;
+        const { why, need } = k.shake; const step = need[k.shake.done], rub = step === 'rub' && (dir === 'left' || dir === 'right') && dir !== k.shake.last; if (!(any || rub || dir === step)) return true; // трут туда и обратно: дважды в одну сторону не в счёт
+        k.shake.last = dir; k.shake.done++; this.#tell('step', k.i, { n: k.shake.done }); if (k.shake.done >= need.length) this.#rid(k, why); return true;
       }
-      if (k.hush) return true; // лишний взмах вдогонку стрелкам: предмет на него не тратим
+      if (k.hush) return this.#quiet(k); // лишний взмах вдогонку стрелкам: предмет на него не тратим
       if (this.#edge(k)) { ask.left = Math.max(ask.left, TICK * 3); ask.air = true; return false; }
       if (k.leap) {
         ask.air = true; if (k.trick || k.spin || k.finished !== null) return false;
@@ -238,7 +243,7 @@ export class Race {
     if (k.fly && !spin && !sweep) { // вертолётик: палец задаёт скорость вбок, а не поворот. Дорогу под собой держит сам, отпустил — повис, у края тормозит заранее
       const lim = this.#lim(k.s, lane), want = clamp(k.steer * FLY.side, -Math.max(0, lim + k.d) * FLY.soft, Math.max(0, lim - k.d) * FLY.soft);
       k.h += (Math.asin(clamp(want / Math.max(k.v, FLY.side), -.8, .8)) - k.h) * WING;
-    } else if (sweep) k.h += (clamp(((tube ? k.d : half * .5 * clamp(curve * 40, -1, 1)) - k.d) * .06, -.4, .4) - k.h) * ease(.15);
+    } else if (sweep) k.h += (clamp(((tube ? k.d : half * .5 * clamp(curve * 64, -1, 1)) - k.d) * .06, -.4, .4) - k.h) * ease(.15);
     else {
       const turning = spin ? 0 : old ? k.drift * DRIFT.base + k.steer * DRIFT.range : k.steer * KART.turn * (1 + SLIDE.extra * k.slide), free = tube || k.fly || this.joint(k.s, lane) && !(k.keep && k.d * k.keep > 0), // края здесь нет: не доворачиваем
         edge = !free && Math.abs(k.d) > half * .8 && k.h * out > 0 && !old ? KART.guard * clamp(power * 3) : 0, // у самого края носом наружу: карт сам доворачивает
@@ -294,19 +299,19 @@ export class Race {
       if (!k.drift) return;
     }
     // На прямой искры копятся медленнее: вилять туда-сюда без поворота невыгодно
-    k.charge += TICK * (ice ? ICE.charge : 1) * (DRIFT.straight + (1 - DRIFT.straight) * clamp(track.curve(k.s, k.lane) * k.drift / .012)); const [a, b, c] = (k.auto ? SLIDE : DRIFT).levels, level = k.charge >= c ? 3 : k.charge >= b ? 2 : k.charge >= a ? 1 : 0; if (level > k.level) this.#tell('spark', k.i, { level }); k.level = level;
+    k.charge += TICK * (ice ? ICE.charge : 1) * (DRIFT.straight + (1 - DRIFT.straight) * clamp(track.curve(k.s, k.lane) * k.drift / .0075)); const [a, b, c] = (k.auto ? SLIDE : DRIFT).levels, level = k.charge >= c ? 3 : k.charge >= b ? 2 : k.charge >= a ? 1 : 0; if (level > k.level) this.#tell('spark', k.i, { level }); k.level = level;
   }
   #drop(k) { k.drift = 0; k.charge = 0; k.level = 0; k.armed = false; k.lean = 0; }
   #reward(k) { const { level } = k; this.#drop(k); if (level) this.#boost(k, 'drift', level, (k.auto ? SLIDE : DRIFT).boost[level - 1]); }
-  #slope(k) { const t = this.track, a = t.ramp(k.s, k.lane), b = t.ramp(k.s + .1, k.lane); return b > a ? (b - a) * 10 * k.v * Math.cos(k.h) : 0; }
+  #slope(k) { const t = this.track; if (t.shelf(k.s, k.lane)) return 0; const a = t.ramp(k.s, k.lane), b = t.ramp(k.s + .1, k.lane); return b > a ? (b - a) * 10 * k.v * Math.cos(k.h) : 0; }
 
   // step: сколько s проехал за этот шаг
   #height(k, step) {
-    const { track } = this, sky = track.sky(k.s, k.lane); if (sky) return this.#glide(k, sky);
+    const { track } = this, sky = track.sky(k.s, k.lane), shelf = track.shelf(k.s, k.lane); if (k.air && shelf) k.up += shelf - k.shelf; k.shelf = shelf; if (sky) return this.#glide(k, sky); // над столом у самого края высоту меряем от стола, а не от линии дороги, которая уже ныряет вниз
     if (k.fly) { k.fly = false; k.landing = true; k.pitch = 0; k.vy = clamp(k.vy, -3, -1.5); } // дорога уже под колёсами, осталось меньше метра
     const floor = track.ramp(k.s, k.lane), over = !k.air && k.up - floor > .8 ? 3 : step, edge = k.lane ? null : track.ramps.find(r => { if (r.fly) return false; const g = this.#gap(k.s, r.s + r.len); return g >= 0 && g < over; }); // over: через край могли и столкнуть
-    if (edge && k.finished === null && k.up > edge.high - .8) { // трамплин кончился. В прыжке заноса тоже: иначе трюки пропали бы
-      k.air = true; if (!k.leap) { k.leap = true; k.tricks = 0; k.trick = 0; } k.vy = Math.max(k.vy, edge.high / edge.len * step / TICK); this.#tell('jump', k.i);
+    if (edge && k.up > edge.high - .8 && !(k.leap && k.up > edge.high + 1)) { // трамплин кончился. В прыжке заноса тоже: иначе трюки пропали бы. А кто летит высоко над ним, летит себе дальше
+      k.air = true; if (!k.leap) { k.leap = true; k.tricks = 0; k.trick = 0; } k.vy = Math.max(k.vy, edge.ledge ? 0 : edge.high / edge.len * Math.min(step / TICK, ITEMS.broom.speed)); this.#tell('jump', k.i);
     }
     if (!k.air) { k.up = floor; k.vy = 0; return; }
     k.vy -= KART.gravity * (k.landing ? .25 : track.gravity) * TICK; k.up += k.vy * TICK; // после полёта крыло опускает мягко
@@ -319,7 +324,7 @@ export class Race {
   // Над пропастью держит крыло, что бы ни случилось: оно раскрыто ровно там, где нет дороги. up: палец, без пальца к середине коридора; к концу коридор сам опускает на дорогу
   #glide(k, { low, top }) {
     const { track } = this;
-    if (!k.fly) { k.vy = clamp(track.ramps.find(r => r.fly).high / 13 * k.v, 0, 11); Object.assign(k, { hover: FLY.start, fly: true, air: true, leap: false, trick: 0, tricks: 0, landing: false }); this.#drop(k); this.#tell('glide', k.i); }
+    if (!k.fly) { k.vy = clamp(track.ramps.find(r => r.fly).high / track.ramps.find(r => r.fly).len * k.v, 0, 11); Object.assign(k, { hover: FLY.start, fly: true, air: true, leap: false, trick: 0, tricks: 0, landing: false }); this.#drop(k); this.#tell('glide', k.i); }
     // Палец задаёт скорость вверх и вниз. Отпустил: остаётся на той высоте, где был (hover). Пока высоту не трогали, сам поднимается от трамплина к середине
     const hand = k.spin ? 0 : k.wing; if (hand) k.hover = k.up + k.vy * FLY.glide;
     const want = clamp(hand ? hand * FLY.climb : (clamp(k.hover, low, top) - k.up) * FLY.home, -Math.min(FLY.climb, Math.max(0, k.up - low) * FLY.soft), Math.min(FLY.climb, Math.max(0, top - k.up) * FLY.soft));
@@ -341,7 +346,7 @@ export class Race {
   }
 
   /* ---------- карты друг о друга ---------- */
-  #shift(k, ds, dd) { const from = k.s, m = k.lane ? 0 : this.track.tube(from); k.s += ds * this.#rate(k.lane); k.d += dd; this.#settle(k, from); if (m <= FULL) { const lim = this.#lim(k.s, k.lane); k.d = clamp(k.d, -lim, lim); } }
+  #shift(k, ds, dd) { const from = k.s, m = k.lane ? 0 : this.track.tube(from); k.s += ds * this.#rate(k.lane); k.d += dd; if (ds < 0 && !k.air && !k.lane && this.track.ramp(k.s) - k.up > 1) k.s = from; this.#settle(k, from); if (m <= FULL) { const lim = this.#lim(k.s, k.lane); k.d = clamp(k.d, -lim, lim); } }
   #touch() {
     const { karts } = this, size = KART.radius * 2;
     for (const k of karts) if (k.shoving && !k.shoved) for (const q of karts) { // толчок боком достаёт чуть дальше обычного касания
@@ -377,12 +382,16 @@ export class Race {
   /* ---------- что лежит и бегает на дороге ---------- */
   #gap(a, b) { const { length } = this.track, half = length / 2; let g = (a - b) % length; if (g > half) g -= length; else if (g <= -half) g += length; return g; } // кратчайшее по кругу
   #meet(k) {
-    const { track } = this, low = k.up < 1.4 && !k.fly, near = (o, far) => { if (o.lane !== k.lane || Math.abs(this.#gap(o.s, k.s)) > far * 2) return null; return this.#off(k, o); };
+    const { track } = this, over = k.up - track.shelf(k.s, k.lane), low = over < 1.4 && !k.fly, near = (o, far) => { if (o.lane !== k.lane || Math.abs(this.#gap(o.s, k.s)) > far * 2) return null; return this.#off(k, o); };
     if (low) for (const b of this.boxes) if (b.ready) { const o = near(b, 1.7); if (!o || Math.abs(o.d) >= REACH.box || Math.abs(o.s) >= 1.7) continue;
       b.ready = false; b.back = BOX_BACK; this.#tell('box', k.i); if (!k.item && !k.roulette) k.roulette = ROULETTE;
     }
-    const on = k.up < .3 && track.pads.some(p => { const o = near(p, p.len); return o && o.s <= 0 && -o.s <= p.len && Math.abs(o.d) < p.wide / 2 + .4; });
+    const on = over < .3 && track.pads.some(p => { const o = near(p, p.len); return o && o.s <= 0 && -o.s <= p.len && Math.abs(o.d) < p.wide / 2 + .4; });
     if (on && !k.pad && !k.spin) this.#boost(k, 'pad', 2, PAD); k.pad = on;
+    if (!k.air && !k.fly && !k.spin) track.springs.forEach((p, i) => { // батут: подбросил, дальше всё как после трамплина, и трюки тоже
+      const o = near(p, p.r); if (k.air || !o || Math.hypot(o.s, o.d) > p.r + .4) return;
+      this.#drop(k); Object.assign(k, { vy: SPRING.lift * Math.sqrt(track.gravity), air: true, leap: true, trick: 0, tricks: 0 }); k.boost = Math.max(k.boost, SPRING.boost); this.springs[i] = this.time; this.#tell('spring', k.i);
+    });
     if (low) for (const m of this.movers) { const o = near(m, 4); if (o && Math.hypot(o.s, o.d) < m.r + .75) this.#hit(k, 'mover', -1); }
   }
 
@@ -405,7 +414,7 @@ export class Race {
     if (item === 'tomato') this.#thing('tomato', k, back ? -2.4 : 2.4, k.up + .6, back ? { back } : { h: k.h * .5 });
     if (item === 'bee') this.#thing('bee', k, 2, k.up + 1.3, { target: this.#ahead(k)?.i ?? null });
     if (item === 'lid') k.lid = ITEMS.lid.time;
-    if (item === 'jam') for (const q of this.karts) if (q.finished === null && q.place < k.place && !q.broom) {
+    if (item === 'jam') for (const q of this.karts) if (q.finished === null && (this.#ahead(k) ? q.place < k.place : q.place === k.place + 1) && !q.broom) { // впереди никого: достаётся тому, кто сразу сзади
       if (q.lid > 0) { q.lid = 0; this.#tell('block', q.i, { by: k.i }); } else { q.jam = ITEMS.jam.time; this.#tell('jam', q.i, { by: k.i }); this.#sick(q, 'jam'); }
     }
     if (item === 'cloud') {
@@ -422,7 +431,7 @@ export class Race {
   #follow(t, to) {
     if (t.lane === to.lane) return to.d; const { track } = this, j = this.joint(t.s, t.lane) ? track.join(t.s, t.d, t.lane) : null;
     if (j && j.lane === to.lane) { this.#move(t, j); return to.d; }
-    if (!t.lane) { const b = track.lanes[to.lane], g = this.#gap(b.s, t.s); if (g > -40 && g < 60) return b.from; } return 0;
+    if (!t.lane) { const b = track.lanes[to.lane], g = this.#gap(b.s, t.s); if (g > -55 && g < 85) return b.from; } return 0;
   }
   #floor(s, lane) { return lane ? 0 : this.track.zone(s) === 'fly' ? -8 * this.track.deep(s) : this.track.ramp(s); } // над пропастью лежать не на чем
   #near(a, d, t) { let g = d - t.d; if (!t.lane && Math.abs(g) > ROUND / 2 && this.track.tube(t.s) > FULL) g -= Math.sign(g) * ROUND; return g * a; } // часть пути вбок, в трубе ближней стороной
@@ -452,8 +461,8 @@ export class Race {
       } else if (t.kind === 'bee') {
         const to = t.target === null ? null : this.karts[t.target], chase = to && to.finished === null, near = chase ? to.s - t.s : 99;
         if (near < -6 * rate) { gone.add(t); continue; } // промахнулась и устала
-        const aim = chase && near < 60 ? this.#follow(t, to) : tube ? t.d : track.road(t.s, t.lane) * .5 * clamp(k * 40, -1, 1), at = t.s; // #follow мог перевести на другую полосу
-        t.s += ITEMS.bee.speed / slow * this.#rate(t.lane) * TICK; t.d += clamp(this.#near(5, aim, t), -16, 16) * TICK; this.#settle(t, at);
+        const aim = chase && near < 60 ? this.#follow(t, to) : tube ? t.d : track.road(t.s, t.lane) * .5 * clamp(k * 64, -1, 1), at = t.s; // #follow мог перевести на другую полосу
+        t.s += ITEMS.bee.speed / slow * this.#rate(t.lane) * TICK; t.d += clamp(this.#near(5, aim, t), -16, 16) * TICK; this.#settle(t, at); if (track.tube(t.s) <= FULL || t.lane) { const lim = wall(); t.d = clamp(t.d, -lim, lim); } // цель уже высоко на стенке трубы, а пчела ещё на ровном: за бортик не вылетает
         const high = sky ? clamp(chase && near < 45 ? to.up : (sky.low + sky.top) / 2, sky.low, sky.top) : track.ramp(t.s, t.lane); t.up += (high + 1.3 - t.up) * ease(sky ? .2 : .05);
       }
       if (this.phase !== 'race') continue;
@@ -488,8 +497,11 @@ export class Race {
   }
   #number() { this.#order.forEach((k, n) => { if (k.place !== n + 1) { const was = k.place; k.place = n + 1; this.#tell('place', k.i, { place: k.place, was }); } }); }
   #over() {
-    const people = this.karts.some(k => k.human), wait = this.karts.some(k => k.finished === null && (people ? k.human && !k.gone : true));
-    if (wait && this.time < TIME.cap && !(this.#first !== null && this.time - this.#first >= TIME.wait)) return;
+    const people = this.karts.some(k => k.human), road = this.karts.filter(k => k.finished === null), men = road.filter(k => k.human && !k.gone), rivals = this.karts.some(k => !k.human || k.gone),
+      wait = people ? men.some(k => k.idle < HELP.gone) || men.length > 0 && this.#first === null && (!rivals || road.length > men.length) : road.length > 0; // телефон бросили: его никто не ждёт
+    if (people && rivals && this.#first === null && road.length === men.length) this.#alone ??= this.time; // соперники доехали, а люди ещё нет
+    const ends = this.#first !== null ? this.#first + TIME.wait : this.#alone !== null ? this.#alone + TIME.last : null; this.rest = ends === null ? null : Math.max(0, ends - this.time);
+    if (wait && this.time < TIME.cap && this.rest !== 0) return;
     const rest = this.#order.splice(this.#done).sort((a, b) => b.s - a.s); this.#order.push(...rest); this.#number(); this.phase = 'done'; for (const k of this.karts) k.roulette = 0; this.#tell('end', -1);
   }
 }

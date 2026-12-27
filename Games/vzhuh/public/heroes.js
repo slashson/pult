@@ -1,25 +1,26 @@
-// Бойцы «Махача» за рулём: Паша, Юля Твикс, Вовико, DiMos. Лица, волосы, одежда и надписи перенесены из игры «Махач» (portraits.js, voviko.js, dimos.js):
+// Бойцы «Махача» за рулём: Паша, Юля Твикс, Вовико, DiMos. Янчик, Настя, Альбина и Ира в heroes-girls.js. Лица, волосы, одежда и надписи перенесены из игры «Махач» (portraits.js, voviko.js, dimos.js):
 // там правили, поправьте и здесь. Ног нет, они в кузове. Голова крупнее, чем там.
 // Каждый: { parts, arms, extra, decals, kit }. extra.kart: деталь на карте, в портрет не идёт. kit: чем его карт отличается, { trim, pipe, ring, stripe, parts, decals }.
 import { join } from './drivers.js';
-import { T, pi, group, mesh, ball, box, tube, hoop, link, curve, surface, speckle, label, flat, bake, reach, sew } from './heroes-kit.js';
+import { yanchik, nastya, albina, ira } from './heroes-girls.js';
+import { T, pi, group, mesh, ball, box, tube, hoop, link, curve, surface, lock, speckle, label, flat, bake, reach, sew } from './heroes-kit.js';
 
 const ink = 0x211c30, white = 0xfffbf2, red = 0xc51a32, berry = 0xa11149, cocoa = 0x47202a, caramel = 0x973b23, brass = 0xffbf45, yellow = 0xffc42c, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const glint = { pupil: .03 }, still = { still: true }, glow = { coat: 1.15 };
 
 // Туловище и голова на сиденье. lean: наклон вперёд, чтобы спину было видно сверху
-function sit({ body = .66, head = .69, y = .57, z = .19, neck = 1.36, lean = .1 }) {
+export function sit({ body = .66, head = .69, y = .57, z = .19, neck = 1.36, lean = .1 }) {
   const root = group(null, 0, y, z); root.rotation.set(-lean, pi, 0, 'XYZ'); const waist = group(root); waist.scale.setScalar(body);
   const top = group(root, 0, neck * body, .05); top.rotation.x = -lean * .8; top.scale.setScalar(head); return { root, waist, head: top };
 }
-function finish(root, { arms, extra, kit }) {
+export function finish(root, { arms, extra, kit }) {
   // Живая деталь: своя веточка дерева, качается вокруг начала своей группы
   const at = extra.node.getWorldPosition(new T.Vector3()); extra.node.removeFromParent(); const own = group(null); own.position.copy(at); extra.node.position.set(0, 0, 0); extra.node.quaternion.copy(extra.turn); extra.node.scale.copy(extra.size); own.add(extra.node);
   const shape = bake(own, { from: at }).parts, { parts, decals } = bake(root), k = kit ? bake(kit.root, { look: 0 }) : null;
-  return { hero: true, parts, arms, decals: sew(decals), extra: { count: extra.count ?? 1, kart: extra.kart, shape, move: (set, s) => extra.move(set, s, at) }, kit: { ...kit, root: null, parts: k?.parts ?? [], decals: k ? sew(k.decals) : null } };
+  return { hero: true, parts, arms, decals: sew([...decals, ...arms.decals]), extra: { count: extra.count ?? 1, kart: extra.kart, shape, move: (set, s) => extra.move(set, s, at) }, kit: { ...kit, root: null, parts: k?.parts ?? [], decals: k ? sew(k.decals) : null } };
 }
 // Запомнить, как веточка стояла в мире, до того как её снимут
-function alive(node, move) { node.updateWorldMatrix(true, true); return { node, turn: node.getWorldQuaternion(new T.Quaternion()), size: node.getWorldScale(new T.Vector3()), move }; }
+export function alive(node, move) { node.updateWorldMatrix(true, true); return { node, turn: node.getWorldQuaternion(new T.Quaternion()), size: node.getWorldScale(new T.Vector3()), move }; }
 
 // Надпись на коробке со скруглением: face 1 спереди, −1 сзади
 function onBox(root, kind, [bw, bh, bd, r], cy, x, y, w, h, face) {
@@ -48,9 +49,8 @@ function portrait(head, pasha) {
   }
   ball(head, skin, 0, -.074, .47, pasha ? .086 : .064, .065, pasha ? .101 : .065); grin(head, pasha);
   if (pasha) { // короткая стрижка с выбритыми висками
-    ball(head, 0x684338, 0, .189, -.062, .492, .396, .437); ball(head, hair, 0, .382, -.026, .456, .226, .414);
-    for (const s of [-1, 1]) ball(head, 0x674234, s * .428, .196, .035, .053, .141, .169);
-    for (let j = -5; j <= 5; j++) { const a = j * .197; ball(head, hair, Math.sin(a) * .347, .435 - .024 * j * j / 12, .309 * Math.cos(a) - .003, .094, .116, .087).rotation.z = -.29; }
+    const cap = (reach, line, rise, wide, deep) => (u, v) => { const a = (u - .5) * 2 * pi, c = Math.cos(a), t = (1 - v) * (reach - line * Math.max(0, c) ** .8), r = Math.sin(t) ** .8; return [wide * r * Math.sin(a), .05 + rise * Math.cos(t), -.01 + deep * r * c]; };
+    surface(head, 0x77513f, 36, 12, cap(1.74, .8, .552, .494, .505)); surface(head, 0x3a261e, 36, 10, cap(1.1, .14, .575, .492, .503), { fur: [1900, .062, [0x35231c, 0x49312a, 0x614238, 0x2c1c17, 0x553a2d], -.1] });
     return null;
   }
   ball(head, hair, 0, .136, -.144, .566, .592, .537);
@@ -135,7 +135,7 @@ function voviko() {
 
 /* ---------- DiMos ---------- */
 // Сечения снизу вверх. Возвращает функцию: точка на передней стороне
-function shape(root, paint, rows, what) {
+export function shape(root, paint, rows, what) {
   const g = new T.LatheGeometry(rows.map(([y, w]) => new T.Vector2(w, y)), 32), p = g.attributes.position; for (let j = 0; j < p.count; j++) { const [, w, d, z = 0] = rows[j % rows.length]; p.setZ(j, z + p.getZ(j) * d / (w || 1)); }
   g.computeVertexNormals(); const n = g.attributes.normal, last = p.count - rows.length, v = new T.Vector3(), w = new T.Vector3(); // шов развёртки сглаживаем
   for (let j = 0; j < rows.length; j++) { v.fromBufferAttribute(n, j).add(w.fromBufferAttribute(n, j + last)).normalize(); n.setXYZ(j, v.x, v.y, v.z); n.setXYZ(j + last, v.x, v.y, v.z); }
@@ -172,4 +172,4 @@ function dimos() {
     arms: reach({ shoulder: [.33, 1.07, .13], r: .085, thick: t => 1.12 - t * .22, sleeve: t => t < .9 ? jersey : skin, hand: skin, rings: [{ t: .88, r: .078, h: .05, paint: snow }, { t: .8, r: .082, h: .055, paint: rubber, side: -1 }, { t: .8, paint: 0x44455c, side: -1, shape: () => new T.BoxGeometry(.05, .085, .1).translate(-.05, 0, .03) }, { t: .8, r: .083, h: .04, paint: 0x2545b2, side: 1 }, { t: .74, r: .084, h: .018, paint: pink, side: 1 }] }),
     kit: { root: kit, trim: '#ffffff', stripe: false } });
 }
-export const HERO = { pasha, yulia, voviko, dimos };
+export const HERO = { pasha, yulia, voviko, dimos, yanchik, nastya, albina, ira };

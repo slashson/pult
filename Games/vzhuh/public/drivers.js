@@ -1,10 +1,12 @@
 // Кирпичики игрушечных фигурок и восемь гонщиков, за которых едут компьютеры. Бойцы «Махача» для людей в heroes.js. Гонщик собран в координатах карта: сидит на сиденье, лицом в −Z.
 // У каждой вершины своя роль (rig, lift), поэтому глаза моргают, руки крутят руль и голова поворачивается прямо в видеокарте: это один вызов.
 import * as THREE from './lib/three.js';
+import { ENV, SKY, LACQUER } from './polish.js';
 import { HERO } from './heroes.js';
 
 export const PI = Math.PI, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
 export const SEAT = [0, .5, .14], WHEEL_AT = [0, .735, -.44], WHEEL_TILT = .62; // вокруг чего клонится гонщик; середина руля и его наклон
+export const PEDAL = { y: .33, z: -.17, r: .125 }; // у велосипеда: где ось педалей и длина шатуна
 
 /* ---------- геометрия ---------- */
 export const ball = (w = 14, h = 9) => new THREE.SphereGeometry(1, w, h);
@@ -31,14 +33,14 @@ export function hull(points, r, { mirror = true, detail = 4 } = {}) {
 }
 
 // Деталь: сдвинуть, повернуть, растянуть, покрасить.
-// paint: цвет, { coat: яркость } (цвет игрока) или (x, y, z) → цвет. eye: высота глаза, pupil: на сколько ходит зрачок, steer: крутится с рулём, look: поворачивается с гонщиком
+// paint: цвет, { coat: яркость } (цвет игрока) или (x, y, z, номер вершины) → цвет. eye: высота глаза, pupil: на сколько ходит зрачок, steer: крутится с рулём (меньше 1: слабее, как вилка велосипеда), look: поворачивается с гонщиком
 export function put(geometry, { at = [0, 0, 0], turn = [0, 0, 0], size = 1, paint = '#ffffff', eye = 0, pupil = 0, steer = 0, look = 1 } = {}) {
   const g = geometry.clone(), s = Array.isArray(size) ? size : [size, size, size];
   g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(...s)));
   const p = g.attributes.position, n = p.count, color = new Float32Array(n * 3), coat = new Float32Array(n), rig = new Float32Array(n * 4), c = new THREE.Color();
   if (paint.coat) coat.fill(paint.coat); else if (typeof paint !== 'function') c.set(paint);
   for (let i = 0; i < n; i++) {
-    if (typeof paint === 'function') c.set(paint(p.getX(i), p.getY(i), p.getZ(i)));
+    if (typeof paint === 'function') c.set(paint(p.getX(i), p.getY(i), p.getZ(i), i));
     color.set([c.r, c.g, c.b], i * 3); rig.set([eye, pupil, steer, look], i * 4);
   }
   g.setAttribute('color', new THREE.BufferAttribute(color, 3)); g.setAttribute('coat', new THREE.BufferAttribute(coat, 1));
@@ -61,28 +63,37 @@ export function join(list, names = ['position', 'normal', 'color']) {
 export const FULL = ['position', 'normal', 'color', 'coat', 'rig', 'lift'];
 
 // Игрушечный пластик: обычный Lambert, к нему мягкий блик и светлая кромка. С rig гонщик ещё и шевелится.
-export function toy(options = {}, rig = null, shine = 1) {
+// glow: { value } поворот цветового круга, от 0 до 1. С ним светятся вершины, где coat = −1 − тон. Остальным картам этот код не достаётся
+export const HUE = 'vec3 hue(float t){vec3 c=.5+.5*cos(6.28318*(t+vec3(0.,.33,.67)));return c*c*1.1+.02;}';
+export function toy(options = {}, rig = null, shine = 1, glow = null) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, ...options });
   m.onBeforeCompile = s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{
-      vec3 e=normalize(vViewPosition); float f=1.-clamp(dot(e,normal),0.,1.),g=max(dot(normal,normalize(e+vec3(-.35,.95,.35))),0.);
-      outgoingLight+=diffuseColor.rgb*f*f*f*.4+vec3(1.,.97,.9)*(pow(g,48.)*.34+pow(g,9.)*.05)*float(${shine});}
-      #include <opaque_fragment>`);
+    // Лак: в нём небо, земля и солнце трассы (polish.js). Краска кузова, coat больше нуля, блестит сильнее
+    Object.assign(s.uniforms, ENV); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float coat; varying float vCoat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCoat=coat;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vCoat;\n${SKY}`).replace('#include <opaque_fragment>', `${LACQUER.replaceAll('SHINE', `float(${shine})`)}\n#include <opaque_fragment>`);
+    if (glow) {
+      s.uniforms.glow = glow; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float glow; varying vec4 lamp; ${HUE}`)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nlamp=coat<-.5?vec4(hue(-1.-coat-glow),1.):vec4(0.);');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 lamp;').replace('#include <opaque_fragment>', 'outgoingLight=mix(outgoingLight,lamp.rgb+pow(max(dot(normalize(vViewPosition),normal),0.),3.)*.2,lamp.a);\n#include <opaque_fragment>');
+    }
     if (!rig) return;
     Object.assign(s.uniforms, rig);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec4 rig; attribute vec3 lift; uniform vec4 turnBy, face;
+      attribute vec4 rig; attribute vec3 lift; uniform vec4 turnBy, face; uniform float helm;
       vec3 rx(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);}
       vec3 ry(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,c*p.z-s*p.x);}
       vec3 rz(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z);}
-      vec3 spinBy(vec3 p){return rx(rz(rx(p,${WHEEL_TILT}),turnBy.x*rig.z),-${WHEEL_TILT});}
+      vec3 spinBy(vec3 p){return rx(rz(rx(p,helm),turnBy.x*rig.z),-helm);}
+      // Педали, угол в face.w. rig.x: −5 шатун, −1−вес левая нога, −3−вес правая: на весь круг идёт ступня, к бедру всё слабее
+      vec3 pedal(vec3 p){if(rig.x>=0.)return p; const vec3 C=vec3(0.,${PEDAL.y},${PEDAL.z}); if(rig.x<-4.5)return rx(p-C,-face.w)+C;
+        float right=step(rig.x,-2.5),a=face.w+right*${PI},w=-rig.x-1.-2.*right; return p+vec3(0.,cos(a),-sin(a))*w*${PEDAL.r};}
       vec3 leanBy(vec3 p){return rz(rx(ry(p,turnBy.y*rig.w),turnBy.w*rig.w),turnBy.z*rig.w);}`)
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=leanBy(spinBy(objectNormal));')
-      .replace('#include <begin_vertex>', `vec3 transformed=position+lift*face.z; if(rig.x>0.)transformed.y=mix(transformed.y,rig.x,face.x);
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif(rig.x<-4.5)objectNormal=rx(objectNormal,-face.w); objectNormal=leanBy(spinBy(objectNormal));')
+      .replace('#include <begin_vertex>', `vec3 transformed=pedal(position)+lift*face.z; if(rig.x>0.)transformed.y=mix(transformed.y,rig.x,face.x);
       transformed.x+=rig.y*face.y; const vec3 W=vec3(${WHEEL_AT.map(v => v.toFixed(3))}),S=vec3(${SEAT.map(v => v.toFixed(3))});
       transformed=leanBy(spinBy(transformed-W)+W-S)+S;`);
   };
-  m.customProgramCacheKey = () => `vzhuh-toy-${!!rig}-${shine}`; return m;
+  m.customProgramCacheKey = () => `vzhuh-toy-${!!rig}-${shine}-${!!glow}`; return m;
 }
 
 /* ---------- лица ---------- */

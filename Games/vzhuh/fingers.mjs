@@ -28,6 +28,7 @@ test('три стрелки подряд, не отрывая палец', () =>
   for (const [a, b, c] of [['left', 'up', 'right'], ['down', 'right', 'up'], ['up', 'left', 'down']]) { let p = [0, 0]; const path = [p, ...[a, b, c].map(d => p = [p[0] + V[d][0] * 90, p[1] + V[d][1] * 90])];
     for (const speed of [.8, 1.5]) assert.equal(names(draw(path, { speed })).replace(/ ?hold[+-] ?/g, ' ').replace(/~/g, '').trim(), [a, b, c].join(' ')); }
 });
+test('варенье трут, не отрывая палец: каждый взмах засчитан', () => { for (const len of [60, 110, 170]) for (const speed of [.8, 1.6]) for (const hz of [60, 120]) { const got = names(draw([[0, 0], [len, 6], [0, -4], [len, 5], [0, 0]], { speed, hz })).replace(/ ?hold[+-] ?/g, ' ').replace(/~/g, '').trim(); assert.equal(got, 'right left right left', `${len} px, ${speed}, ${hz} Гц`); } });
 test('палец вернулся: помечено как возврат', () => assert.equal(names(draw([[0, 0], [100, 0], [0, 0]], { speed: 1.2 })), 'right left~'));
 test('руль: середина там, куда лёг палец, край тянется за ним, разворот сразу', () => {
   const s = new Slider(TUNE); s.down(300, 200, 0); assert.equal(s.v, 0); s.move(304, 200, 16); assert.equal(s.v, 0, 'дрожь не рулит'); s.move(314, 200, 32); assert(s.v > .04 && s.v < .2, `чуть-чуть: ${s.v}`);

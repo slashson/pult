@@ -1,4 +1,4 @@
-// Десять своих мелодий и их сведение. Ноты записаны словами, инструменты синтезируются здесь же, файлов нет.
+// Двенадцать своих мелодий и их сведение. Ноты записаны словами, инструменты синтезируются здесь же, файлов нет.
 // Мелодия: такты через «|», в такте восемь восьмых. «g5*2» нота на две восьмые, «-» пауза. Гармония: аккорд на такт или два через пробел.
 import { random } from './track.js';
 
@@ -24,6 +24,14 @@ export const SONGS = [
       'b5*3 a5 g5*2 e5*2|f#5*3 g5 a5*2 f#5*2|g5*2 b5*2 e6*3 d6|d6*2 b5*2 g5*4|c6*3 b5 a5*2 e5*2|b5*3 a5 g5*2 e5*2|c#6 b5 a5 g5 e5*2 a5*2|a5 b5 c6 a5 f#5 d5 e5 f#5'],
     form: [{ part: 'a', lead: 'balalaika' }, { part: 'a', lead: 'accordion', second: 'balalaika', full: true }, { part: 'b', lead: 'accordion' }, { part: 'b', lead: 'balalaika', second: 'accordion', full: true }],
     drums: { kick: '8...7...8...7...', snare: '..4...5...4...56', wood: '5.23..2.5.2.3.2.', tamb: '..4...4...4...4.', clap: '....4.......4...' } },
+  // Памп-трек летом: свист, укулеле, хлопки и велосипедный звонок
+  { id: 'bugry', bpm: 168, swing: .12, back: 'strum', root: 65, gain: .97, mix: [.72, 1.15, 1.2, .62],
+    a: ['F|Dm|Bb|C|F|Dm|Bb C|F',
+      'c5 f5 a5*2 g5 f5 a5*2|d6*2 a5 f5 a5*2 -*2|bb5*2 a5 bb5 d6*2 bb5*2|c6*2 g5 e5 g5*4|c5 f5 a5*2 c6 a5 f5*2|d6 d6 c6 a5 f5*2 a5*2|bb5 d6 bb5 g5 c6 bb5 g5 e5|f5*2 a5 c6 f5*2 -*2'],
+    b: ['Bb|C|Am|Dm|Gm|C|F|C7',
+      'd6*3 c6 bb5*2 f5*2|e6*3 d6 c6*2 g5*2|c6 e6 c6 a5 e5*4|d6 f6 d6 a5 f5*4|g5 bb5 d6*2 g6*2 f6 d6|e6*2 c6 e6 g6*2 e6*2|f6*3 c6 a5*2 f5*2|bb5 g5 e5 g5 c6*4'],
+    form: [{ part: 'a', lead: 'whistle' }, { part: 'a', lead: 'surf', second: 'whistle', full: true }, { part: 'b', lead: 'whistle', second: 'uke' }, { part: 'b', lead: 'brass', second: 'whistle', full: true }],
+    drums: { kick: '8...5.6.8...5...', clap: '....7.......7...', brush: '..4...4...4...4.', wood: '5..3..4.5..3..4.', tamb: '..5...5...5...5.', clink: '..........5.5...' } },
   { id: 'kitchen', bpm: 164, swing: .24, back: 'walk', root: 62, minor: true, gain: 1, mix: [.56, 2, 1.25, .8],
     a: ['Dm|Dm|Gm|A7|Dm|Bb7|Gm A7|Dm',
       'a5 - f5 d5 - g#5 a5*2|- a5 d6 a5 g#5*2 d5*2|bb5 - g5 d5 - a5 bb5*2|- c#6 e6 c#6 bb5*2 a5*2|d6 - a5 f5 - c#6 d6*2|- d6 f6 d6 ab5*2 bb5*2|g5 bb5 d6 bb5 c#6 a5 g5 e5|d5*2 - g#5 a5 - -*2'],
@@ -78,6 +86,14 @@ export const SONGS = [
       'bb5*3 g5 eb6*4|c6*3 a5 f6*4|a5 d6 f6 d6 a6*2 f6*2|g6*2 d6*2 bb5*4|g6 f6 eb6 bb5 g6*2 eb6*2|a6 g6 f6 c6 a6*2 f6*2|b6*2 g6*2 d6*4|c6 d6 f#6 a6 c7*2 a6*2'],
     form: [{ part: 'a', lead: 'chip' }, { part: 'a', lead: 'chip', second: 'bell', full: true }, { part: 'b', lead: 'synth' }, { part: 'b', lead: 'chip', second: 'synth', full: true }],
     drums: { kick: '8...7...8...7..4', snare: '....7.......7...', hat: '..5...5...5...53', clink: '4.....3...4.....', clap: '....3.......3...' } },
+  // Домашняя вечеринка: прямая бочка, а в припеве поздравляют Birthday Princess, на четыре четверти
+  { id: 'dimos', bpm: 166, swing: 0, back: 'drive', root: 60, gain: 1.16, mix: [.75, 1.2, 1.15, .56],
+    a: ['C|Am|F|G|C|Am|Dm G|C',
+      'c6*2 g5 c6 - e6 d6 c6|a5*2 e5 a5 c6*2 b5 a5|f5 a5 c6*2 a5 c6 f6*2|d6*3 b5 g5*2 b5*2|c6*2 g5 c6 - e6 g6 e6|c6 b5 a5*2 e6*2 c6*2|d6 f6 d6 a5 b5 d6 f6 b5|c6*2 e6 c6 g5*2 -*2'],
+    b: ['C|G|G7|C|C|F|C G|C',
+      'g5 g5 a5*2 g5*2 c6*2|b5*4 d6 b5 g5*2|g5 g5 a5*2 g5*2 d6*2|c6*4 e6 c6 g5*2|g5 g5 g6*2 e6*2 c6*2|b5*2 a5*4 -*2|f6 f6 e6*2 c6*2 d6*2|c6*2 g5 a5 b5*2 -*2'],
+    form: [{ part: 'a', lead: 'neon' }, { part: 'a', lead: 'synth', second: 'neon', full: true }, { part: 'b', lead: 'bell' }, { part: 'b', lead: 'brass', second: 'bell', full: true }],
+    drums: { kick: '8...8...8...8...', clap: '....7.......7.3.', hat: '..6...6...6...6.', tamb: '4.3.4.3.4.3.4.35', clink: '......4.......5.' } },
   { id: 'results', bpm: 138, swing: .12, back: 'march', root: 70, gain: 1.22, mix: [.65, 1.7, 1.1, .65],
     a: ['Bb|Eb|F7|Bb|Gm|Eb|Cm F7|Bb',
       'f5 f5 bb5*2 d6*2 bb5*2|eb6*3 d6 bb5*2 g5*2|c6 c6 eb6*2 a5*2 c6*2|d6*3 c6 bb5*2 -*2|bb5 d6 g6*2 f6*2 d6*2|eb6*3 f6 g6*2 eb6*2|c6 eb6 g6 eb6 c6 a5 f5 a5|bb5*2 bb5 bb5 bb5*2 -*2'],

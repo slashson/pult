@@ -1,5 +1,5 @@
 // Всё, что написано поверх картинки. Узлы создаются один раз, дальше меняется только то, что изменилось.
-import { LAPS, FIELD, ITEMS, DRIFT, DRIVERS } from './numbers.js';
+import { LAPS, FIELD, ITEMS, DRIFT, DRIVERS, HELP } from './numbers.js';
 import { VIEWS } from './views.js';
 import { TUBE } from './track.js';
 import { itemIcon, signIcon, cupIcon, jamLayers, speedLines } from './icons.js';
@@ -46,8 +46,10 @@ const sign = (b, p) => { style(b.el, '--c', p.color); text(b.num, p.number ?? ''
 
 // Слова дебаффов: что случилось, чьим цветом
 const TROUBLE = { spin: ['Закрутило!', '#ffb03a'], rain: ['Ливень!', SKY], jam: ['Варенье!', '#ff6fa8'], magnet: ['Магнит!', RED] };
+// Чем сбить: с пальца и с клавиатуры. Каждому дебаффу своё движение
+const RID = { spin: ['Повторите свайпами', 'Жмите 3'], rain: ['Быстро стучите справа', 'Стучите пробелом'], jam: ['Трите вбок, туда-сюда', 'Жмите 3'], magnet: ['Два касания и\u00a0свайп вверх', 'Дважды пробел, потом 3'] };
 const TRICKS = { left: 'Бочка!', right: 'Бочка!', up: 'Сальто!', down: 'Кувырок!', any: 'Трюк!' };
-// Две стороны только у киселя и помидора: касание вперёд, свайп вниз назад. Остальным хватает касания, под ним что будет
+// Две стороны только у киселя и хот-дога (tomato): касание вперёд, свайп вниз назад. Остальным хватает касания, под ним что будет
 const TWO = { kisel: 1, tomato: 1 }, DOES = { pepper: 'ускорение', bee: 'в погоню', lid: 'щит', cloud: 'на первого', magnet: 'тянет вперёд', broom: 'всех смести', jam: 'всем впереди' };
 // Подсказки, каждая один раз на человека. На огнях, с пальца и с клавиатуры
 const TIPS = { launch: ['Касание прямо перед зелёным\u00a0— рывок', 'Пробел прямо перед зелёным\u00a0— рывок'], fly: ['Ведите палец туда, куда лететь', 'Летите! Стрелки вверх и вниз\u00a0— высота'], tube: ['Крутитесь по стенкам!'], drift: ['Держите поворот\u00a0— искры, выпрямили\u00a0— рывок'] };
@@ -57,8 +59,8 @@ const KNOWN = 3, PIPS = [0, ...DRIFT.levels], CELLS = 6; // после стол�
 
 export class Hud {
   constructor({ seats, calm, keys }) {
-    Object.assign(this, { seats, calm, keys }); this.time = 0; this.on_ = { intro: false, results: null, pick: null, garage: null, cups: null };
-    this.skill = Array.from({ length: seats }, () => ({ use: 0, trick: 0, shaken: 0, fork: 0, launch: false, fly: false, tube: false, drift: false })); // что человек уже умеет, на всю партию
+    Object.assign(this, { seats, calm, keys }); this.time = 0; this.on_ = { intro: false, results: null, pick: null, garage: null, cups: null, tracks: null };
+    this.skill = Array.from({ length: seats }, () => ({ use: 0, trick: 0, shaken: 0, rid: {}, fork: 0, launch: false, fly: false, tube: false, drift: false })); // что человек уже умеет, на всю партию
     const root = this.root = document.getElementById('hud'); root.classList.toggle('calm', !!calm); root.dataset.seats = seats;
     this.game = make('div', 'layer');
     this.views = VIEWS[seats].map(v => this.#view(v));
@@ -66,8 +68,8 @@ export class Hud {
     if (seats > 1) this.game.append(make('i', 'seam down')); if (seats > 2) this.game.append(make('i', 'seam across'));
     this.game.append(this.map.el);
     this.title = make('div', 'layer intro', make('b', 'ribbon'), make('h1', 'ink'));
-    this.table = new Table(calm); this.choice = new Pick(keys, 'Кто за рулём?'); this.park = new Pick(keys, 'На чём поедете?', 'garage'); this.cup = new Cups(keys);
-    root.replaceChildren(this.game, this.title, this.table.el, this.choice.el, this.park.el, this.cup.el); this.#mode();
+    this.table = new Table(calm); this.choice = new Pick(keys, 'Кто за рулём?', 'heroes'); this.park = new Pick(keys, 'На чём поедете?', 'garage'); this.cup = new Cups(keys); this.road = new Roads(keys);
+    root.replaceChildren(this.game, this.title, this.table.el, this.choice.el, this.park.el, this.cup.el, this.road.el); this.#mode();
   }
 
   #view([x, y, w, h]) {
@@ -76,9 +78,9 @@ export class Hud {
     const aims = [make('div', 'aim tap', keys ? make('kbd', '', 'пробел') : signIcon('hold'), make('span', '', keys ? 'вперёд' : 'касание')), make('div', 'aim back', keys ? make('kbd', '', '2') : signIcon('arrow', 'down'), make('span', '', keys ? 'назад' : 'свайп вниз\u00a0— назад'))], does = make('div', 'does');
     const item = make('div', 'item', box, label, make('div', 'aims', ...aims, does));
     const lamps = make('div', 'lamps', make('i'), make('i'), make('i')), shout = make('div', 'shout', make('b', 'ink'), make('span', 'ink'));
-    // Дебафф: слово и ряд стрелок. Трюк: слово, вокруг него четыре стрелки
-    const cells = Array.from({ length: CELLS }, () => { const arrow = signIcon('arrow', ''), cell = make('div', 'cell', keys ? make('b', '', '3') : arrow, signIcon('check', 'tick')); return { el: cell, arrow }; });
-    const quest = make('div', 'quest', make('b', 'ink'), make('div', 'cells', ...cells.map(c => c.el)), make('span', 'tip', keys ? 'Жмите 3' : 'Повторите свайпами'));
+    // Дебафф: слово и ряд шагов, в каждом стрелка, касание или «тереть». Трюк: слово, вокруг него четыре стрелки
+    const cells = Array.from({ length: CELLS }, () => { const arrow = signIcon('arrow', ''), swipe = keys ? make('b', '', '3') : arrow, tap = signIcon(keys ? 'space' : 'hold'), rub = keys ? swipe : signIcon('sides'); return { el: make('div', 'cell', ...new Set([swipe, tap, rub]), signIcon('check', 'tick')), arrow, swipe, tap, rub }; });
+    const quest = make('div', 'quest', make('b', 'ink'), make('div', 'cells', ...cells.map(c => c.el)), make('span', 'tip'));
     // Одна строка под предметом, всегда выше гонщика: слово, подсказка или значок трюка
     const leap = make('div', 'tip leap', keys ? make('kbd', '', '3') : signIcon('four'), make('span', '', keys ? 'трюк' : 'Трюк\u00a0— свайп')), hint = make('div', 'tip hint'), slot = make('div', 'slot', leap, hint, shout), fork = make('div', 'fork', signIcon('fork'), make('span', '', 'Срезка'));
     const alarm = make('div', 'alarm', ...[...Object.keys(THREAT), 'cloud'].map(itemIcon), make('span')), pips = [1, 2, 3].map(() => make('i', 'pip', make('u'), signIcon('star'))), drift = make('div', 'drift', ...pips);
@@ -101,7 +103,7 @@ export class Hud {
 
   race({ track, name, index, count, people, cup }) {
     this.views.forEach(v => this.#fresh(v)); this.track = track; this.lit = 0; this.goAt = null; this.first = !index; this.index = index; this.cuts = (track.lanes ?? []).slice(1); this.map.track(track);
-    const kind = cup?.name ?? cup, title = name ?? track.name; text(this.title.children[0], `${kind ? `${kind}. ` : ''}Заезд ${index + 1} из ${count}`); text(this.title.children[1], title);
+    const kind = cup?.name ?? cup, title = name ?? track.name; text(this.title.children[0], count > 1 ? `${kind ? `${kind}. ` : ''}Заезд ${index + 1} из ${count}` : kind ?? ''); text(this.title.children[1], title);
     style(this.title.children[1], 'fontSize', `${Math.min(17, 200 / title.length)}rem`);
     this.views.forEach((v, i) => people?.[i] && sign(v.tag, people[i])); this.#mode();
   }
@@ -110,9 +112,10 @@ export class Hud {
   pick(data) { this.on_.pick = data; if (data) this.choice.set(data); this.#mode(); }
   garage(data) { this.on_.garage = data; if (data) this.park.set(data); this.#mode(); } // машины: то же, что pick
   cups(data) { this.on_.cups = data; if (data) this.cup.set(data); this.#mode(); }
+  tracks(data) { this.on_.tracks = data; if (data) this.road.set(data); this.#mode(); } // одна трасса на выбор
   #mode() {
-    const { pick, garage, cups, results, intro } = this.on_, menu = pick || garage || cups;
-    show(this.cup.el, cups); show(this.choice.el, pick && !cups); show(this.park.el, garage && !pick && !cups); show(this.table.el, results && !menu); show(this.title, intro && !results && !menu); show(this.game, this.track && !intro && !results && !menu);
+    const { pick, garage, cups, tracks, results, intro } = this.on_, menu = pick || garage || cups || tracks;
+    show(this.road.el, tracks); show(this.cup.el, cups); show(this.choice.el, pick && !cups); show(this.park.el, garage && !pick && !cups); show(this.table.el, results && !menu); show(this.title, intro && !results && !menu); show(this.game, this.track && !intro && !results && !menu);
   }
 
   say(i, words, tone = CREAM, time = 1.2, sub = '') { const v = this.views[i]; if (v) Object.assign(v, { said: words, tone, sub, till: this.time + time }); }
@@ -121,6 +124,7 @@ export class Hud {
     if (type === 'light') this.lit = 4 - e.n;
     if (type === 'go') { this.goAt = this.time; this.lit = 4; this.views.forEach((v, n) => { if (v.tip === 'launch') v.tipTill = 0; this.say(n, 'Вжух!', SUN, .9); }); }
     if ((type === 'hit' || type === 'jam') && e.by !== i && e.by >= 0) this.say(e.by, 'Попадание!', MINT, 1);
+    if (type === 'end') race?.karts.forEach((k, n) => { if (this.views[n] && k.finished === null) this.say(n, 'Время вышло!', RED, 4, `${k.place}-е место`); });
     const v = this.views[i], can = this.skill[i]; if (!v) return;
     if (type === 'launch') { can.launch = true; this.say(i, 'Рывок!', SPARK[2], 1); }
     if (type === 'early') this.say(i, 'Рано!', RED, 1.1);
@@ -130,7 +134,7 @@ export class Hud {
     if (type === 'ring' && !race?.karts[i].item) this.say(i, e.n > 1 ? `Кольцо ×${e.n}` : 'Кольцо!', SUN, .7);
     if (type === 'block') this.say(i, 'Крышка спасла!', SKY, 1.2);
     if (type === 'shoved') this.say(i, 'Толкнули!', RED, .9);
-    if (type === 'shaken') { can.shaken++; if (can.shaken <= KNOWN) this.say(i, 'Чисто!', MINT, .7); }
+    if (type === 'shaken') { can.shaken++; can.rid[e.why] = (can.rid[e.why] ?? 0) + 1; if (can.shaken <= KNOWN) this.say(i, 'Чисто!', MINT, .7); }
     if (type === 'trick') { can.trick++; this.say(i, TRICKS[e.dir] ?? TRICKS.any, SUN, .75, e.n > 1 ? `×${e.n}` : ''); v.trickTill = v.till; }
     if (type === 'use') can.use++;
     if (type === 'step') { const cell = v.cells[e.n - 1]?.el; if (cell && !this.calm) cell.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 220, easing: 'ease-out' }); }
@@ -140,8 +144,8 @@ export class Hud {
   }
 
   update(race, people, dt) {
-    this.time += dt; const { pick, garage, cups, results, intro } = this.on_;
-    if (pick || garage || cups) return;
+    this.time += dt; const { pick, garage, cups, tracks, results, intro } = this.on_;
+    if (pick || garage || cups || tracks) return;
     if (results) return this.table.step(dt, people);
     if (intro) {
       const t = out((this.time - this.titleAt) / .5); style(this.title, 'opacity', t.toFixed(2));
@@ -173,10 +177,12 @@ export class Hud {
     v.wrongFor = k.wrong ? v.wrongFor + dt : 0;
     const wrong = v.wrongFor > .35, full = teach && race.time <= 1, tip = this.#tip(v, k, race, can, dt, done || gone || shake || wrong || full, teach);
     const [words, tone, sub] = done ? ['Финиш!', SUN, `${k.place}-е место`] : shake || full ? ['', v.tone, ''] : wrong ? ['Не туда!', RED, ''] : tip ? ['', v.tone, ''] : time < v.till ? [v.said, v.tone, v.sub] : ['', v.tone, ''];
+    // Больше сказать нечего: кто не рулит, тому напомнить руль, кто едет последним, тому сколько осталось
+    const nudge = done || gone || shake || full || words || tip || race.phase !== 'race' ? '' : k.idle > HELP.sleep + 1 && !k.fly ? this.keys ? 'Рулите стрелками' : 'Рулите: левый палец вбок' : race.rest !== null && race.rest !== undefined ? `До конца заезда ${seconds(Math.ceil(race.rest))}` : '', line = tip || nudge;
     const key = words + sub; if (key !== v.words) { v.words = key; v.born = time; if (words) { text(v.shout.firstChild, words); style(v.shout, '--tone', tone); flag(v.shout, 'long', words.length > 11); } }
-    show(v.hint, tip); if (tip) text(v.hint, tip); show(v.leap, leap && !words && !tip);
-    flag(v.el, 'aloft', !done && k.air && (k.fly ? tip || !k.item && !(k.roulette > 0) : k.leap)); // в воздухе гонщик выше: строка встаёт на место предмета
-    flag(v.el, 'talk', words || tip || leap); // сбоку от предмета тогда ничего нет
+    show(v.hint, line); if (line) text(v.hint, line); show(v.leap, leap && !words && !line);
+    flag(v.el, 'aloft', !done && k.air && (k.fly ? line || !k.item && !(k.roulette > 0) : k.leap)); // в воздухе гонщик выше: строка встаёт на место предмета
+    flag(v.el, 'talk', words || line || leap); // сбоку от предмета тогда ничего нет
     show(v.shout, words); show(v.shout.lastChild, sub); flag(v.shout, 'done', done); if (sub) text(v.shout.lastChild, sub);
     if (words) {
       const t = out((time - v.born) / .18), hold = done || words === 'Не туда!' ? 1 : clamp((v.till - time) * 6);
@@ -190,7 +196,7 @@ export class Hud {
     if (v.tip && time >= v.tipTill) { can[v.tip] ||= v.tipSeen > 1.4; v.tip = null; }
     if (off) return ''; if (!v.tip) {
       const kind = race.phase === 'lights' ? this.index === 1 && !can.launch && 'launch' : race.phase !== 'race' ? null : !can.fly && (k.fly || !k.lane && track.skies?.some(soon)) ? 'fly'
-        : !can.tube && !k.lane && track.tubes?.some(soon) ? 'tube' : !can.drift && !teach && k.drift && !k.air && 'drift';
+        : !can.tube && !k.lane && track.tubes?.some(q => q.fold === 1 && soon(q)) ? 'tube' : !can.drift && !teach && k.drift && !k.air && 'drift';
       if (!kind) return ''; v.tip = kind; v.tipTill = time + TIP; v.tipSeen = 0;
     }
     v.tipSeen += dt; return TIPS[v.tip][keys ? 1 : 0] ?? TIPS[v.tip][0];
@@ -202,8 +208,8 @@ export class Hud {
   }
   #shake(v, shake, can) {
     show(v.quest, shake); if (!shake) return;
-    const [word, tone] = TROUBLE[shake.why] ?? ['Стряхните!', SUN], { need, done } = shake; text(v.quest.firstChild, word); style(v.quest, '--tone', tone); show(v.quest.lastChild, can.shaken < KNOWN);
-    v.cells.forEach((c, n) => { show(c.el, n < need.length); if (n >= need.length) return; if (c.dir !== need[n]) { c.dir = need[n]; c.arrow.setAttribute('class', `sign ${need[n]}`); } flag(c.el, 'done', n < done); flag(c.el, 'now', n === done); });
+    const [word, tone] = TROUBLE[shake.why] ?? ['Стряхните!', SUN], { need, done } = shake; text(v.quest.firstChild, word); style(v.quest, '--tone', tone); text(v.quest.lastChild, (RID[shake.why] ?? RID.spin)[this.keys ? 1 : 0]); show(v.quest.lastChild, this.keys || (can.rid[shake.why] ?? 0) < KNOWN); flag(v.quest, 'many', need.length > 4);
+    v.cells.forEach((c, n) => { show(c.el, n < need.length); if (n >= need.length) return; if (c.dir !== need[n]) { const now = c.dir = need[n], on = c[now] ?? c.swipe; for (const el of [c.swipe, c.tap, c.rub]) show(el, el === on); flag(c.el, 'taps', now === 'tap'); flag(c.el, 'rubs', now === 'rub'); if (on === c.arrow) c.arrow.setAttribute('class', `sign ${now}`); } flag(c.el, 'done', n < done); flag(c.el, 'now', n === done); });
   }
   // Варенье: каждая треть сбитых стрелок уносит свой слой, время вышло — сползает остальное
   #jam(v, k, shake, done) {
@@ -240,8 +246,9 @@ export class Hud {
     flag(v.item, 'spin', spin); flag(v.item, 'full', k.item); flag(v.item, 'none', !k.item && !spin); show(v.label, k.item);
     if (k.item !== v.had) {
       v.had = k.item;
-      if (k.item) { v.roll = IDS.indexOf(k.item); v.got = 1; text(v.label, ITEMS[k.item].name); const two = TWO[k.item]; show(v.aims[1], two); if (this.keys) show(v.aims[0].lastChild, two); else text(v.aims[0].lastChild, two ? 'касание\u00a0— вперёд' : 'касание'); show(v.does, !two); text(v.does, DOES[k.item] ?? ''); }
+      if (k.item) { v.roll = IDS.indexOf(k.item); v.got = 1; text(v.label, ITEMS[k.item].name); const two = TWO[k.item]; show(v.aims[1], two); if (this.keys) show(v.aims[0].lastChild, two); else text(v.aims[0].lastChild, two ? 'касание\u00a0— вперёд' : 'касание'); show(v.does, !two); }
     }
+    if (k.item) text(v.does, k.item === 'jam' && k.place === 1 ? 'тому, кто сзади' : DOES[k.item] ?? '');
     flag(v.item, 'known', can.use >= KNOWN);
     if (spin) v.roll = (v.roll + dt * (this.calm ? 3 : 9 + 9 * clamp(k.roulette))) % IDS.length;
     v.got *= Math.exp(-dt / .13); if (v.got < .01) v.got = 0;
@@ -344,7 +351,7 @@ class Table {
 
 /* ---------- выбор кубка, гонщика и машины ---------- */
 const clock = (el, left) => { show(el, Number.isFinite(left)); text(el, seconds(Math.max(0, Math.ceil(left ?? 0)))); };
-const CUP = { home: '#ffc42c', far: '#6fdcff', any: '#ff8fc0' };
+const CUP = { home: '#ffc42c', far: '#6fdcff', any: '#ff8fc0', one: '#8fe86a' };
 class Cups {
   constructor(keys) {
     this.clock = make('b', 'clock'); this.who = badge(); this.by = make('div', 'by', 'Выбирает', this.who.el); this.row = make('div', 'cups'); this.cards = [];
@@ -357,9 +364,33 @@ class Cups {
     }
     this.cards.forEach((c, i) => {
       const d = cups[i]; show(c.el, d); if (!d) return; text(c.name, d.name); flag(c.el, 'at', i === at); const key = d.tracks?.join('|') ?? '';
-      if (c.key !== key) { c.key = key; c.list.replaceChildren(...(d.tracks ? d.tracks.map((t, n) => make('div', '', make('b', '', String(n + 1)), t)) : [make('p', '', 'Четыре трассы наугад')])); }
+      if (c.key !== key) { c.key = key; c.list.replaceChildren(...(d.tracks ? d.tracks.map((t, n) => make('div', '', make('b', '', String(n + 1)), t)) : [make('p', '', d.text ?? 'Четыре трассы наугад')])); }
     });
     clock(this.clock, left); show(this.by, who); if (who) sign(this.who, typeof who === 'string' ? { name: who, color: 'transparent' } : who);
+  }
+}
+// Выбор одной трассы: карточка с её рисунком сверху, два ряда, последняя карточка выход. Рисунок берём из точек трассы, поэтому новая появится сама
+const shape = ({ points }) => {
+  const n = points.length, xs = points.map(p => p[0]), zs = points.map(p => p[1]), l = Math.min(...xs), t = Math.min(...zs), w = Math.max(...xs) - l, h = Math.max(...zs) - t, k = 78 / Math.max(w, h);
+  const q = points.map(([x, z]) => [50 + (x - l - w / 2) * k, 50 + (z - t - h / 2) * k]), mid = i => q[i % n].map((v, j) => ((v + q[(i + 1) % n][j]) / 2).toFixed(1)).join(' ');
+  const d = `M${mid(0)}${q.map((_, i) => `Q${q[(i + 1) % n].map(v => v.toFixed(1)).join(' ')} ${mid(i + 1)}`).join('')}Z`, [x, y] = q[0];
+  return `<svg class="plan" viewBox="0 0 100 100" fill="none" stroke-linejoin="round"><path d="${d}" stroke="${INK}" stroke-width="11"/><path d="${d}" stroke="${CREAM}" stroke-width="6"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="#ff4f7a" stroke="${INK}" stroke-width="2.5"/></svg>`;
+};
+class Roads {
+  constructor(keys) {
+    this.clock = make('b', 'clock'); this.head = make('h2', 'ink'); this.grid = make('div', 'cards'); this.cards = [];
+    this.el = make('div', 'layer pick roads', make('header', '', this.head, this.clock), this.grid, make('div', 'tip', keys ? 'Стрелки листают, пробел выбирает' : 'Листайте свайпом, касание выбирает'));
+  }
+  set({ tracks, exit, again, at, left }) {
+    if (!this.cards.length) {
+      style(this.grid, '--wide', Math.ceil((tracks.length + 1) / 2));
+      this.cards = [...tracks, null].map((t, i) => {
+        const pic = make('div', 'art'), name = make('span', 'title', t?.name ?? ''), tag = make('b', 'again', 'Ещё раз'), el = make('div', t ? 'card' : 'card out', make('div', 'in', pic, name), tag);
+        if (t) pic.innerHTML = shape(t); else pic.append(signIcon('arrow', 'left')); el.style.setProperty('--d', t ? `hsl(${i * 137 % 360} 85% 68%)` : '#cdbfe8'); this.grid.append(el); return { el, name, tag, id: t?.id };
+      });
+    }
+    text(this.head, again ? 'Куда теперь?' : 'Выберите трассу'); text(this.cards.at(-1).name, exit);
+    this.cards.forEach((c, i) => { flag(c.el, 'taken', i === at); style(c.el, '--frame', i === at ? 'var(--sun)' : 'var(--ink)'); show(c.tag, again && c.id === again); }); clock(this.clock, left);
   }
 }
 class Pick {
@@ -373,7 +404,7 @@ class Pick {
     }
     this.cards.forEach((c, i) => {
       const d = drivers[i], who = d ? seats.filter(p => p.at === i) : []; show(c.el, d); if (!d) return;
-      paint(c.pic, d.id); text(c.name, d.name); style(c.el, '--d', d.color); flag(c.el, 'taken', who.length); flag(c.el, 'ready', who.length && who.every(p => p.ready));
+      paint(c.pic, d.id); text(c.name, d.name); flag(c.el, 'long', d.name.length > 13); style(c.el, '--d', d.color); flag(c.el, 'taken', who.length); flag(c.el, 'ready', who.length && who.every(p => p.ready));
       // Рамка поровну у всех, кто здесь стоит
       style(c.el, '--frame', who.length ? `linear-gradient(115deg, ${who.map((p, n) => `${p.color} ${n * 100 / who.length}% ${(n + 1) * 100 / who.length}%`).join(', ')})` : 'var(--ink)');
       while (c.nums.length < who.length) { const num = make('b'), el = make('div', 'pin', num, signIcon('check', 'tick')); c.nums.push({ el, num }); c.who.append(el); }

@@ -1,7 +1,8 @@
 // «Большая кухня»: гонка по столу. Скатерть в клетку, дорога из разделочных досок, вокруг посуда ростом с дом, дальше стены кухни.
 import { T, PI, TAU, C, blend, clamp, mix, smooth, noise, Shape, picture, ball, cyl, cube, slab, block, brick, ring, lathe, pipe, cut, leaf, ribbon, steps } from './world-kit.js';
-import { TUBE, BEND } from './track.js';
+import { CORE as TUBE, BEND } from './track.js';
 import { soft } from './world-parking.js';
+import { jets, flow, beam } from './light.js';
 
 const X0 = -72, X1 = 322, Z0 = -212, Z1 = 258, FLOOR = -74, WALL = { x0: -166, x1: 412, z0: -302, z1: 342, top: 196 };
 const tone = new T.Color(), STEEL = ['#8b98ab', '#f2f6fb'];
@@ -111,6 +112,9 @@ function spaghetti(G) { // арка из спагетти: пучок, пере�
 
 const theme = {
   quiet: .38,
+  look: { shade: .16, rim: ['#fff0cc', .28], haze: ['#fff0c4', .5], glow: { cut: .92, power: .3 }, grade: { sat: 1.1, tone: [.99, 1, 1.01], deep: .16, edge: .18 } },
+  drift: { n: 200, box: 54, size: [.04, .1], colors: ['#fff2c8', '#ffe2a0'], speed: [.25, .08, .2], sway: .9, add: true, power: .55 }, // пылинки в луче из окна
+  ice: ['#f2b92e', '#fff1b0'], // растаявшее масло
   cut: { low: '#6a4a3a', high: '#7a5846', side: '#a5856a',
     draw(c, { half, edge, tile, rnd }) { // орех вдоль хода, желобок для сока, следы ножа
       c.fillStyle = '#a08068'; c.fillRect(-edge, 0, edge * 2, tile); const n = 6, w = half * 2 / n; for (let i = 0; i < n; i++) { c.fillStyle = ['#6b4c3c', '#75543f', '#664838', '#705040', '#7a5946', '#694a3a'][i]; c.fillRect(-half + i * w, 0, w + .02, tile); c.fillStyle = 'rgba(40,22,16,.35)'; c.fillRect(-half + i * w - .03, 0, .06, tile); }
@@ -121,14 +125,23 @@ const theme = {
     get nose() { return new Shape().add(ball(1.15, 14, 9), ['#b8262a', '#ff6a50'], { at: [0, 1.02, 0], size: [1, .9, 1] }).add(cyl(.09, .07, .7, 5), '#4f8a34', { at: [0, 1.95, 0] }).shape((() => { const o = new Shape(); for (let i = 0; i < 5; i++) o.add(leaf(.8, t => .2 * (1.05 - t), t => .16 * Math.sin(t * 3), { rows: 2 }), '#5aa03c', { turn: [0, i / 5 * TAU, 0] }); return o; })(), { at: [0, 2, 0] }); },
     gate: p => { const o = new Shape(), wood = ['#c98a4a', '#f0c48a']; for (const k of [-1, 1]) o.add(cyl(.5, .42, 12, 9), wood, { at: [k * p, -.4, 0] }).add(ball(1.7, 14, 9), wood, { at: [k * p, 12.6, 0], size: [1, 1.35, .45] }).add(ball(1.2, 12, 7), '#a8703c', { at: [k * p, 12.7, .42], size: [1, 1.3, .4] }); return o.add(cube(p * 2, 3.3, .4), '#0c6a3c', { at: [0, 8.3, 0] }); }, // деревянные ложки
   },
-  tube: { low: '#cfae74', high: '#efdcae', ring: '#fff5da', line: '#e2c890', ink: '#ffffff', glass: '#fff0d0', out: ['#e0a93a', '#f7da88'], rib: '#d9982a', arch: spaghetti(17), gate: sauce,
+  tube: { low: '#cfae74', high: '#efdcae', ring: '#fff5da', line: '#e2c890', ink: '#ffffff', glass: '#fff0d0', out: ['#e0a93a', '#f7da88'], rib: '#d9982a',
+    skin: 'float sw=fract(p.x*1.5+p.y/26.+.04*sin(p.y*.7)),sa=smoothstep(0.,.05,sw)*smoothstep(.36,.31,sw);c=mix(c,mix(vec3(.55,.07,.03),vec3(.86,.19,.08),n2(vec2(p.x*9.,p.y*.8-time_*2.))),sa*.8);', // томатный соус закручен вдоль стенок
+    arch: spaghetti(17), gate: sauce,
     get legs() { const o = new Shape().add(ring(TUBE + .9, .45, 6, 14, PI * .74), '#f6f8ff', { at: [0, TUBE, 0], turn: [0, 0, -PI / 2 - PI * .37] }); for (const k of [-1, 1]) for (let i = 0; i < 3; i++) o.add(block(2.5, 2.4, 2.5, .28), ['#dcd6e8', '#ffffff'], { at: [k * (5.6 + i % 2 * .2), -6.8 + i * 2.4, 0], turn: [0, i * .3, 0] }); return o; } }, // кубики сахара
   sky: { top: '#f3d2a0', mid: '#fbe4bf', low: '#fbe3c0', sun: [-.3, .3, -.9], glow: '#ffe7b0' },
-  fog: ['#fbe3c0', 230, 980], light: { hemi: ['#fff4e2', '#c79c80', 2.0], sun: ['#ffe8c2', 2.05, [-.42, .8, .5]] }, shade: '#2b2350',
+  fog: ['#fbe3c0', 230, 980], light: { hemi: ['#f4f2ff', '#b98a80', 1.6], sun: ['#ffdfa8', 2.9, [-.34, .72, -.6]] }, shade: '#2b2350',
   ground: { x0: X0, x1: X1, z0: Z0, z1: Z1, cell: 4, tile: 12, base: (x, z) => .3 + 1.6 * noise(x * .03 + 7, z * .03) + .5 * Math.sin(x * .09 + z * .05),
     paint(x, z, d, h, k) { const n = noise(x * .05, z * .05); return tone.set('#ffffff').lerp(C('#dfe6ff'), n * .6).multiplyScalar(.9 + .1 * smooth(d, 12, 30)); },
     map: () => picture(512, 512, (c, W, H) => { c.fillStyle = '#fffaf0'; c.fillRect(0, 0, W, H); c.fillStyle = 'rgba(64,132,222,.52)'; c.fillRect(0, 0, W / 2, H); c.fillRect(0, 0, W, H / 2); c.fillStyle = 'rgba(255,255,255,.13)'; for (let i = 0; i < W; i += 8) { c.fillRect(i, 0, 3, H); c.fillRect(0, i, W, 3); } }, true) },
   road: { ink: '#fff8e6', dark: '#5b3524', soft: .55,
+    // Доски сменяются вафлей с сиропом, потом плиткой шоколада. У ворот-пончиков просыпана посыпка, у яблока варенье
+    skin: `float s=way.y,b=smoothstep(296.,297.,s)*smoothstep(424.,423.,s),d=smoothstep(772.,773.,s)*smoothstep(884.,883.,s),m=max(smoothstep(24.,10.,abs(s-184.)),smoothstep(24.,10.,abs(s-826.))),j=smoothstep(26.,8.,abs(s-118.));
+      if(b>0.&&side>.8){vec2 q=way/2.25,f=abs(fract(q)-.5),w=fwidth(q);float far=smoothstep(.5,.12,w.y),g=smoothstep(.30-w.x,.36+w.x,max(f.x,f.y)),y=n2(way*vec2(.22,.09)+5.);vec3 k=lit*mix(vec3(.60,.33,.11),vec3(.86,.56,.25),mix(.6,g,far));k*=1.-.22*far*smoothstep(.1,.32,f.y)*(1.-g);
+        float t=smoothstep(.60,.64,y);vec3 R=reflect(-V,N);k=mix(k,lit*vec3(.52,.19,.035)+pow(max(R.y,0.),18.)*.12,t*.8);c=mix(c,k,b*smoothstep(.8,1.,side));}
+      if(d>0.&&side>.8){vec2 q=way/vec2(4.5,4.),f=abs(fract(q)-.5),w=fwidth(q);float far=smoothstep(.5,.1,w.y),e=max(f.x,f.y),g=smoothstep(.40,.47,e);vec3 k=lit*mix(vec3(.34,.165,.085),vec3(.21,.09,.045),g*far);k*=1.+.35*far*smoothstep(.34,.40,e)*(1.-g);c=mix(c,k,d*smoothstep(.8,1.,side)*.94);}
+      if(m>0.){vec2 q=way*.95,id=floor(q),f=fract(q)-.5;float r=h2(id),a=r*40.;vec2 o=(vec2(h2(id+3.),h2(id+9.))-.5)*.5,v=f-o;v=mat2(cos(a),sin(a),-sin(a),cos(a))*v;vec3 t=r<.72?vec3(1.,.30,.45):r<.8?vec3(1.,.72,.12):r<.9?vec3(.15,.62,.82):vec3(1.);c=mix(c,lit*t,step(.62,r)*m*smoothstep(.1,.06,abs(v.y))*smoothstep(.28,.24,abs(v.x))*step(.2,side));}
+      if(j>0.&&side>0.){float y=smoothstep(.60,.63,n2(way*vec2(.3,.18)+11.)*j);vec3 R=reflect(-V,N);c=mix(c,lit*vec3(.50,.02,.06)+pow(max(dot(R,normalize(vec3(-.34,.72,-.6))),0.),30.)*.6,y*.82);}`,
     draw(c, { edge, half, tile, rnd }) {
       c.fillStyle = '#6fa59c'; c.fillRect(-edge, 0, edge * 2, tile); for (const k of [-1, 1]) { c.fillStyle = '#f6f2e2'; for (const [d, w] of [[half + 1.3, .32], [half + 1.95, .16], [edge - 1.7, .16], [edge - 1.2, .32]]) c.fillRect(k * d - w / 2, 0, w, tile); c.fillStyle = 'rgba(255,255,255,.1)'; for (let y = 0; y < tile - .01; y += tile / 80) c.fillRect(k > 0 ? half : -edge, y, edge - half, tile / 170); }
       const n = 8, w = half * 2 / n, tones = ['#dcb588', '#e3bf94', '#d4ab7c', '#dfb98c', '#d9b081', '#e6c49a', '#d6ae7e', '#deb789']; // доски вдоль хода, стыки вразбежку
@@ -139,6 +152,7 @@ const theme = {
       c.fillStyle = '#fff8e6'; for (let i = 0; i < 4; i++) { c.beginPath(); c.roundRect(-.21, (i + .25) * tile / 4, .42, tile / 8, .21); c.fill(); }
     } },
   curb: { step: 2.1, wide: 1, get pieces() { return [['#e9e4ee', '#ffffff'], ['#f28fb0', '#ffc2d4']].map(([a, b]) => new Shape().add(brick(1, 1.15, 1.98, .16), (x, y, z) => blend(a, b, smooth(y, 0, 1)))); } },
+  spring: { base: '#ff4f86', cap: '#ff4f86', ink: '#ffe3ec', round: true },
   pad: { low: '#e5326b', high: '#ffe27a', rim: '#fff8e6' }, ramp: { low: '#7a4327', high: '#ffe9c4' },
   sign: { post: '#c98a4a', rim: '#fff8e6', back: '#1f9c90', ink: '#ffffff' },
   arch: { back: '#1f9c90', edge: '#0d5049', ink: '#fff8e6', check: ['#fff8e6', '#7a4327'],
@@ -166,10 +180,49 @@ function build(w) {
 let p = big(teapot(), 40, -74, { r: 18, turn: -.5, size: 1.3 }); if (p) puff(p.x + Math.cos(.5) * 20.5 * p.k, p.y + 17 * p.k, p.z + Math.sin(.5) * 20.5 * p.k, .9);
   big(plates(), 212, -56, { r: 14, far: 14, size: 1.3 }); p = big(mug('#ff9a3c', '#e5587c', '#7a4327', true), 138, 28, { r: 15, turn: .9, far: 14, size: 1.3 }); if (p) puff(p.x, p.y + 15 * p.k, p.z, 1.2);
   big(jar('#8f1430', '#e8344f', '#ffd23f'), 38, 118, { r: 9, far: 12, size: 1.5 }); big(cheese(), 40, 22, { r: 11.5, turn: 2.2, far: 8, size: 1.3 }); big(cake(), 40, -20, { r: 15, turn: 1.9, far: 4 }); big(plates(), 196, 10, { r: 14, far: 6, size: 1.1 }); big(jar('#d98a0f', '#ffc94a', '#5b8de0'), 214, -20, { r: 9, far: 4, size: 1.2 }); big(cookies(4), 40, 80, { r: 9, far: 4, size: 1.4 }); big(teapot(), 122, -120, { r: 18, turn: 2.2, far: 6, size: 1.1 });
-  big(books(), -44, -52, { r: 19, turn: PI / 2 - .25, far: 0, size: 1.2 }); big(carton(), -34, 2, { r: 12, turn: PI / 2 - .3, far: 0, size: 1.15 }); big(mug('#3aa7a0', '#ffd23f', '#a8602c'), -42, -110, { r: 14, turn: 2, far: 0, size: 1.2 }); big(cake(), -38, 62, { r: 15, turn: -.5, far: 0, size: 1.2 }); big(plates(), -36, 104, { r: 14, far: 0 });
+  big(books(), -44, -52, { r: 19, turn: PI / 2 - .25, far: 0, size: 1.2 }); big(carton(), -34, 2, { r: 12, turn: PI / 2 - .3, far: 0, size: 1.15 }); big(mug('#3aa7a0', '#ffd23f', '#a8602c'), -42, -110, { r: 14, turn: 2, far: 0, size: 1.2 }); toaster(-38, 60); big(plates(), -36, 104, { r: 14, far: 0 });
   big(mill(), 44, -176, { r: 7, far: 0, size: 1.2 }); big(shaker(STEEL, ['#f6f8ff', '#ffffff']), 66, -174, { r: 6, far: 0, size: 1.3 }); big(shaker(STEEL, ['#6b4a3a', '#a87a5c']), 90, -166, { r: 6, far: 0, size: 1.3 }); big(knife(), 122, -98, { r: 9, turn: .35, far: 8, size: 1.25 }); big(cake(), 136, -178, { r: 15, turn: 1.2, far: 0, size: 1.2 });
-  big(egg(), -30, 146, { r: 6, far: 0, size: 1.2 }); big(egg(), -40, 164, { r: 6, far: 0, size: 1.2 }); big(teapot(), 286, 40, { r: 18, turn: 2.6, far: 0, size: 1.2 }); big(cake(), 292, -112, { r: 15, turn: 2.4, far: 0, size: 1.2 }); big(carton(), 216, -164, { r: 12, turn: .3, far: 0, size: 1.2 }); big(mug('#ff9a3c', '#e5587c', '#7a4327', true), 298, -34, { r: 14, turn: 1, far: 0, size: 1.2 });
+  big(egg(), -30, 146, { r: 6, far: 0, size: 1.2 }); big(egg(), -40, 164, { r: 6, far: 0, size: 1.2 }); big(teapot(), 286, 40, { r: 18, turn: 2.6, far: 0, size: 1.2 }); spill(292, -116); big(carton(), 216, -164, { r: 12, turn: .3, far: 0, size: 1.2 }); big(mug('#ff9a3c', '#e5587c', '#7a4327', true), 298, -34, { r: 14, turn: 1, far: 0, size: 1.2 });
   big(jar('#d98a0f', '#ffc94a', '#5b8de0'), 182, -152, { r: 9, far: 0, size: 1.3 }); big(mug('#5b8de0', '#fff8ea', '#7a4327', true), 126, 110, { r: 14, turn: 3.4, far: 0, size: 1.3 }); big(plates(), 168, 104, { r: 14, far: 0, size: 1.2 }); big(books(), 214, 110, { r: 18, turn: .5, far: 0, size: 1.2 }); big(jar('#4a8f2c', '#a8d84a', '#e5587c'), 108, 160, { r: 9, far: 0, size: 1.3 }); big(mill(), 104, 192, { r: 7, far: 0, size: 1.2 }); big(carton(), 72, 226, { r: 12, turn: PI - .4, far: 0, size: 1.2 }); big(mug('#e5587c', '#fff8ea', '#c98a4a'), -26, 214, { r: 14, turn: 1, far: 0, size: 1.2 });
+
+  hob(...w.best(122, -62, 10)); mixer(...w.best(124, 104, 14)); ants();
+  // Походная плитка: синее пламя, в кастрюле кипит суп, крышка прыгает
+  function hob(x, z, q) {
+    const k = clamp(q / 17, .6, 1.25), y = h(x, z) - .2, o = new Shape().add(block(30, 7, 26, 1.6), ['#c9d2de', '#ffffff']).add(cyl(10.6, 10.6, .8, 24), '#4a4658', { at: [0, 7, 0] }).add(cyl(5, 4.4, 1.8, 18), ['#5b566c', '#8b86a0'], { at: [0, 7.4, 0] }); for (const X of [-9, 9]) o.add(cyl(1.7, 1.5, 1.6, 14), '#ff6a4a', { at: [X, 3.4, 13], turn: [PI / 2, 0, 0] }).add(cube(.5, 2.4, .4), '#ffffff', { at: [X, 3.4, 14.7] });
+    for (let i = 0; i < 4; i++) o.add(slab(12, 1, 1.1), '#3a3648', { at: [Math.sin(i * PI / 2) * 6.6, 10.6, Math.cos(i * PI / 2) * 6.6], turn: [0, i * PI / 2 + PI / 2, 0] }).add(slab(1, 3.4, 1), '#3a3648', { at: [Math.sin(i * PI / 2) * 11.6, 7.6, Math.cos(i * PI / 2) * 11.6] });
+    o.add(lathe([[0, 11.6], [11, 11.6], [12, 12.8], [12.4, 24], [13, 24.8], [12.6, 25.4], [11.6, 24.8], [11.4, 23], [0, 23]], 30), (a, b, c) => b > 22.5 && Math.hypot(a, c) < 11.5 ? C('#e8632c') : b > 23.8 ? C('#ffffff') : Math.sin(b * .9) > .55 ? C('#ffffff') : blend('#1f7fa8', '#58c4e0', (b - 11) / 13)); for (const s of [-1, 1]) o.add(pipe([[s * 12, 20.8, -3], [s * 15.4, 21.4, -2.6], [s * 15.4, 21.4, 2.6], [s * 12, 20.8, 3]], .85, 12, 7), '#2b2a3c');
+    if (!w.set(o, x, z, { r: 16 * k, size: k, turn: .5, shade: 18 * k, force: true })) return;
+    const lid = new Shape().add(lathe([[0, 0], [12.6, 0], [12.9, .8], [11, 2.6], [5, 4.6], [0, 5]], 30), (a, b) => b < 1 ? C('#ffffff') : blend('#1f7fa8', '#7ad6ec', b / 5)).add(ball(1.7, 12, 8), '#ff6a4a', { at: [0, 6, 0] }), m = w.own(new T.Mesh(lid.geometry(), w.solid), t => { const a = w.calm ? 0 : Math.max(0, Math.sin(t * 2.1)) * Math.abs(Math.sin(t * 15)); m.position.y = y + (25.2 + a * 1.1) * k; m.rotation.set(-.12 + a * .07, .5, .05 * a); }); m.position.set(x, y + 25.2 * k, z); m.scale.setScalar(k); m.name = 'lid';
+    const fire = Array.from({ length: 16 }, (_, i) => { const a = i / 16 * TAU; return { at: [x + Math.sin(a) * 5 * k, y + 9 * k, z + Math.cos(a) * 5 * k], dir: [Math.sin(a) * 7, 4.2, Math.cos(a) * 7], spread: .7, n: 10 }; }); w.own(jets(fire, w.air, { fall: -9, life: .5, size: [1.5, .3], colors: ['#3f8cff', '#bfeaff'], add: true, power: .8, soft: true }));
+    w.own(jets([-1, 0, 1].map(i => ({ at: [x + i * 8 * k, y + 26 * k, z + 11 * k * (1 - Math.abs(i) * .4)], dir: [i * 1.4, 4.4, 1.6], spread: 1.1, n: 22, wide: 1.2 })), w.air, { fall: -1, life: 2.6, size: [1.6, 7], colors: ['#ffffff', '#fff6ea'], power: .3, soft: true })); w.light(x, y + 9 * k, z, 26, '#1d3f8a');
+  }
+  // Миксер взбивает крем: венчик крутится
+  function mixer(x, z, q) {
+    const k = clamp(q / 16, .6, 1.2), y = h(x, z) - .2, turn = -.7, red = ['#d9363a', '#ff7a66'], o = new Shape().add(block(17, 3, 34, 1.4), red, { at: [0, 0, -2] }).add(block(9, 24, 9, 2.4), red, { at: [0, 2, -13] }).add(ball(6.6, 20, 12), red, { at: [0, 27, -1], size: [1, .9, 2.5] }).add(cyl(6.05, 6.05, 1.5, 22), STEEL, { at: [0, 27, 5], turn: [PI / 2, 0, 0] }).add(ball(1.5, 12, 8), '#ffd23f', { at: [5.4, 27, -8] }).add(cyl(2.8, 2.4, 3, 16), STEEL, { at: [0, 20, 7] });
+    o.add(lathe([[0, 3], [4, 3], [4.6, 4], [8.4, 8], [9.6, 14], [9.8, 15.6], [9.2, 15.6], [8.8, 13], [0, 13]], 28), (a, b, c) => b > 12.6 && b < 13.5 ? C('#fff3dc') : steel(a, b, c), { at: [0, 0, 7] }); for (let i = 0; i < 11; i++) { const a = i * 2.4, r = 2.6 + i * .48; o.add(ball(1.9, 10, 7), ['#ffdfe8', '#ffffff'], { at: [Math.sin(a) * r, 13, 7 + Math.cos(a) * r], size: [1, .7, 1] }); }
+    if (!w.set(o, x, z, { r: 16 * k, size: k, turn, shade: 19 * k, force: true })) return; const s = new Shape(); for (let i = 0; i < 4; i++) s.add(pipe([[0, 0, 0], [2, -2, 0], [3.4, -6, 0], [2.4, -9.4, 0], [0, -10.4, 0], [-2.4, -9.4, 0], [-3.4, -6, 0], [-2, -2, 0], [0, 0, 0]], .2, 28, 5), STEEL, { turn: [0, i * PI / 4, 0] }); s.add(cyl(.9, .9, 3, 10), STEEL, { at: [0, -1, 0] });
+    const m = w.own(new T.Mesh(s.geometry(), w.solid), t => { m.rotation.y = t * (w.calm ? 1.5 : 7); const a = t * (w.calm ? .4 : 1.6), u = Math.sin(a) * 3.2, v = 7 + Math.cos(a) * 3.2; m.position.set(x + (Math.cos(turn) * u + Math.sin(turn) * v) * k, y + 21 * k, z + (-Math.sin(turn) * u + Math.cos(turn) * v) * k); }); m.scale.setScalar(k); m.name = 'whisk';
+  }
+  // Тостер: раз в несколько секунд выстреливает хлебом
+  function toaster(x, z) {
+    const y = h(x, z), turn = PI / 2, o = new Shape().add(block(26, 17, 15, 3), (a, b, c) => blend('#e8a92a', '#ffe07a', clamp(b / 17 + Math.sin(c * .4) * .1)), { at: [0, 1.4, 0] }).add(block(27, 2.4, 16, 1), ['#4a4658', '#6f6a82']).add(cube(27.2, 1, 15.4), '#ffffff', { at: [0, 6, 0] }); for (const c of [-3.4, 3.4]) o.add(cube(19, .3, 3.2), '#3a3040', { at: [0, 18.45, c] }); o.add(cube(1.4, 6, 2.2), '#4a4658', { at: [13.8, 11, 0] }).add(cube(2, 1.4, 3.6), '#ff5a4a', { at: [14.6, 12.5, 0] }).add(cyl(1.7, 1.5, 1, 16), '#ffffff', { at: [6, 4.8, 7.6], turn: [PI / 2, 0, 0] });
+    for (const a of [-4.4, 1]) o.add(ball(1.5, 12, 8), '#ffffff', { at: [a - 2, 11, 7.4], size: [1, 1.2, .4] }).add(ball(.75, 9, 7), '#231a20', { at: [a - 1.8, 11, 7.9], size: [1, 1.2, .4] }); o.add(ring(2, .32, 6, 12, PI), '#8a3a20', { at: [-3.7, 8.4, 7.6], turn: [0, 0, PI] }); if (!w.set(o, x, z, { r: 13, turn, shade: 17, force: true })) return;
+    const bread = toast().geometry(); [-3.4, 3.4].forEach((c, i) => { const m = w.own(new T.Mesh(bread, w.solid), t => { const p = (t * (w.calm ? .5 : 1) + i * .22) % 5, a = p < 1.5 ? 4 * (p / 1.5) * (1 - p / 1.5) : 0, back = p < 1.5 ? 1 : p < 3.4 ? 1 : 1 - smooth(p, 3.4, 4) * .75 * smooth(5, p, p + .4); m.position.set(x + Math.sin(turn) * c, y + 10 + 4 * back + a * 15, z + Math.cos(turn) * c); m.rotation.set(0, turn, a * (i ? -.5 : .5)); }); m.name = 'toast'; });
+  }
+  // Пакет молока опрокинулся на книги, молоко льётся в лужу
+  function spill(x, z) {
+    const y = h(x, z), turn = -PI / 2 + .35, o = new Shape(); o.shape(books(), { size: [.8, .9, .9] }).shape(carton(), { at: [-12.5, 23.5, 0], turn: [0, 0, -PI / 2 - .16], size: .8 }); if (!w.set(o, x, z, { r: 18, turn: turn - PI / 2, shade: 22, force: true, sink: .3 })) return; const d = [Math.cos(-(turn - PI / 2)), Math.sin(-(turn - PI / 2))], at = (u, v, up) => [x + d[0] * u - d[1] * v, up, z + d[1] * u + d[0] * v];
+    const g = new T.PlaneGeometry(1, 1, 8, 24), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = .5 - p.getY(i), s = p.getX(i), W = 4.6 - t * 1.1, u = 15.4 + 6 * t ** .6, up = y + 21.5 - t * 21.5; p.setXYZ(i, ...at(u + (1 - 4 * s * s) * 1.2, s * W, up)); } g.computeVertexNormals(); w.own(flow(g, w.air, { low: '#e6ecf6', high: '#ffffff', foam: '#ffffff', speed: 9, scale: [4, 21], edge: .06 }));
+    const pool = new Shape(); for (const [u, v, r] of [[24, 0, 8], [31, 4, 5.6], [29, -5, 5], [36, 0, 3.4]]) pool.add(ball(r, 22, 6), ['#dfe6f4', '#ffffff'], { at: at(u, v, h(...at(u, v, 0).filter((_, i) => i !== 1)) + .05), size: [1, .07, 1] }); for (const [u, v] of [[24, 0], [31, 4], [29, -5]]) { const q = at(u, v, 0); if (w.near(q[0], q[2]) < track.edge + 6) return; } land.put(pool, { by: [x, z] });
+    w.own(jets([{ at: at(21.8, 0, y + .8), dir: [0, 5, 0], spread: 3.4, n: 60, wide: 1.6 }], w.air, { fall: 11, life: .9, size: [.5, .3], colors: ['#ffffff', '#eef4ff'], power: .95 }));
+  }
+  // Муравьи тащат сахар вокруг торта
+  function ants() {
+    const bug = new Shape(), b = ['#5a2a2a', '#a8564a']; for (const [X, r] of [[-1.15, .72], [0, .5], [1, .62]]) bug.add(ball(r, 9, 7), b, { at: [0, .85, X], size: [1, .92, 1.1] }); for (const s of [-1, 1]) { for (const l of [-.6, 0, .6]) bug.add(pipe([[0, .8, l * .5], [s * .9, 1.15, l], [s * 1.35, 0, l * 1.5]], .07, 5, 4), b); bug.add(ball(.17, 6, 5), '#ffffff', { at: [s * .3, 1.12, 1.45] }).add(pipe([[s * .2, 1.3, 1.3], [s * .5, 2, 1.8]], .05, 3, 4), b); } bug.add(block(1.5, 1.4, 1.5, .18), ['#e3deec', '#ffffff'], { at: [0, 1.55, -.3] });
+    const g = bug.geometry(), n = 26, all = w.own(new T.InstancedMesh(g, w.solid, n), t => { for (let i = 0; i < n; i++) { const a = (i / n + t * (w.calm ? .004 : .012)) * TAU, r = 1 + .1 * Math.sin(a * 3), X = 40 + Math.sin(a) * 17 * r, Z = -20 + Math.cos(a) * 19 * r; o.position.set(X, h(X, Z) + Math.abs(Math.sin(t * 9 + i)) * .12, Z); o.rotation.set(0, a + PI / 2, 0); o.scale.setScalar(1.15); o.updateMatrix(); all.setMatrixAt(i, o.matrix); } all.instanceMatrix.needsUpdate = true; }), o = new T.Object3D(); all.name = 'ants'; all.frustumCulled = false;
+  }
+  // Солнце из окна косыми лучами
+  for (const [X, r] of [[56, 24], [112, 24]]) w.own(beam([X, 118, -296], [X + 40, -10, 20], [r, r * 1.9], '#ffdf9a', .3));
 
   // Срезки и макаронина
   const [chop, bake] = track.lanes.slice(1), on = (b, t, d = 0, up = 0) => track.place(b.s + b.len * t, d, up, {}, b.i), claim = (p, r) => w.taken.push({ x: p.x, z: p.z, r }), over = (o, b, t, d) => { const p = on(b, t); land.put(o, { x: p.x, y: p.y, z: p.z, turn: -p.a }); for (const k of [-1, 1]) { claim(on(b, t, k * d), 3); w.spot({ ...on(b, t, k * d), r: 5 }); } };
@@ -242,5 +295,5 @@ let p = big(teapot(), 40, -74, { r: 18, turn: -.5, size: 1.3 }); if (p) puff(p.x
   const clock = new Shape().add(cyl(26, 26, 4, 32), '#d9363a', { turn: [PI / 2, 0, 0] }).add(cyl(22, 22, 1, 32), '#fffaf0', { at: [0, 0, 4], turn: [PI / 2, 0, 0] }).add(cube(2.4, 15, 1), '#3b3340', { at: [4.5, 5, 6], turn: [0, 0, -.75] }).add(cube(1.8, 19, 1), '#3b3340', { at: [-3, 8, 6], turn: [0, 0, .35] }).add(ball(2, 8, 6), '#ffd23f', { at: [0, 0, 6] }); for (let i = 0; i < 12; i++) clock.add(cube(1.6, 4, 1), '#3b3340', { at: [Math.sin(i / 12 * TAU) * 18.5, Math.cos(i / 12 * TAU) * 18.5, 5.4], turn: [0, 0, -i / 12 * TAU] }); room.shape(clock, { at: [mx + 10, 146, d - 3], turn: [0, PI, 0] }).shape(clock, { at: [222, 122, c + 3] });
   land.put(room, { by: [mx, mz] });
   const lamp = new Shape().add(cyl(.8, .8, 80, 6), '#7a4327', { at: [0, 28, 0] }).add(cyl(34, 9, 26, 28, true), ['#ffb52e', '#ff7a4a']).add(cyl(9, 3, 5, 16), '#7a4327', { at: [0, 25, 0] }); const under = new Shape(), g = cyl(33.4, 8.6, 25.6, 28, true); for (let i = 0, q = g.index.array; i < q.length; i += 3) [q[i], q[i + 1]] = [q[i + 1], q[i]]; under.add(g, ['#fff0b8', '#ffd98a']).add(ball(8, 14, 10), '#fffbe0', { at: [0, 7, 0] });
-  for (const [x, z] of [[125, -56], [130, 104]]) { glow.put(lamp, { x, y: 84, z }); glow.put(under, { x, y: 84, z }); w.light(x, 90, z, 58, '#6b4a1c'); }
+  for (const [x, z] of [[125, -56], [130, 104]]) { glow.put(lamp, { x, y: 84, z }); glow.put(under, { x, y: 84, z }); w.light(x, 90, z, 58, '#6b4a1c'); w.own(beam([x, 88, z], [x, 6, z], [26, 62], '#ffd58a', .22)); }
 }

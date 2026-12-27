@@ -1,7 +1,8 @@
-// Вещи на дороге: банки варенья с предметом внутри, лужи киселя, помидоры, пчёлы, тучи с дождём, магнит с лучом. Всё копиями: один вид вещи один вызов.
+// Вещи на дороге: банки варенья с предметом внутри, лужи киселя, летящие хот-доги, пчёлы, тучи с дождём, магнит с лучом. Всё копиями: один вид вещи один вызов.
 import * as THREE from './lib/three.js';
 import { PI, clamp, mix, ball, tube, box, donut, vase, hose, hull, put, join, toy } from './drivers.js';
 import { blob } from './kart.js';
+import { hotdogShape } from './snacks.js';
 
 const INK = '#1b1626', WHITE = '#fffdf6', p = put;
 const eyes = (x, y, z, r, tilt = 0) => [-1, 1].flatMap(s => [p(ball(12, 8), { at: [s * x, y, z], size: [r, r * 1.2, r * .6], paint: WHITE }), p(ball(8, 6), { at: [s * x * .9, y, z - r * .45], size: [r * .55, r * .65, r * .3], paint: INK }),
@@ -39,12 +40,6 @@ function globShape() {
   return join([p(vase([[0, -.62], [.42, -.5], [.6, -.12], [.5, .28], [.26, .72], [0, 1.15]], 20, 14).rotateX(PI / 2), { paint: (x, y) => new THREE.Color('#c9184f').lerp(new THREE.Color('#ff5f8d'), clamp(y + .55)) }), [[.42, .3, .1, .16], [-.46, .2, .2, .13], [.1, -.5, -.05, .14]].map(([x, y, z, r]) => p(ball(10, 7), { at: [x, y, z], size: r, paint: '#ff86ab' })),
     p(ball(10, 7), { at: [-.18, .5, -.12], size: [.13, .08, .13], paint: '#8d0f38' }), p(ball(10, 7), { at: [.3, .1, .44], size: [.08, .13, .13], paint: '#8d0f38' })]);
 }
-function tomatoShape() {
-  const g = ball(24, 14), q = g.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), side = Math.hypot(x, z), k = 1 + .045 * Math.cos(Math.atan2(x, z) * 6) * side; q.setXYZ(i, x * k, y * .84 - .22 * Math.max(0, 1 - side * 1.8) * Math.sign(y), z * k); } g.computeVertexNormals();
-  return join([p(g, { size: .6, paint: '#f2341f' }), Array.from({ length: 5 }, (_, i) => p(ball(8, 5), { at: [Math.sin(i * 1.257) * .2, .47, Math.cos(i * 1.257) * .2], turn: [.35, i * 1.257, 0, 'YXZ'], size: [.075, .035, .22], paint: '#3fa53c' })), p(tube(.05, .2, 8), { at: [0, .52, 0], turn: [.2, 0, .2], paint: '#2f7d32' }),
-    // злое лицо спереди и такое же сзади: катится, видно всегда
-    [0, PI].map(a => [...eyes(.2, .1, -.53, .13, .42), p(donut(.1, .025, 10, 5, 2.2), { at: [0, -.26, -.5], turn: [.35, 0, PI / 2 - 1.1], paint: INK })].map(d => d.rotateY(a)))]);
-}
 function beeShape() {
   const stripe = (x, y, z) => Math.abs((z + 5.16) % .32) < .15 ? '#33253a' : '#ffc51f', legs = [-1, 1].flatMap(s => [-.12, .08, .26].map(z => p(hose([[s * .15, -.28, z], [s * .22, -.42, z + .03], [s * .16, -.5, z + .08]], .025, 4, 4), { paint: INK })));
   const wings = [-1, 1].map(s => p(ball(14, 8), { at: [s * .5, .42, .06], turn: [0, s * .3, s * .3], size: [.44, .035, .24], paint: '#e9fbff' })), body = [p(ball(24, 22), { at: [0, 0, .1], size: [.4, .38, .52], paint: stripe }), p(ball(16, 12), { at: [0, .06, -.42], size: [.31, .3, .26], paint: '#ffc51f' }), p(new THREE.ConeGeometry(.08, .28, 8), { at: [0, 0, .74], turn: [PI / 2, 0, 0], paint: INK }),
@@ -75,7 +70,7 @@ export class Things {
     const wings = toy(), was = wings.onBeforeCompile; wings.onBeforeCompile = s => { was(s); s.uniforms.now = now; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float flap; uniform float now;').replace('#include <begin_vertex>', 'vec3 transformed=position; transformed.y+=abs(flap)*(abs(position.x)-.1)*sin(now*70.)*.75;'); }; wings.customProgramCacheKey = () => 'vzhuh-bee';
     const jelly = toy({}, null, 3), old = jelly.onBeforeCompile; jelly.onBeforeCompile = s => { old(s); s.uniforms.now = now; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float now;').replace('#include <begin_vertex>', 'vec3 transformed=position*vec3(1.,1.+.25*sin(now*4.+position.x*3.+position.z*2.),1.);'); }; jelly.customProgramCacheKey = () => 'vzhuh-jelly';
     const make = (g, m, count, order = 0) => { const mesh = new THREE.InstancedMesh(g, m, count); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.renderOrder = order; mesh.count = 0; mesh.visible = false; this.group.add(mesh); return mesh; };
-    this.jars = make(jarShape(), jarSkin(), n); this.kisel = make(kiselShape(), jelly, MAX.thing); this.globs = make(globShape(), jelly, MAX.wet); this.landed = new Map(); this.tomatoes = make(tomatoShape(), skin, MAX.thing); this.bees = make(beeShape(), wings, MAX.thing); this.clouds = make(cloudShape(), skin, 16); this.magnets = make(magnetShape(), skin, MAX.wet);
+    this.jars = make(jarShape(), jarSkin(), n); this.kisel = make(kiselShape(), jelly, MAX.thing); this.globs = make(globShape(), jelly, MAX.wet); this.landed = new Map(); this.hotdogs = make(hotdogShape(), toy({ side: THREE.DoubleSide, emissive: '#3a1c08' }), MAX.thing); this.bees = make(beeShape(), wings, MAX.thing); this.clouds = make(cloudShape(), skin, 16); this.magnets = make(magnetShape(), skin, MAX.wet);
     const flat = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2); this.shadows = make(flat, new THREE.MeshBasicMaterial({ map: blob(), color: '#14122a', transparent: true, opacity: .42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), n + MAX.thing * 2, 1);
     // Сияние вокруг банки: плоскость лицом к камере, лучи медленно крутятся
     this.halos = make(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { now }, vertexShader: `varying vec2 v; varying vec3 tone;
@@ -99,7 +94,7 @@ export class Things {
     for (const m of [jelly]) { m.polygonOffset = true; m.polygonOffsetFactor = -2; }
     this.shown = new Float32Array(n).fill(1); this.shade = 0; this.p = {}; this.q = {}; this.wet = new Float32Array(16);
     track.boxes.forEach((_, i) => { this.jars.setColorAt(i, JAM[i % 4]); this.halos.setColorAt(i, GLOW[i % 4]); });
-    this.all = [this.jars, this.kisel, this.globs, this.tomatoes, this.bees, this.clouds, this.magnets, this.shadows, this.halos, this.rain];
+    this.all = [this.jars, this.kisel, this.globs, this.hotdogs, this.bees, this.clouds, this.magnets, this.shadows, this.halos, this.rain];
   }
   own(i) { for (const m of this.veiled) m.stencilRef = i < 0 ? 255 : i + 1; }
   // Тень на полотне: только если под вещью есть дорога
@@ -127,7 +122,8 @@ export class Things {
         if (up > .2) { this.landed.set(o.id, { time, up }); if (this.globs.count < MAX.wet) { const tip = was && dt ? clamp((up - was.up) * .9 / dt / 14, -.8, .8) : 0, q = this.calm ? 0 : Math.sin(time * 22) * .09; this.#set(this.globs, this.globs.count++, at, at.up + .5, tip, 0, 0, 1 + q, 1 - q, 1.05); this.#dark(at, 1.7 / (1 + up * .2)); } }
         else if (this.kisel.count < MAX.thing) { const n = was ? .15 + .85 * back(clamp((time - was.time) / .3)) : k; this.#set(this.kisel, this.kisel.count++, at, at.ramp + .01, Math.atan(at.slope), o.id * 2.1, 0, n, .4 + .6 * n, n); }
       }
-      if (o.kind === 'tomato' && this.tomatoes.count < MAX.thing) { this.#set(this.tomatoes, this.tomatoes.count++, at, Math.max(at.up, at.ramp) + .56, -(o.age ?? time) * 15, 0, 0, k); this.#dark(at, 1.5); }
+      // Хот-дог вертится плашмя, как бумеранг, и покачивается: видно и булку, и гору морковки
+      if (o.kind === 'tomato' && this.hotdogs.count < MAX.thing) { const t = o.age ?? time; this.#set(this.hotdogs, this.hotdogs.count++, at, Math.max(at.up, at.ramp) + .8, .3, t * (this.calm ? 3 : 7) * (o.id % 2 ? 1 : -1), 0, k * 1.3); this.#dark(at, 2.4); }
       if (o.kind === 'bee' && this.bees.count < MAX.thing) { const y = Math.max(at.up, at.ramp + 1.05) + Math.sin(time * 9 + o.id) * .12; this.#set(this.bees, this.bees.count++, at, y, -.12, 0, Math.sin(time * 6 + o.id) * .18, k * 1.1); this.#dark(at, 1.1); }
       if (o.kind === 'cloud' && !(race.karts[o.target]?.wet > 0) && this.clouds.count < 16) { this.#set(this.clouds, this.clouds.count++, at, Math.max(at.up, at.ramp + 3.1), -.15, 0, Math.sin(time * 5) * .06, k); this.#dark(at, 2); }
     }
@@ -135,7 +131,7 @@ export class Things {
     race.karts.forEach((c, i) => {
       // Туча висит над тем, кого мочит, а потом тает
       const w = this.wet[i] = clamp(this.wet[i] + (c.wet > 0 ? dt * 5 : -dt * 3)); if (w > 0 && this.clouds.count < 16 && this.rain.count < MAX.wet) {
-        const at = this.#at(c.s, c.d, c.up || 0, p, c.lane || 0), y = at.up + (c.fly ? 4 : 3.3) + Math.sin(time * 3 + i) * .07; this.#set(this.clouds, this.clouds.count++, at, y, .1, 0, Math.sin(time * 4) * .05, w);
+        const at = this.#at(c.s, c.d, c.up || 0, p, c.lane || 0), y = at.up + (c.fly ? 4 : 3.3) + Math.sin(time * 3 + i) * .07; this.#set(this.clouds, this.clouds.count++, at, y, .1, 0, Math.sin(time * 4) * .05, w * (c.shake?.why === 'rain' ? 1 - .5 * c.shake.done / c.shake.need.length : 1)); // стучат по ней: тает с каждым ударом
         if (c.wet > 0) this.#set(this.rain, this.rain.count++, at, at.up, 0, 0, 0, 1, 2.9, 1);
       }
       const prey = race.karts[c.magnetTo]; if (!(c.magnet > 0) || !prey || beams >= MAX.wet) return;

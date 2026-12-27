@@ -1,6 +1,7 @@
 // «Парковка»: ночь у большого супермаркета. Мокрый асфальт, неон, тележки, машины-великаны, мойка и заправка прямо над дорогой.
 import { T, PI, TAU, C, blend, clamp, mix, smooth, noise, Shape, Land, picture, ball, cyl, cube, slab, block, brick, ring, lathe, pipe, cut, ribbon, steps } from './world-kit.js';
-import { TUBE, BEND } from './track.js';
+import { CORE as TUBE, BEND } from './track.js';
+import { beam, wet } from './light.js';
 
 const X0 = -130, X1 = 390, Z0 = -300, Z1 = 270, LAMP = 46, tone = new T.Color();
 const RED = '#ff3d58', BLUE = '#2f7dff', YELLOW = '#ffd02e', MINT = '#2fe0b0', PINK = '#ff5ac0', DARK = '#2a2752', STEEL = ['#8f97c8', '#eef1ff'];
@@ -124,7 +125,7 @@ const pools = []; // { x, z, r, c }: пятна света и на дороге,
 const shine = (x, z, out, power = 1) => { for (const o of pools) { const q = (o.x - x) ** 2 + (o.z - z) ** 2, r = o.r * o.r; if (q < r * 5) { const k = Math.exp(-q / r) * o.k * power; out.r += o.c.r * k; out.g += o.c.g * k; out.b += o.c.b * k; } } return out; };
 const lampAt = (track, i) => { const n = Math.round(track.length / LAMP), side = i % 2 ? 1 : -1; return { s: i * track.length / n + 14, side, n }; };
 const NEON = [[.13, 1, PINK], [.17, -1, YELLOW], [.21, -1, '#4f8bff'], [.255, -1, PINK], [.35, 1, '#5affa0'], [.615, 0, '#ff6a7a'], [.64, 0, '#ffd890'], [.752, 0, '#38d0ff'], [.893, 0, '#38d0ff'], [.05, 1, '#ff5a7a'], [.945, 1, '#4f8bff']];
-const spot = { x: 0, z: 0 };
+const spot = { x: 0, z: 0 }, WHEEL = { x: 196, z: -118 };
 /* ---------- срезки: склад. труба: автомойка ---------- */
 const WASH = ['#38c8ff', '#ff6ac4', '#ffd84a'];
 function pallet() { const o = new Shape(), w = ['#8a6a50', '#b8957a']; for (const z of [-.75, 0, .75]) o.add(slab(.62, .5, .3), '#7a5c46', { at: [0, 0, z] }); for (const y of [.5, .8]) o.add(slab(.7, .22, 2.3), y > .6 ? w[1] : w[0], { at: [0, y, 0] }); return o; }
@@ -140,6 +141,9 @@ function bristle(R) { // воротник: круглая щётка
 }
 const theme = {
   quiet: .3,
+  look: { shade: .3, rim: ['#8fa4ff', .5], haze: ['#c86ad8', .35], glow: { cut: .8, power: .5 }, grade: { sat: 1.12, tone: [1, .99, 1.03], deep: .2, edge: .26 } },
+  drift: { n: 260, box: 44, size: [.16, .3], colors: ['#bcd0ff', '#ffd0f0', '#ffffff'], speed: [1.2, -17, .8], sway: 0, shape: 'rain', power: .3 }, // моросит
+  belt: ['#1b2050', '#ff5ac0'], // траволатор
   cut: { low: '#436571', high: '#4c717c', side: '#6d8398',
     draw(c, { half, edge, tile, rnd }) { // крашеный бетон склада, по краям косая разметка
       c.fillStyle = '#6d8398'; c.fillRect(-edge, 0, edge * 2, tile); for (let i = 0; i < 4; i++) for (const k of [-1, 0]) { c.fillStyle = ['#44666f', '#496c76', '#40616b', '#4b6e79'][(i * 3 - k) % 4]; c.fillRect(k * half, i * tile / 4, half + .01, tile / 4 + .01); } c.fillStyle = 'rgba(16,30,48,.4)'; c.fillRect(-.05, 0, .1, tile); for (let i = 0; i < 4; i++) c.fillRect(-half, i * tile / 4 - .05, half * 2, .1);
@@ -148,14 +152,19 @@ const theme = {
       c.globalAlpha = .55; c.fillStyle = '#ffd84a'; for (const q of [1.6, 8.1]) { c.beginPath(); for (const [x, y] of [[-1.5, 0], [0, 1.6], [1.5, 0], [1.5, 1.1], [0, 2.7], [-1.5, 1.1]]) c.lineTo(x, y + q); c.fill(); } c.globalAlpha = 1; },
     get curb() { return { step: 2.4, wide: .7, pieces: [pallet()] }; }, get nose() { return new Shape().shape(cone(), { size: .82 }); },
     gate: p => { const o = new Shape(); for (const k of [-1, 1]) { o.add(slab(1.1, 11.4, 1.1), ['#5f74c8', '#a9b8f0'], { at: [k * p, -.4, 0] }); for (let i = 0; i < 4; i++) o.add(slab(1.16, .9, 1.16), i % 2 ? '#26235a' : '#ffd84a', { at: [k * p, .3 + i * .9, 0] }); o.add(ball(.6, 9, 6), '#ffb84a', { at: [k * p, 11.5, 0] }); } o.add(cube(p * 2, 3.3, .4), '#0c6a3c', { at: [0, 8.3, 0] }); for (let i = 0; i < 6; i++) o.add(cube(p * 2 + .8, .28, .9), i % 2 ? '#a9b8f0' : '#8494dc', { at: [0, 10.2 + i * .28, 0] }); return o; } }, // поднятые рольставни
-  tube: { low: '#4c68ac', high: '#93b4e6', ring: '#e2f2ff', line: '#86a6dc', glass: '#d8f4ff', out: ['#2a6fd8', '#dcecff'], rib: '#ffd84a', arch: portal(17), gate: bristle },
+  tube: { skin: 'float fo=n2(vec2(p.x*14.,p.y*.55-time_*1.5))*.65+n2(vec2(p.x*34.,p.y*1.3-time_*2.4))*.35,fk=smoothstep(.56,.72,fo)*smoothstep(.08,.3,u);vec3 fi=.5+.5*cos(6.28*(vec3(0.,.33,.67)+p.x*2.+p.y*.02+fo));c=mix(c,mix(vec3(.75,.88,1.),fi,.3),fk*.62);', // мыльная пена с радужной плёнкой
+    low: '#4c68ac', high: '#93b4e6', ring: '#e2f2ff', line: '#86a6dc', glass: '#d8f4ff', out: ['#2a6fd8', '#dcecff'], rib: '#ffd84a', arch: portal(17), gate: bristle },
   sky: { top: '#141a5c', mid: '#3b3aa0', low: '#8a55ae', sun: [-.42, .42, -.8], glow: '#ffe9c8' },
-  fog: ['#7450a8', 170, 760], light: { hemi: ['#d6d8ff', '#a08ede', 2.4], sun: ['#ffe9d8', 1.5, [.45, .8, .5]] }, shade: '#120e38', halo: .75,
+  fog: ['#6a489e', 170, 760], light: { hemi: ['#cdd2ff', '#8a78cc', 1.9], sun: ['#dfe2ff', 2, [-.5, .78, -.52]] }, shade: '#120e38', halo: .75,
   ground: { x0: X0, x1: X1, z0: Z0, z1: Z1, cell: 3.6, tile: 13, base: (x, z) => 1.2 + 1.2 * noise(x * .012 + 5, z * .012),
     paint(x, z, d) { const n = noise(x * .05, z * .05); tone.copy(C('#5c5f9e')).lerp(C('#7a7cc0'), smooth(n, .3, .8)).lerp(C('#474a86'), smooth(noise(x * .1 + 30, z * .1), .6, .85) * .6); return shine(x, z, tone); },
     map: () => picture(512, 512, (c, W, H) => { c.fillStyle = '#e4e6f6'; c.fillRect(0, 0, W, H); let a = 5; const r = () => (a = a * 16807 % 2147483647) / 2147483647;
       for (let i = 0; i < 30; i++) { const x = r() * W, y = r() * H, q = 14 + r() * 40; for (const ox of [-W, 0, W]) for (const oy of [-H, 0, H]) { c.fillStyle = i % 2 ? 'rgba(255,255,255,.35)' : 'rgba(130,140,205,.22)'; c.beginPath(); c.ellipse(x + ox, y + oy, q, q * .55, .4, 0, TAU); c.fill(); } } for (let i = 0; i < 1500; i++) { c.fillStyle = i % 3 ? 'rgba(110,116,180,.4)' : 'rgba(255,255,255,.75)'; c.fillRect(r() * W, r() * H, 2, 2); } }, true) },
   road: { ink: '#ffffff', dark: '#26235a', soft: .5,
+    get skin() { // фонари и неон отражаются в мокром асфальте
+      const t = this_track, n = lampAt(t, 0).n, list = Array.from({ length: n }, (_, i) => { const o = lampAt(t, i), p = t.place(o.s, o.side * (t.edge - 4.5)); return { x: p.x, y: p.y + 22, z: p.z, c: '#ffb050', k: 1.1 }; }); for (const [f, side, c] of NEON) { const p = t.place(f * t.length, side * (t.edge + 6)); list.push({ x: p.x, y: p.y + 13, z: p.z, c, k: 1.5 }); } list.push({ x: 20, y: 32, z: -230, c: '#7a8cff', k: 2.4 }, { x: 64, y: 32, z: -230, c: '#ffcf5a', k: 2 }, { x: WHEEL.x, y: 48, z: WHEEL.z, c: '#ff6ac8', k: 1.8 });
+      return wet(list, { sky: '#4a3a98', damp: .3, cover: .47, power: 1 });
+    },
     prepare(track) {
       pools.length = 0; const n = lampAt(track, 0).n; for (let i = 0; i < n; i++) { const o = lampAt(track, i), p = track.place(o.s, o.side * (track.edge - 5)); pools.push({ x: p.x, z: p.z, r: 12, k: .62, c: C('#ffb860') }); }
       for (const [f, side, c] of NEON) { const p = track.place(f * track.length, side * (track.edge + 3)); pools.push({ x: p.x, z: p.z, r: 17, k: .62, c: C(c) }); }
@@ -172,6 +181,7 @@ const theme = {
       c.fillStyle = '#ffd94a'; for (let i = 0; i < 4; i++) c.fillRect(-.2, (i + .25) * tile / 4, .4, tile / 8);
     } },
   curb: { step: 2.6, wide: .9, get pieces() { return [['#e8a80f', '#ffdf4a'], ['#332f6c', '#5c58a8']].map(([a, b]) => new Shape().add(brick(.9, 1.05, 2.6, .22), [a, b])); } },
+  spring: { base: '#2b3050', cap: '#e0187c', ink: '#ffec5a' },
   pad: { low: '#e0187c', high: '#ffec5a', rim: '#ffffff' }, ramp: { low: '#4a62a8', high: '#b9bfe0' },
   sign: { post: '#8f97c8', rim: '#ffffff', back: '#1f55f0', ink: '#ffe14a' },
   arch: { back: '#1a3cc0', edge: '#0c1a66', ink: '#ffe14a', check: ['#ffffff', '#26235a'],
@@ -263,6 +273,35 @@ function build(w) {
   /* ---------- щиты у дороги: видно, что впереди ---------- */
   const bill = (name, f, side, wide, tall, up, d = 8) => { const p = track.place(f * L, side * (edge + d)), t = -p.a - side * .35, y = h(p.x, p.z), ratio = SIGNS[name][3] / SIGNS[name][2], o = new Shape(); if (w.near(p.x, p.z) < edge + wide / 2 * .9 || w.blocks(p.x, p.z, 2, up + tall)) return; for (const k of [-1, 1]) o.add(cyl(.55, .55, up + wide * ratio, 7), STEEL, { at: [k * wide * .34, -.5, -.6] }); o.add(cube(wide + 1, wide * ratio + 1, .8), '#4a48a4', { at: [0, up + wide * ratio / 2, -.3] }); land.put(o, { x: p.x, y, z: p.z, turn: t }); boards.add(name, p.x + Math.sin(t) * .3, y + up + wide * ratio / 2, p.z + Math.cos(t) * .3, t, wide); w.taken.push({ x: p.x, z: p.z, r: wide * .45 }); w.light(p.x, y + up + 4, p.z, wide * .7, '#5a2050'); };
   bill('half', .128, 1, 13, 13, 5, 10); bill('hours', .158, -1, 26, 8, 8, 14); bill('fresh', .318, -1, 14, 14, 5, 10); bill('sale', .56, -1, 24, 7, 7, 13); bill('half', .7, -1, 13, 13, 5, 10); bill('hours', .915, 1, 26, 8, 7, 14); bill('fresh', .95, 1, 13, 13, 5, 10);
+
+  wheel(WHEEL.x, WHEEL.z); blimp(); searchlights(); dancers();
+  // Колесо обозрения с огнями: его видно с любого места круга
+  function wheel(x, z) {
+    const y = h(x, z), R = 36, H = 44, turn = 1.15, o = new Shape(), frame = new Shape(), bulbs = new Shape(), n = 12; for (const c of [-6, 6]) { for (const k of [-1, 1]) rod(o, [k * 20, -1, c], [0, H, c * .55], 2, ['#5a5fb8', '#b9c0ff']); o.add(cube(26, 1.2, 1.2), '#8a90d8', { at: [0, 16, c * .85] }); } o.add(cyl(2.4, 2.4, 12, 14).translate(0, -6, 0), YELLOW, { at: [0, H, 0], turn: [PI / 2, 0, 0] }).add(slab(48, 1.6, 20), ['#c01440', '#ff4a68'], { at: [0, 0, 0] });
+    if (!w.set(o, x, z, { r: 21, turn, shade: 30, force: true })) return; for (const c of [-3.6, 3.6]) { frame.add(ring(R, .55, 6, 48), '#c9d0ff', { at: [0, 0, c] }).add(ring(R * .62, .35, 5, 36), '#8a90d8', { at: [0, 0, c] }); for (let i = 0; i < n; i++) { const a = i / n * TAU; rod(frame, [0, 0, c], [Math.cos(a) * R, Math.sin(a) * R, c], .5, '#9aa2ec'); } }
+    for (let i = 0; i < 72; i++) { const a = i / 72 * TAU; for (const c of [-4.3, 4.3]) bulbs.add(ball(.62, 6, 5), ['#ff5ac0', '#ffe05a', '#5ae8ff'][i % 3], { at: [Math.cos(a) * R, Math.sin(a) * R, c] }); } for (let i = 0; i < n; i++) { const a = i / n * TAU; for (let j = 2; j < 9; j++) for (const c of [-4.1, 4.1]) bulbs.add(ball(.42, 5, 4), j % 2 ? '#fff2b0' : '#ff8ad8', { at: [Math.cos(a) * R * j / 9, Math.sin(a) * R * j / 9, c] }); }
+    const hub = new T.Group(); hub.position.set(x, y + H, z); hub.rotation.y = turn; w.group.add(hub); const rim = new T.Mesh(frame.geometry(), w.solid), dots = new T.Mesh(bulbs.geometry(), new T.MeshBasicMaterial({ vertexColors: true })); rim.name = dots.name = 'wheel'; hub.add(rim, dots);
+    const pod = new Shape().add(lathe([[0, -7], [3, -6.6], [3.9, -4.6], [3.6, -3.4]], 14), ['#d8dcff', '#ffffff']).add(lathe([[4.4, -.6], [3.4, .6], [0, 1.4]], 14), '#ffffff').add(cyl(.2, .2, 6.6, 5), '#c9d0ff', { at: [0, -6, 0] }), pods = new T.InstancedMesh(pod.geometry(), w.solid, n), M = new T.Matrix4(); for (let i = 0; i < n; i++) pods.setColorAt(i, C([RED, YELLOW, '#5ae8ff', PINK, MINT, '#ff9a3a'][i % 6])); pods.name = 'pods'; pods.frustumCulled = false; hub.add(pods);
+    w.tick(t => { const a = t * (w.calm ? .03 : .11); rim.rotation.z = dots.rotation.z = a; for (let i = 0; i < n; i++) { const q = a + (i + .5) / n * TAU; M.makeTranslation(Math.cos(q) * R, Math.sin(q) * R - .5, 0); pods.setMatrixAt(i, M); } pods.instanceMatrix.needsUpdate = true; }); w.light(x, y + H, z, 60, '#4a1a5a');
+  }
+  // Дирижабль-хот-дог кружит над парковкой
+  function blimp() {
+    const o = new Shape().add(ball(8, 22, 14), ['#c9803a', '#ffcf8a'], { size: [.78, .72, 2.3] }).add(ball(5.2, 18, 12), ['#a83224', '#ff6a4a'], { at: [0, 3.6, 0], size: [.7, .8, 4] }).add(pipe(Array.from({ length: 17 }, (_, i) => [Math.sin(i * 1.7) * 2, 7.6 - Math.abs(i - 8) ** 2 * .045, (i - 8) * 2]), .75, 64, 7), '#ffd84a').add(block(4, 3, 9, 1), ['#3a48b0', '#8fa4ff'], { at: [0, -8.6, 0] }), g = new Shape(); for (const k of [-1, 1]) for (let i = 0; i < 4; i++) g.add(cube(.2, 1.2, 1.4), '#fff2a8', { at: [k * 2.05, -7, (i - 1.5) * 2] }); g.add(ball(.8, 8, 6), '#ff4a6a', { at: [0, -9.2, 0] }); for (const k of [-1, 1]) o.add(slab(.5, 7, 5), RED, { at: [k * 3, -1, -15], turn: [0, 0, -k * .8] });
+    const body = new T.Group(); body.add(new T.Mesh(o.geometry(), w.solid), new T.Mesh(g.geometry(), new T.MeshBasicMaterial({ vertexColors: true }))); body.scale.setScalar(1.5); w.group.add(body); for (const m of body.children) m.name = 'blimp'; w.tick(t => { const a = t * (w.calm ? .015 : .05) + 2.6; body.position.set(110 + Math.cos(a) * 130, 84 + Math.sin(t * .4) * 3, -30 + Math.sin(a) * 120); body.rotation.set(0, -a, Math.sin(t * .5) * .05); });
+  }
+  // Прожекторы на крыше супермаркета
+  function searchlights() { for (const [X, c, v] of [[-20, '#8fb4ff', 1], [104, '#ff9ade', -1]]) { const b = w.own(beam([X, 32, -262], [X, 260, -262], [2.5, 17], c, .5), t => { const q = (w.calm ? .3 : 1) * t * .22 * v; b.quaternion.setFromEuler(new T.Euler(PI + .34 + Math.sin(q) * .2, 0, Math.sin(q * 1.3 + X) * .42)); }); } }
+  // Надувные человечки машут руками
+  function dancers() {
+    const list = []; for (const [f, side] of [[.125, 1], [.27, -1], [.455, 1], [.53, -1], [.6, -1], [.66, 1], [.94, -1]]) for (const d of [5, 8, 11]) { const p = track.place(f * L, side * (edge + d)); if (w.near(p.x, p.z) > edge + 3 && !w.blocks(p.x, p.z, 2, 20) && w.set(new Shape().add(cyl(2, 1.6, 2, 14), ['#2a2752', '#5c58a8']), p.x, p.z, { r: 2.4, shade: 4 })) { list.push({ x: p.x, y: h(p.x, p.z) + 1.6, z: p.z, turn: facing(p.a, side) }); break; } } const n = list.length, S = 11; if (!n) return;
+    const seg = new T.InstancedMesh(cyl(1, .97, 1, 12, true), w.lam({ side: T.DoubleSide }), n * (S + 8)), hd = new Shape().add(ball(1.75, 16, 11), '#ffffff', { size: [1, 1.15, 1] }), faces = new Shape(); for (const k of [-1, 1]) faces.add(ball(.42, 8, 6), '#ffffff', { at: [k * .65, .45, 1.45] }).add(ball(.24, 7, 5), '#1c1838', { at: [k * .65, .45, 1.78] }); faces.add(ring(.7, .16, 5, 10, PI), '#1c1838', { at: [0, -.2, 1.62], turn: [0, 0, PI] });
+    const head = new T.InstancedMesh(hd.geometry(), w.solid, n), face = new T.InstancedMesh(faces.geometry(), w.solid, n), a = new T.Vector3(), b = new T.Vector3(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), s = new T.Vector3(), M = new T.Matrix4(), e = new T.Euler(), tint = ['#ff5a4a', '#ffd23f', '#38d8c0', '#ff6ac8', '#5a9aff', '#9adf4a', '#ff9a3a'];
+    list.forEach((o, i) => { for (let j = 0; j < S + 8; j++) seg.setColorAt(i * (S + 8) + j, C(tint[i % 7])); head.setColorAt(i, C(tint[i % 7])); }); for (const m of [seg, head, face]) { m.name = 'dancer'; m.frustumCulled = false; w.own(m); }
+    const put = (at, r) => { s.subVectors(b, a); const l = s.length(); q.setFromUnitVectors(up, s.divideScalar(l)); M.compose(a, q, s.set(r, l * 1.08, r)); seg.setMatrixAt(at, M); };
+    w.tick(time => { const t = w.calm ? time * .3 : time; list.forEach((o, i) => { const c = Math.cos(o.turn), k = Math.sin(o.turn), sway = u => [Math.sin(t * 2.3 + i * 2 - u * 2.6) * 3.4 * u * u, 15.5 * u - 1.2 * u * u * (1 + Math.sin(t * 4.6 + i)), Math.sin(t * 1.7 + i - u * 2) * 2 * u * u], at = ([X, Y, Z], v) => v.set(o.x + X * c + Z * k, o.y + Y, o.z - X * k + Z * c); let p = i * (S + 8);
+      for (let j = 0; j < S; j++) { at(sway(j / S), a); at(sway((j + 1) / S), b); put(p++, 1.5); } const [sx, sy, sz] = sway(.72); for (const g of [-1, 1]) for (let j = 0; j < 4; j++) { const arm = u => [sx + g * (1 + 6.4 * u), sy + Math.sin(t * 5.2 + g + i - u * 2.4) * 3.8 * u, sz]; at(arm(j / 4), a); at(arm((j + 1) / 4), b); put(p++, .62); }
+      at(sway(1), a); a.y += .9; q.setFromEuler(e.set(Math.sin(t * 1.7 + i) * .25, o.turn, -Math.cos(t * 2.3 + i * 2 - 2.6) * .35, 'YXZ')); M.compose(a, q, s.set(1, 1, 1)); head.setMatrixAt(i, M); face.setMatrixAt(i, M); }); for (const m of [seg, head, face]) m.instanceMatrix.needsUpdate = true; });
+  }
 
   /* ---------- вещи по местам ---------- */
   const carts = [cart(RED), cart(BLUE), cart(YELLOW), cart(MINT), cart(RED, 1), cart(YELLOW, 1)], [roof, tube] = shelter(), row = new Shape(), row2 = new Shape(); for (let i = 0; i < 4; i++) { row.shape(carts[0], { at: [0, 0, 5.8 - i * 3.6] }); row2.shape(carts[1], { at: [0, 0, 5.8 - i * 3.6] }); }

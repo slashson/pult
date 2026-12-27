@@ -1,6 +1,7 @@
 // «Орбита»: дорога из светящихся сот висит в космосе и петляет вокруг станции. Земли нет: внизу звёзды и планеты.
 import { T, PI, TAU, C, blend, clamp, mix, smooth, noise, Shape, ball, cyl, cube, slab, block, ring, lathe, pipe, cut } from './world-kit.js';
 import { overCut, chevrons } from './world-roofs.js';
+import { NOISE } from './light.js';
 
 const X0 = -130, X1 = 440, Z0 = -330, Z1 = 312, EDGE = 14, TEAL = '#38e8dc', DEEP = '#15285f', HOT = '#ff8a3c', STEEL = ['#8f9cc8', '#f4f7ff'];
 const hull = (x, y, z, t) => blend('#a9b6dc', '#ffffff', t);
@@ -85,11 +86,19 @@ function sleeve(R, long) { // звено туннеля станции: рёбр
 }
 
 const theme = {
+  look: { shade: .34, rim: ['#8fe8ff', .5], haze: ['#c86ae8', .25], glow: { cut: .86, power: .48 }, grade: { sat: 1.12, tone: [1, 1, 1.02], deep: .22, edge: .26 } },
   sky: { top: '#0d0b38', mid: '#1c1a63', low: '#0f2f6e', sun: [-.62, .34, -.55], glow: '#fff0c8', space: true, mist: ['#2f7fd8', '#b83fc0'] },
-  fog: ['#1c1f66', 260, 1150], light: { hemi: ['#d4e2ff', '#7a5cc8', 2.15], sun: ['#fff2dc', 1.9, [-.45, .75, .45]] }, shade: '#0d0b38', halo: .8, quiet: .3, ice: ['#7fd8ff', '#ffffff'], belt: ['#7d86d0', '#ffd08a'],
+  fog: ['#1c1f66', 260, 1150], light: { hemi: ['#d4e2ff', '#7a5cc8', 2.15], sun: ['#fff2dc', 1.9, [-.45, .75, .45]] }, shade: '#0d0b38', halo: .8, quiet: .3, ice: ['#58aee6', '#bfe6fb'], belt: ['#7d86d0', '#ffd08a'],
   under: [[-EDGE, -.02, '#2a4a9a'], [-EDGE - 3.1, -.03, '#2f58b0'], [-EDGE - 3.4, -.5, TEAL], [-EDGE - 2.6, -1.5, '#1b2c74'], [-6, -3.2, '#141f58'], [6, -3.2, '#141f58'], [EDGE + 2.6, -1.5, '#1b2c74'], [EDGE + 3.4, -.5, TEAL], [EDGE + 3.1, -.03, '#2f58b0'], [EDGE, -.02, '#2a4a9a']],
   ground: { x0: X0, x1: X1, z0: Z0, z1: Z1, cell: 6, tile: 10, base: () => 6, paint: () => C('#2a4a9a') }, // только высоты: по ним стоит то, что рядом
   road: { ink: '#eafcff', dark: '#1a1450', rhythm: .7, soft: .45,
+    // Дорога стеклянная: под ней туманность и звёзды в три слоя, вперёд уходят волны света, по кромке бегут огни
+    skin: `vec3 D=-V;float dn=max(-D.y,.16),F=pow(1.-max(V.y,0.),3.),in_=smoothstep(-.4,.5,side);vec2 g=at.xz+D.xz/dn*16.;float a=n2(g*.032+vec2(time*.02,3.)),b=n2(g*.05+vec2(9.,-time*.025));
+      vec3 deep=mix(vec3(.02,.03,.16),vec3(.05,.20,.52),smoothstep(.35,.8,a));deep=mix(deep,vec3(.36,.07,.42),smoothstep(.5,.85,b));
+      for(int i=0;i<3;i++){float z=5.+float(i)*7.;vec2 q=(at.xz+D.xz/dn*z)*(.62-float(i)*.13),e=floor(q);float h=h2(e+float(i)*17.);deep+=vec3(.8,.95,1.)*step(.9,h)*smoothstep(.13,.02,length(fract(q)-.5-(vec2(h2(e+3.),h2(e+7.))-.5)*.6))*(.55+.45*sin(time*1.4+h*400.))*smoothstep(90.,30.,length(cameraPosition-at));}
+      float cells=smoothstep(.36,.74,dot(c,vec3(.33)));c=mix(c,deep+c*.24,in_*(.84-.36*cells)*(1.-.5*F));
+      float wave=fract(way.y/52.-time*.42);c+=vec3(.03,.20,.27)*smoothstep(.0,.55,wave)*smoothstep(1.,.93,wave)*in_*(.25+.9*cells);
+      float run=fract(way.y/13.-time*1.2),ln=smoothstep(.55,.2,abs(side-.2));c+=vec3(.25,.95,.9)*ln*smoothstep(0.,.1,run)*smoothstep(.5,.12,run)*.8;`,
     draw(c, { edge, half, tile, rnd }) {
       c.fillStyle = '#4a5fae'; c.fillRect(-edge, 0, edge * 2, tile); for (const k of [-1, 1]) for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? 'rgba(120,190,255,.2)' : 'rgba(10,14,60,.22)'; const y = i / 16 * tile; c.fillRect(k > 0 ? half : -edge, y, edge - half, tile / 16); }
       const g = c.createLinearGradient(-half, 0, half, 0); for (const [t, v] of [[0, '#7fb6cc'], [.25, '#8aa4d6'], [.5, '#8f9fd8'], [.75, '#8aa4d6'], [1, '#7fb6cc']]) g.addColorStop(t, v); c.fillStyle = g; c.fillRect(-half, 0, half * 2, tile);
@@ -102,16 +111,19 @@ const theme = {
     } },
   // Срезка: хребет огромного спутника, под колёсами светлые солнечные ячейки
   cut: { edge: '#ffb84a', side: '#6a78c4', sign: { back: '#d9502a' },
-    draw(c, { half, edge, tile, rnd }) { c.fillStyle = '#6270bc'; c.fillRect(-edge, 0, edge * 2, tile); const n = 4, m = 6, w = half * 2 / n, h = tile / m; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const x = -half + i * w, y = j * h; c.fillStyle = ['#b3c1ec', '#a9b8e6', '#bcc9f0'][Math.floor(rnd() * 3)]; c.fillRect(x, y, w, h); c.fillStyle = 'rgba(255,255,255,.35)'; for (let q = 1; q < 4; q++) c.fillRect(x, y + q * h / 4 - .02, w, .04); c.fillStyle = 'rgba(80,96,180,.5)'; c.fillRect(x - .06, y, .12, h); c.fillRect(x, y - .06, w, .12); }
+    draw(c, { half, edge, tile, rnd }) { c.fillStyle = '#6270bc'; c.fillRect(-edge, 0, edge * 2, tile); const n = 4, m = 6, w = half * 2 / n, h = tile / m; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const x = -half + i * w, y = j * h; c.fillStyle = ['#8e9fda', '#8596d2', '#98a8e0'][Math.floor(rnd() * 3)]; c.fillRect(x, y, w, h); c.fillStyle = 'rgba(255,255,255,.35)'; for (let q = 1; q < 4; q++) c.fillRect(x, y + q * h / 4 - .02, w, .04); c.fillStyle = 'rgba(80,96,180,.5)'; c.fillRect(x - .06, y, .12, h); c.fillRect(x, y - .06, w, .12); }
       for (const k of [-1, 1]) { c.fillStyle = '#ff8a3c'; c.fillRect(k * (half - .25) - .25, 0, .5, tile); c.fillStyle = '#ffffff'; for (let i = 0; i < 8; i++) c.fillRect(k * (half - .25) - .25, i * tile / 8, .5, tile / 22); } chevrons(c, '#4a3fc0', .5); },
     curb: { step: 2.1, wide: .7, get pieces() { return [['#38b8c8', '#a8fff4'], ['#c4d0f2', '#ffffff']].map(p => new Shape().add(block(.72, 1.05, 2, .22), p)); } },
     get nose() { return new Shape().add(cyl(1.1, 1.15, 1.7, 14), (x, y, z) => Math.round(Math.atan2(x, z) / PI * 4 + 8) % 2 ? C('#ffffff') : C(HOT)).add(cyl(1.15, 1.15, .3, 14), '#66739f', { at: [0, 1.6, 0] }).add(ball(.85, 12, 8), [TEAL, '#eaffff'], { at: [0, 1.9, 0] }); },
     gate: p => { const o = new Shape().add(cube(p * 2, 3.3, .4), '#3a1450', { at: [0, 8.3, 0] }); for (const k of [-1, 1]) o.add(slab(1.1, 10.6, 1.1), ['#8f9cc8', '#ffffff'], { at: [k * (p + .1), -.4, 0] }).add(cube(1.3, .5, 1.3), HOT, { at: [k * (p + .1), 2, 0] }).add(cube(1.3, .5, 1.3), HOT, { at: [k * (p + .1), 5.6, 0] }).add(ball(.75, 10, 7), [TEAL, '#eaffff'], { at: [k * (p + .1), 10.6, 0] }); return o; } },
-  // Труба: коридор станции, белые стены, окна в космос
-  tube: { low: '#8795d2', high: '#e6ebfb', ring: '#ff9a4e', line: '#ffffff', ink: '#ffffff', glass: '#a8dcff', out: ['#8f9cc8', '#f4f7ff'], rib: '#ffc09a' },
+  // Труба: прыжок через гиперпространство, по стенам летят звёзды, под колёсами спокойно
+  tube: { skin: `float up_=smoothstep(.1,.34,u);vec3 hue=mix(vec3(.10,.55,1.),vec3(.85,.16,.85),.5+.5*sin(p.y*.05+p.x*3.14-time_*.5));c=mix(c,hue*.34,up_*.75*(.55+.45*n2(vec2(p.x*7.,p.y*.05-time_*1.1))));
+      for(int i=0;i<2;i++){float n=46.+float(i)*34.,co=floor(p.x*n),h=h2(vec2(co,float(i)*9.+2.)),r=fract(p.y/(34.+30.*h)-time_*(1.1+h)+h*7.),w_=abs(fract(p.x*n)-.5);c+=mix(vec3(.35,.85,1.),vec3(1.,.75,1.),h)*step(.6,h)*smoothstep(0.,.55,r)*smoothstep(1.,.94,r)*smoothstep(.34,.08,w_)*up_*(.3+.4*h);}`,
+    low: '#4a55a8', high: '#5a48b8', ring: '#7ff4ee', line: '#8fa4f0', ink: '#ffffff', glass: '#a8dcff', out: ['#8f9cc8', '#f4f7ff'], rib: '#ffc09a' },
   gorge: { floor: null }, ring: { trail: '#ffe9a0' }, landing: { low: '#a3aee4', high: '#ffd86a' },
   curb: { step: 2.4, wide: 1, get pieces() { return [[HOT, '#ffc08a'], ['#dfe8ff', '#ffffff']].map(([a, b]) => new Shape().add(block(1, 1.15, 2.3, .3), (x, y, z, t) => blend(a, b, t))); } },
-  pad: { low: '#e8327a', high: '#fff3a0', rim: '#ffffff' }, ramp: { low: '#ffae7c', high: '#ffffff' },
+  spring: { base: '#e8327a', cap: '#38c8dc', ink: '#ffffff' },
+  pad: { low: '#e8327a', high: '#fff3a0', rim: '#ffffff' }, ramp: { low: '#f08a52', high: '#ffd9ae' },
   sign: { post: '#8f9cc8', rim: '#ffffff', back: '#5a2fc0', ink: '#ffd23f', foot: new Shape().add(lathe([[0, -1.8], [1.1, -1.5], [2.5, -.7], [2.7, -.2], [0, .1]], 14), ['#5a6aa8', '#dfe7ff']) },
   arch: { back: '#5a2fc0', edge: '#1a1450', ink: '#ffffff', check: ['#ffffff', '#1a1450'],
     post: () => new Shape().shape(rocket(HOT), { size: [.5, .72, .5] }),
@@ -139,8 +151,34 @@ function build(w) {
   { const k = 1 / Math.hypot(.45, .75, .45); for (let i = 49 * 31 * 3; i < sky.n.length; i += 3) { sky.n[i] = -.45 * k; sky.n[i + 1] = .75 * k; sky.n[i + 2] = .45 * k; } } // кольца светлые с обеих сторон
   planet(330, -330, 640, 300, (x, y, z) => { const n = noise(x * .016 + 5, z * .016 + y * .02 + 8) * .7 + noise(x * .05, y * .05 + z * .03) * .3; return n > .56 ? blend('#3fae6a', '#a8e07a', (n - .56) * 5) : n > .3 ? blend('#1f6fd8', '#4fc4f0', (n - .3) * 3) : C('#f2faff'); });
   planet(-470, 46, -250, 190, (x, y, z) => { const v = Math.sin(y * .06 + noise(x * .015 + 3, z * .015 + 6) * 2) * .5 + .5; return blend(blend('#1f8f9a', '#8ff0d8', v), '#f4fff6', smooth(noise(y * .05 + 7, z * .012 + 9), .62, .9) * .8); }, [0, 0, -.35]); // её видно из окон трубы
-  planet(-520, 120, 330, 52, (x, y, z) => blend('#5fb8b0', '#d8fff0', noise(x * .07 + 3, y * .07 + z * .05))); planet(760, 170, -140, 78, (x, y, z) => blend('#8a5ae0', '#ffb0e0', noise(x * .03 + 13, y * .06))); planet(690, 262, -60, 20, () => C('#ffe6b0'));
+  planet(760, 170, -140, 78, (x, y, z) => blend('#8a5ae0', '#ffb0e0', noise(x * .03 + 13, y * .06))); planet(690, 262, -60, 20, () => C('#ffe6b0'));
   w.own(new T.Mesh(sky.geometry(), new T.MeshLambertMaterial({ vertexColors: true, fog: false }))).name = 'planet';
+
+  { // Воздух вокруг планет: светлая кайма, ярче со стороны солнца
+    const air = new Shape(); for (const [x, y, z, r, c] of [[170, 150, -690, 118, '#ffb47a'], [330, -330, 640, 300, '#5fc4ff'], [-470, 46, -250, 190, '#6ff0d8'], [760, 170, -140, 78, '#c88aff']]) air.add(ball(r * 1.08, r > 150 ? 48 : 36, 24), c, { at: [x, y, z] });
+    const m = new T.Mesh(air.geometry(), new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: 'attribute vec3 color;varying vec3 c,n,v;void main(){c=color;n=normal;vec4 g=modelMatrix*vec4(position,1.);v=cameraPosition-g.xyz;gl_Position=projectionMatrix*viewMatrix*g;}',
+      fragmentShader: 'varying vec3 c,n,v;void main(){vec3 N=normalize(n);float d=dot(N,normalize(v)),k=d<.378?pow(max(d,0.)/.378,2.2):exp(-(d-.378)*4.2);gl_FragColor=vec4(c*k*(.22+.9*max(0.,dot(N,normalize(vec3(-.45,.75,.45))))),1.);\n#include <colorspace_fragment>\n}' })); m.name = 'air'; w.own(m); }
+  { // Чёрная дыра: диск раскалённого газа медленно закручивается, свет огибает её сверху и снизу
+    const m = new T.Mesh(new T.PlaneGeometry(760, 760), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time: { value: 0 } }, vertexShader: 'varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `varying vec2 p;uniform float time;${NOISE}
+        vec3 heat(float r){return mix(vec3(1.,.93,.75),mix(vec3(1.,.42,.12),vec3(.62,.10,.55),smoothstep(.45,.95,r)),smoothstep(.2,.5,r));}
+        float gas(float r,float a){float t=a+2.2/(r+.12)+time*.10/(r+.2);vec2 q=vec2(cos(t),sin(t));return .35+.9*pow(n2(q*3.2+r*9.)*.6+n2(q*7.+r*22.)*.4,1.6);}
+        void main(){float r=length(p),hole=.17;vec2 e=vec2(p.x,p.y*4.6);float re=length(e),disk=smoothstep(.24,.3,re)*smoothstep(.98,.45,re)*gas(re,atan(e.y,e.x)),front=smoothstep(.015,-.015,p.y);
+          float arc=smoothstep(hole,hole+.03,r)*smoothstep(hole+.17,hole+.035,r)*gas(r+.15,atan(p.y,p.x)*.5+1.),rim=exp(-pow((r-hole-.012)/.009,2.));
+          vec3 c=heat(r+.12)*arc*1.1+vec3(1.,.95,.85)*rim;float dark=smoothstep(hole+.006,hole-.006,r);c*=1.-dark;float A=max(dark,clamp(arc+rim,0.,1.));
+          float seen=disk*mix(1.-dark,1.,front);c=mix(c,heat(re)*1.15,clamp(seen,0.,1.));A=max(A,clamp(seen*1.2,0.,1.));float halo=.34*exp(-r*4.4)*smoothstep(1.,.5,r);c=(c*A+vec3(.9,.36,.5)*halo*(1.-A));A=max(A,halo*.55);gl_FragColor=vec4(c/max(A,.001),A);
+          #include <colorspace_fragment>
+        }` })); m.name = 'hole'; m.position.set(-430, 158, 262); m.scale.setScalar(.72); m.lookAt(150, 10, 100); m.rotateZ(-.3); w.own(m, t => { m.material.uniforms.time.value = t * (w.calm ? .3 : 1); }); }
+  { // Кометы: по одной неторопливо чертят небо
+    const P = [], A = [], B = [], K = [], I = []; for (let i = 0; i < 7; i++) { const a = i * 2.4, x = 150 + Math.cos(a) * 420, z = Math.sin(a) * 420, y = 120 + i * 37 % 150, dir = [-Math.sin(a + .5) * 900, -160 + i % 3 * 60, Math.cos(a + .5) * 900]; for (let j = 0; j <= 10; j++) for (const k of [-1, 1]) { P.push(0, 0, 0); A.push(x - dir[0] / 2, y, z - dir[2] / 2); B.push(...dir); K.push(j / 10, k, i * .37 % 1, .022 + i % 3 * .007); if (j && k > 0) { const n = P.length / 3; I.push(n - 4, n - 3, n - 2, n - 3, n - 1, n - 2); } } }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('a', new T.Float32BufferAttribute(A, 3)); g.setAttribute('b', new T.Float32BufferAttribute(B, 3)); g.setAttribute('k', new T.Float32BufferAttribute(K, 4)); g.setIndex(I);
+    const m = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { time: { value: 0 } }, vertexShader: 'attribute vec3 a,b;attribute vec4 k;uniform float time;varying vec3 v;void main(){float f=fract(time*k.w+k.z);vec3 d=normalize(b),p=a+b*f-d*k.x*150.,s=normalize(cross(d,cameraPosition/length(modelMatrix[0].xyz)-p));v=vec3(k.xy,smoothstep(0.,.12,f)*smoothstep(1.,.85,f));gl_Position=projectionMatrix*modelViewMatrix*vec4(p+s*k.y*mix(5.,1.,k.x),1.);}',
+      fragmentShader: 'varying vec3 v;void main(){float e=1.-abs(v.y),t=1.-v.x;gl_FragColor=vec4(mix(vec3(.15,.45,1.),vec3(.8,1.,1.),t*t*e)*e*e*t*t*v.z*1.5,1.);}' })); m.frustumCulled = false; m.name = 'comet'; w.own(m, t => { m.material.uniforms.time.value = t * (w.calm ? .4 : 1); }); }
+  { // Врата гиперпространства: вихрь вокруг входа в трубу и выхода из неё
+    const q = track.tubes[0], one = new T.RingGeometry(16.4, 33, 72, 6), v = new T.Vector3(), all = { p: [], u: [], i: [] }; for (const [s, k] of [[q.s + 3, 1], [q.s + q.len - 3, -1]]) { const c = track.at(s), base = all.p.length / 3, a = one.attributes.position; for (let i = 0; i < a.count; i++) { v.set(a.getX(i), a.getY(i), 0); all.u.push(v.x * k / 33, v.y / 33); all.p.push(c.x + Math.cos(c.a) * v.x, c.y + 9 + v.y, c.z + Math.sin(c.a) * v.x); } for (const i of one.index.array) all.i.push(base + i); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(all.p, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(all.u, 2)); g.setIndex(all.i); g.computeBoundingSphere();
+    const m = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { time: { value: 0 } }, vertexShader: 'varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `varying vec2 p;uniform float time;${NOISE}void main(){float r=length(p),a=atan(p.y,p.x)+3./r-time*.55;vec2 q=vec2(cos(a),sin(a));float f=pow(n2(q*4.+r*5.-time*.2)*.6+n2(q*9.+r*12.)*.4,2.2)*2.4,k=smoothstep(1.,.62,r),e=exp(-pow((r-.515)/.02,2.));vec3 c=mix(vec3(.1,.75,1.),vec3(.8,.2,1.),smoothstep(.55,.95,r))*f*k*.5+vec3(.5,.95,1.)*e*.6;gl_FragColor=vec4(c,1.);}` })); m.name = 'portal'; w.own(m, t => { m.material.uniforms.time.value = t * (w.calm ? .3 : 1); }); one.dispose(); }
 
   // Станция в середине первой петли: кольцо медленно вращается
   const sx = 86, sz = -96, sy = 26, hub = new Shape(), rim = new Shape(), lamps = new Shape(), R = 36; hub.add(lathe([[0, -34], [3, -33], [6, -26], [9, -20], [9, 18], [6, 25], [3, 34], [0, 34]], 24), hull).add(cyl(9.4, 9.4, 2, 24), HOT, { at: [0, -14, 0] }).add(cyl(9.4, 9.4, 2, 24), HOT, { at: [0, 12, 0] }).add(cyl(.5, .3, 16, 6), STEEL, { at: [0, 32, 0] }).add(ball(1.3, 9, 6), '#ff5a6a', { at: [0, 48, 0] });

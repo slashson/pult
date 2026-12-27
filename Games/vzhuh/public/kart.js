@@ -1,17 +1,20 @@
-// Карт с гонщиком. Вызовы: кузов вместе с гонщиком, колёса, живая деталь гонщика, номер, тень, у бойцов надписи, а ещё крышка, веник или крыло. Больше восьми не бывает.
+// Карт с гонщиком. Вызовы: кузов вместе с гонщиком, колёса, живая деталь гонщика, номер, тень, у бойцов надписи, а ещё крышка, веник или крыло. Больше восьми не бывает, только на секунду от редбула прибавляются банка и крылышки, от хот-дога морковка на голове.
 // Сверх того в окне хозяина: пятно под картом и маска (слой MASK), по которой stage.js рисует обводку.
 import * as THREE from './lib/three.js';
-import { PI, SEAT, FULL, clamp, mix, ball, tube, box, donut, lathe, hose, hull, put, join, toy, driver, place } from './drivers.js';
+import { PI, SEAT, WHEEL_TILT, FULL, clamp, mix, ball, tube, box, donut, lathe, hose, hull, put, join, toy, HUE, driver, place } from './drivers.js';
 import { letters, sew } from './heroes-kit.js';
 import { carModel, rudder } from './cars.js';
 import * as NUM from './numbers.js';
 import { TUBE } from './track.js';
+import { canShape, featherShape, mopShape } from './snacks.js';
+import { coarse, sunk, studio } from './polish.js';
 
-const { HIT, KART, DRIVERS, CARS } = NUM, TRICK_TIME = NUM.TRICK?.time ?? .45;
+const { HIT, KART, DRIVERS, CARS, ITEMS } = NUM, TRICK_TIME = NUM.TRICK?.time ?? .45;
 
 export const SLIP = .66;                                       // на сколько кузов развёрнут в заносе, радианы
 export const EXHAUST = { side: .33, up: .5, back: 1.16 };      // откуда бьёт огонь
 export const WHEELS = [[-.6, -.6, .27], [.6, -.6, .27], [-.63, .62, .33], [.63, .62, .33]]; // вправо, назад, радиус
+const wheelsOf = car => car?.axles ?? WHEELS.map(([x, z, r], i) => [x, z, car?.radius?.[i >> 1] ?? r]);
 export const MASK = 1;                                         // слой, в котором лежит силуэт карта
 export const slip = (now, kart, dt) => now + ((kart.drift || 0) * SLIP - now) * (1 - Math.exp(-dt * 10)); // кузов встаёт боком не сразу; то же считает fx.js
 
@@ -85,7 +88,7 @@ function wingShape() {
 }
 // fold: { x: на сколько половины подняты у киля, y: на сколько отведены назад }
 function wingSkin(fold, options = {}) {
-  const m = toy({ side: THREE.DoubleSide, ...options }), was = m.onBeforeCompile; m.onBeforeCompile = s => {
+  const m = toy({ side: THREE.DoubleSide, ...options }, null, .22), was = m.onBeforeCompile; m.onBeforeCompile = s => {
     was(s); s.uniforms.fold = { value: fold }; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       uniform vec2 fold; vec3 bend(vec3 p,float w){float a=fold.x*w,b=-fold.y*w,c=cos(b),s=sin(b); p=vec3(c*p.x+s*p.z,p.y,c*p.z-s*p.x); c=cos(a);s=sin(a); return vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z);}`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nfloat way=sign(position.x); objectNormal=bend(objectNormal,way);').replace('#include <begin_vertex>', 'vec3 transformed=bend(position,way);');
@@ -101,12 +104,12 @@ function common() {
   g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   // Номер сзади на крыле и маленький спереди на носу
   const flat = new THREE.PlaneGeometry(1, 1, 10, 1).rotateX(-PI / 2);
-  return shared = { wheel: wheelShape(), lid: lidShape(), broom: broomShape(), wing: wingShape(), flat, blob: new THREE.CanvasTexture(c) };
+  return shared = { wheel: wheelShape(), lid: lidShape(), broom: broomShape(), wing: wingShape(), can: canShape(), feathers: featherShape(), mop: mopShape(), flat, blob: new THREE.CanvasTexture(c) };
 }
 export const blob = () => common().blob; // мягкое пятно пригодится и вещам
 // Без машины (car не задан) гонщик сидит в обычном карте со своей отделкой
 const kept = (key, make) => { if (!shapes.has(key)) shapes.set(key, make()); return shapes.get(key); };
-const shapeOf = (d, id, car) => kept(`${d.id}|${id}`, () => join([car ? [car.parts, rudder()] : chassis(d.kit), d.parts, d.arms], FULL));
+const shapeOf = (d, id, car) => kept(`${d.id}|${id}`, () => join([car ? [car.parts, rudder(car), car.legs?.(d.id)] : chassis(d.kit), d.parts, d.arms], FULL));
 // Таблички с номером: сзади и маленькая на носу
 const PLATE = { back: { at: [0, .855, 1.074], tilt: -.07, size: [.55, .4] }, nose: { at: [0, .685, -1.02], tilt: .95, size: [.3, .25] } };
 const plateOf = (id, car) => kept(`plate|${id}`, () => { const { back, nose } = { ...PLATE, ...car?.plate }, one = (o, front) => { const g = new THREE.PlaneGeometry(...o.size); if (front) g.rotateY(PI); return g.rotateX(o.tilt).translate(...o.at); };
@@ -119,7 +122,11 @@ const SKY = new THREE.Color('#5f8fd8'), GLOW = new THREE.Color('#bfe6ff'), WARM 
 // Пятно на полотне: в трубе выгибается по её стенке. bend: насколько выгнуто, в долях ширины пятна
 const lying = options => { const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12, ...options }); m.bend = { value: 0 };
   m.onBeforeCompile = s => { s.uniforms.bend = m.bend; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float bend;').replace('#include <begin_vertex>', 'vec3 transformed=position; transformed.y+=position.x*position.x*bend;'); }; m.customProgramCacheKey = () => 'vzhuh-lying'; return m; };
-const paintCoat = (geometry, color) => { const c = new THREE.Color(color), to = geometry.attributes.color, coat = geometry.attributes.coat.array; for (let i = 0; i < coat.length; i++) if (coat[i]) to.setXYZ(i, Math.min(1, c.r * coat[i]), Math.min(1, c.g * coat[i]), Math.min(1, c.b * coat[i])); to.needsUpdate = true; };
+// Тень светящейся машины: под дном тёмная, а края цветные, теми же тонами, что лампы над ними. Лишнего вызова нет
+const shining = glow => { const m = lying({ map: common().blob }), was = m.onBeforeCompile; m.onBeforeCompile = s => { was(s); s.uniforms.glow = glow; s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow; ${HUE}`)
+  .replace('#include <map_fragment>', `vec2 q=(vMapUv-.5)*vec2(2.,-2.); float far=length(q*vec2(1.,.92)),edge=smoothstep(.4,.62,length(max(abs(q)-vec2(.2,.3),0.))+.36); diffuseColor.rgb=mix(vec3(.007,.006,.023),hue(atan(q.x*3.1,q.y*3.7)/6.28318-glow),edge); diffuseColor.a*=smoothstep(1.,.45,far)*mix(1.,1.5,edge);`); };
+  m.customProgramCacheKey = () => 'vzhuh-shining'; return m; };
+const paintCoat = (geometry, color) => { const c = new THREE.Color(color), to = geometry.attributes.color, coat = geometry.attributes.coat.array; for (let i = 0; i < coat.length; i++) if (coat[i] > 0) to.setXYZ(i, Math.min(1, c.r * coat[i]), Math.min(1, c.g * coat[i]), Math.min(1, c.b * coat[i])); to.needsUpdate = true; };
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), MID = new THREE.Vector3(0, .8, 0);
 
 // Табличка: номер на светлом, рамка цвета игрока
@@ -134,39 +141,45 @@ function digits(color, number) {
 export class KartView {
   // calm: без мигания и тряски. index: номер карта, он же метка в трафарете: по ней видно, какие точки экрана заняты этим картом
   constructor({ driver: id = 'pelmen', car: ride = null, color = '#ff5a4a', number = 1, calm = false, index = 0 } = {}) {
-    const all = common(), who = driver(id), car = carModel(ride), src = shapeOf(who, ride, car); this.radius = car?.radius; this.calm = calm; this.who = who;
+    const all = common(), who = driver(id), car = carModel(ride), src = shapeOf(who, ride, car); this.axles = wheelsOf(car); this.bike = !!car?.axles; this.tread = this.bike ? .1 : 1; // tread: во сколько раз колея уже обычной, для следов и искр
+    this.calm = calm; this.who = who; this.glow = car?.glow ? { value: 0 } : null; // подсветка: насколько повёрнут цветовой круг
     this.geometry = new THREE.BufferGeometry(); this.geometry.setIndex(src.index);
     for (const k of FULL) if (k !== 'color') this.geometry.setAttribute(k, src.attributes[k]);
     this.base = src.attributes.color.array; this.geometry.setAttribute('color', new THREE.BufferAttribute(this.base.slice(), 3));
-    this.turnBy = new THREE.Vector4(); this.face = new THREE.Vector4(); // руль, взгляд, крен, кивок; веки, зрачки, руки вверх
-    const rig = { turnBy: { value: this.turnBy }, face: { value: this.face } }, text = wordsOf(who, ride, car); this.skin = toy({}, rig); this.plain = toy(); this.coats = [this.skin, this.plain];
+    this.turnBy = new THREE.Vector4(); this.face = new THREE.Vector4(); // руль, взгляд, крен, кивок; веки, зрачки, руки вверх, педали
+    const rig = { turnBy: { value: this.turnBy }, face: { value: this.face }, helm: { value: car?.helm?.tilt ?? WHEEL_TILT } }, text = wordsOf(who, ride, car); this.skin = toy({}, rig, 1, this.glow); this.plain = toy({}, null, 1, this.glow); this.coats = [this.skin, this.plain];
     // group стоит на месте карта, turn поворачивает, flip крутит в трюке вокруг середины, squash плющит у земли
     this.group = new THREE.Group(); this.turn = new THREE.Group(); this.squash = new THREE.Group(); this.flip = new THREE.Group(); this.group.add(this.turn); this.turn.add(this.flip); this.flip.add(this.squash);
-    this.body = new THREE.Mesh(this.geometry, this.skin); this.wheels = new THREE.InstancedMesh(car?.wheel ?? all.wheel, this.plain, 4); this.seat = new THREE.Group(); this.seat.position.set(...SEAT);
+    this.body = new THREE.Mesh(this.geometry, this.skin); this.wheels = new THREE.InstancedMesh(car?.wheel ?? all.wheel, this.plain, this.axles.length); this.seat = new THREE.Group(); this.seat.position.set(...SEAT);
     this.extra = new THREE.InstancedMesh(who.extra.shape, this.plain, who.extra.count); this.extra.position.set(-SEAT[0], -SEAT[1], -SEAT[2]); this.seat.add(this.extra); this.extra.visible = !(car && who.extra.kart); // живая деталь обычного карта, на машине ей не на чем лежать
     this.seat.rotation.order = 'ZXY';
     this.plate = new THREE.Mesh(plateOf(ride, car), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     this.lid = new THREE.Mesh(all.lid, toy({ transparent: true, depthWrite: false }, null, 2)); this.lid.visible = false; this.lid.renderOrder = 4;
     this.broom = new THREE.Mesh(all.broom, this.plain); this.broom.visible = false;
-    this.shadow = new THREE.Mesh(all.flat, lying({ map: all.blob, color: '#14122a' })); this.shadow.renderOrder = 1.3;
+    this.shadow = new THREE.Mesh(all.flat, this.glow ? shining(this.glow) : lying({ map: all.blob, color: '#14122a' })); this.shadow.renderOrder = 1.3;
     this.hull = new THREE.Group(); this.hull.add(this.body, this.seat, this.plate); if (text) { this.words = new THREE.Mesh(text, ink(rig)); this.words.renderOrder = 2; this.coats.push(this.words.material); this.hull.add(this.words); } this.squash.add(this.hull, this.wheels, this.lid, this.broom); this.group.add(this.shadow);
     // Крыло для полёта. Раскрывается из-за спины
     const wing = new THREE.BufferGeometry(); wing.setIndex(all.wing.index); for (const k of ['position', 'normal', 'coat']) wing.setAttribute(k, all.wing.attributes[k]); wing.setAttribute('color', all.wing.attributes.color.clone());
     this.fold = new THREE.Vector2(); this.sail = wingSkin(this.fold); this.wing = new THREE.Mesh(wing, this.sail); this.wing.visible = false; this.wing.frustumCulled = false; this.hull.add(this.wing);
+    // Редбул: банка над головой и крылышки по бокам. Хот-дог: морковка на голове. sip и mess: сколько секунд прошло с глотка и с попадания
+    this.flap = new THREE.Vector2(); this.plume = wingSkin(this.flap); this.crumb = toy({ side: THREE.DoubleSide }); this.can = new THREE.Mesh(all.can, this.crumb); this.feathers = new THREE.Mesh(all.feathers, this.plume); this.mop = new THREE.Mesh(all.mop, this.crumb); this.snacks = [this.can, this.feathers, this.mop];
+    for (const o of this.snacks) { o.visible = false; o.frustumCulled = false; this.hull.add(o); } this.sip = this.mess = 99;
     // Пятно цвета игрока на дороге, только в его окне
     this.ring = new THREE.Mesh(all.flat, lying()); this.ring.visible = false; this.ring.renderOrder = 1.2; this.group.add(this.ring);
     // Карты рисуются после мира и метят свои точки в трафарете
-    for (const m of [this.skin, this.plain, this.sail]) Object.assign(m, { stencilWrite: true, stencilRef: index + 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
-    for (const o of [this.body, this.wheels, this.extra, this.broom, this.wing]) o.renderOrder = 3;
+    for (const m of [this.skin, this.plain, this.sail, this.plume, this.crumb]) Object.assign(m, { stencilWrite: true, stencilRef: index + 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+    for (const o of [this.body, this.wheels, this.extra, this.broom, this.wing, ...this.snacks]) o.renderOrder = 3;
     // Силуэт для обводки: те же сетки в другом слое, обычные камеры его не видят
-    const flatSkin = toy({ depthTest: false, depthWrite: false, side: THREE.DoubleSide }, rig), flatPlain = toy({ depthTest: false, depthWrite: false, side: THREE.DoubleSide }), flatWing = wingSkin(this.fold, { depthTest: false, depthWrite: false }); this.masks = [flatSkin, flatPlain, flatWing];
+    const flatSkin = toy({ depthTest: false, depthWrite: false, side: THREE.DoubleSide }, rig), flatPlain = toy({ depthTest: false, depthWrite: false, side: THREE.DoubleSide }), flatWing = wingSkin(this.fold, { depthTest: false, depthWrite: false }), flatPlume = wingSkin(this.flap, { depthTest: false, depthWrite: false }); this.masks = [flatSkin, flatPlain, flatWing, flatPlume];
     const twin = (o, m) => { const q = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, m, o.count) : new THREE.Mesh(o.geometry, m); if (o.isInstancedMesh) q.instanceMatrix = o.instanceMatrix; q.layers.set(MASK); q.frustumCulled = false; o.add(q); return q; };
-    for (const o of [this.body, this.wheels, this.extra, this.broom, this.wing]) twin(o, o === this.body ? flatSkin : o === this.wing ? flatWing : flatPlain);
+    for (const o of [this.body, this.wheels, this.extra, this.broom, this.wing, ...this.snacks]) twin(o, o === this.body ? flatSkin : o === this.wing ? flatWing : o === this.feathers ? flatPlume : flatPlain);
+    // Настоящая тень на дороге: кузов и колёса, прижатые к полотну вдоль солнца. В трубе и жёлобе остаётся мягкое пятно
+    this.floor = { spot: { value: new THREE.Vector3() }, face_: { value: new THREE.Vector3(0, 1, 0) }, deep_: { value: 0 } }; this.cast = [[this.body, sunk(o => toy(o, rig), this.floor)], [this.wheels, sunk(o => toy(o), this.floor)]].map(([o, m]) => { const low = coarse(o.geometry), q = o.isInstancedMesh ? new THREE.InstancedMesh(low, m, o.count) : new THREE.Mesh(low, m); if (o.isInstancedMesh) q.instanceMatrix = o.instanceMatrix; q.frustumCulled = false; q.renderOrder = 1.35; o.add(q); return q; });
     // Границы с запасом: карт вне окна не рисуется целиком
     this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .9, 0), 2); this.wheels.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .4, 0), 1.6); this.extra.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.4, .1), 1.5);
     this.set = (i, x, y, z, rx, ry, rz, sx, sy, sz) => place(this.extra, i, x, y, z, rx, ry, rz, sx, sy, sz);
     this.mood = { time: 0, side: 0, bob: 0, steer: 0, blink: 0 }; this.at = {}; this.seed = (number || 1) * 1.7 + who.id.length;
-    this.slip = 0; this.rolled = 0; this.lean = 0; this.steer = 0; this.nose = 0; this.lidOn = 0; this.broomOn = 0; this.wingOn = 0; this.wingV = 0; this.bank = 0; this.deep = 0; this.wet = 0; this.raise = 0;
+    this.slip = 0; this.rolled = 0; this.pedal = this.seed; this.lean = 0; this.steer = 0; this.nose = 0; this.lidOn = 0; this.broomOn = 0; this.wingOn = 0; this.wingV = 0; this.bank = 0; this.deep = 0; this.wet = 0; this.raise = 0;
     this.sy = 1; this.vsy = 0; this.sideV = 0; this.flying = false; this.vy = 0; this.leanV = 0; this.pitch = this.pitchV = 0; this.push = this.pushV = 0; this.gas = 0; this.lastV = null; this.trick = 1; this.trickDir = 'up'; this.trickAt = 0; this.color = this.number = null; this.paint(color, number); this.#wheels(); this.#life(0, 0);
   }
   paint(color, number) {
@@ -180,21 +193,21 @@ export class KartView {
 
   // Мягкое пятно и кольцо под картом: светлая кромка, внутри цвет игрока
   #spot(color) {
-    const n = 192, cv = document.createElement('canvas'); cv.width = cv.height = n; const x = cv.getContext('2d'), r = n / 2, c = new THREE.Color(color), rgb = `${Math.round(c.getRGB({}, THREE.SRGBColorSpace).r * 255)},${Math.round(c.getRGB({}, THREE.SRGBColorSpace).g * 255)},${Math.round(c.getRGB({}, THREE.SRGBColorSpace).b * 255)}`;
-    const g = x.createRadialGradient(r, r, 0, r, r, r); g.addColorStop(0, `rgba(${rgb},.75)`); g.addColorStop(.62, `rgba(${rgb},.6)`); g.addColorStop(1, `rgba(${rgb},0)`); x.fillStyle = g; x.fillRect(0, 0, n, n);
-    x.strokeStyle = `rgb(${rgb})`; x.lineWidth = 15; x.beginPath(); x.arc(r, r, r * .74, 0, PI * 2); x.stroke(); x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineWidth = 5; x.beginPath(); x.arc(r, r, r * .74, 0, PI * 2); x.stroke();
+    const n = 256, cv = document.createElement('canvas'); cv.width = cv.height = n; const x = cv.getContext('2d'), r = n / 2, c = new THREE.Color(color), rgb = `${Math.round(c.getRGB({}, THREE.SRGBColorSpace).r * 255)},${Math.round(c.getRGB({}, THREE.SRGBColorSpace).g * 255)},${Math.round(c.getRGB({}, THREE.SRGBColorSpace).b * 255)}`;
+    const g = x.createRadialGradient(r, r, 0, r, r, r); g.addColorStop(0, `rgba(${rgb},.1)`); g.addColorStop(.45, `rgba(${rgb},.2)`); g.addColorStop(.76, `rgba(${rgb},.62)`); g.addColorStop(1, `rgba(${rgb},0)`); x.fillStyle = g; x.fillRect(0, 0, n, n);
+    x.shadowColor = `rgb(${rgb})`; x.shadowBlur = 14; x.strokeStyle = `rgb(${rgb})`; x.lineWidth = 9; x.beginPath(); x.arc(r, r, r * .76, 0, PI * 2); x.stroke(); x.shadowBlur = 0; x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineWidth = 3.5; x.beginPath(); x.arc(r, r, r * .76, 0, PI * 2); x.stroke();
     this.ring.material.map?.dispose(); const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; this.ring.material.map = map; this.ring.material.needsUpdate = true;
   }
   // Сейчас рисуется окно хозяина этого карта или чужое
-  own(yes) { this.ring.visible = yes && this.ring.material.opacity > .02; }
+  own(yes, shade = true) { for (const o of this.cast) o.visible = shade && this.floor.deep_.value > .02; this.ring.visible = yes && this.ring.material.opacity > .02; }
 
   pose(kart, track, dt, time) {
     const at = track.place(kart.s, kart.d, kart.up || 0, this.at, kart.lane || 0), ramp = track.ramp(kart.s, kart.lane || 0), fly = !!kart.fly, roll = at.roll || 0, high = Math.max(0, (kart.up || 0) - ramp), h = kart.h || 0, ease = k => 1 - Math.exp(-dt * k);
-    const inside = track.wrap(kart.s), on = ramp > 0 && !kart.air ? track.ramps.find(r => inside >= r.s && inside < r.s + r.len) : null, slope = Math.atan(at.slope + (on ? on.high / on.len : 0));
+    const inside = track.wrap(kart.s), on = ramp > 0 ? track.ramps.find(r => track.wrap(inside - r.s) < r.len) : null, slope = on?.ledge ? 0 : Math.atan(at.slope + (on && !kart.air ? on.high / on.len : 0));
     this.group.position.set(at.x, at.y, at.z);
     this.slip = slip(this.slip, kart, dt); this.steer += ((kart.steer || 0) - this.steer) * ease(12); this.nose += ((fly ? .1 + (kart.pitch || 0) * .34 : kart.air ? clamp((kart.vy || 0) * .035, -.3, .25) : 0) - this.nose) * ease(8);
     this.bank += ((fly ? clamp(this.steer * .62 + (kart.h || 0) * .35, -.8, .8) * (this.calm ? .4 : 1) : 0) - this.bank) * ease(5);
-    const g = kart.v / KART.top, shove = kart.shoveDir || 0, want = fly ? 0 : clamp(this.steer * g, -1.1, 1.1) * .11 + (kart.drift || 0) * .1 - shove * .26;
+    const g = kart.v / KART.top, shove = kart.shoveDir || 0, want = fly ? 0 : this.bike ? clamp(this.steer * g, -1.1, 1.1) * -.3 - (kart.drift || 0) * .16 - shove * .3 : clamp(this.steer * g, -1.1, 1.1) * .11 + (kart.drift || 0) * .1 - shove * .26; // велосипед ложится внутрь поворота
     if (dt > 0) { this.gas += (clamp((kart.v - (this.lastV ?? kart.v)) / dt / 60, -1, 1) - this.gas) * ease(10); this.lastV = kart.v; } const rush = kart.boost > 0;
     if (rush && !this.rush) { this.pitchV += this.calm ? .4 : 1.5; this.vsy -= this.calm ? .5 : 2; } this.rush = rush;
     // Дорога, уклон, потом сам карт. Закрутило: два оборота с замедлением
@@ -211,9 +224,11 @@ export class KartView {
       // Крен, приседание и выпад тоже на пружинах: чуть перелетают и успокаиваются
       this.leanV += ((want - this.lean) * 190 - this.leanV * 17) * q; this.lean += this.leanV * q; this.pitchV += (((rush ? .07 : 0) + this.gas * .06 - this.pitch) * 170 - this.pitchV * 15) * q; this.pitch += this.pitchV * q; this.pushV += ((shove * .42 - this.push) * 420 - this.pushV * 30) * q; this.push += this.pushV * q; }
     const rumble = this.calm || kart.air ? 0 : (kart.rough ? .035 : .008) * clamp(g), draft = this.calm || kart.air ? 0 : (kart.draft || 0) * .011, shake = Math.sin(time * 43 + this.seed) * rumble + Math.sin(time * 61 + this.seed) * draft, sy = this.sy * (1 - .24 * this.wet), sx = 1 + (1 - sy) * .5;
-    this.squash.scale.set(sx, sy, sx); this.squash.position.set(this.push, this.broomOn * (.3 + Math.sin(time * 9) * .05) + Math.abs(this.lean) * .18, 0); this.squash.rotation.z = this.lean * .3; // внутренние колёса чуть отрываются
-    this.hull.position.y = shake + Math.abs(this.pitch) * .3; this.hull.rotation.set(this.pitch + shake * .5, 0, this.lean * .75 + shake * .6);
+    this.squash.scale.set(sx, sy, sx); this.squash.position.set(this.push, this.broomOn * (.3 + Math.sin(time * 9) * .05) + (this.bike ? 0 : Math.abs(this.lean) * .18), 0); this.squash.rotation.z = this.lean * (this.bike ? 1 : .3); // внутренние колёса чуть отрываются, а велосипед кренится весь, вместе с колёсами
+    this.hull.position.y = shake + Math.abs(this.pitch) * .3; this.hull.rotation.set(this.pitch + shake * .5, 0, (this.bike ? 0 : this.lean * .75) + shake * .6);
     this.rolled = (this.rolled - (kart.spin > 0 ? 0 : fly ? 6 : kart.v) * dt) % (PI * 200);
+    // Педали: на дороге по скорости, в полёте изо всех сил, будто на них и летит. Закрутило: ноги замерли
+    if (this.bike && !(kart.spin > 0)) this.pedal = (this.pedal + (fly ? 15 : Math.min(13, kart.v * .3)) * (this.calm ? .5 : 1) * dt) % (PI * 2);
     // Вид: мокрый темнее и синее, неуязвимый мягко светлеет два раза в секунду
     const soft = kart.safe > 0 && !(kart.spin > 0) ? (this.calm ? .1 : .1 - .1 * Math.cos(kart.safe * PI * 4)) : 0;
     for (const m of this.coats) { m.color.setRGB(1, 1, 1).lerp(SKY, this.wet * .6); m.emissive.copy(soft ? GLOW : WARM).multiplyScalar(soft || (kart.boost > 0 ? .035 : 0)); }
@@ -223,11 +238,12 @@ export class KartView {
     }
     this.broom.visible = this.broomOn > .02; this.wheels.visible = !this.broom.visible;
     if (this.broom.visible) { const k = this.broomOn; this.broom.scale.set(k, k, k); this.broom.position.y = -.25; this.broom.rotation.set(0, Math.sin(time * 13) * (this.calm ? .05 : .17), 0); }
-    this.#wing(fly, dt, time);
+    this.#wing(fly, dt, time); this.#snack(kart, fly, dt, time);
     // Тень и пятно остаются на дороге, в прыжке меньше и бледнее, над пропастью их нет. «Вниз» — по нормали полотна
-    const s = 1 / (1 + high * .28), down = .07 + .04 * (kart.lane ? 0 : track.tube?.(kart.s) ?? 0) - high, nx = -Math.cos(at.a) * Math.sin(roll) * down, ny = Math.cos(roll) * down, nz = -Math.sin(at.a) * Math.sin(roll) * down, solid = kart.lane ? 1 : 1 - (track.deep?.(kart.s) ?? 0);
-    this.shadow.position.set(nx, ny, nz); this.shadow.scale.set(2.35 * s, 1, 2.9 * s); this.shadow.material.opacity = .5 * s * solid; this.shadow.visible = solid > .02;
-    const wide = 1 + high * .06, curl = (kart.lane ? 0 : track.tube?.(kart.s) ?? 0) / (2 * TUBE); this.shadow.material.bend.value = curl * (2.35 * s) ** 2; this.ring.material.bend.value = curl * (3.7 * wide) ** 2; this.ring.position.set(nx, ny, nz); this.ring.scale.set(3.7 * wide, 1, 4.3 * wide); this.ring.material.opacity = .85 * solid / (1 + high * .1);
+    const s = 1 / (1 + high * .28), down = (this.glow ? .03 : .07) + .04 * (kart.lane ? 0 : track.tube?.(kart.s) ?? 0) - high, nx = -Math.cos(at.a) * Math.sin(roll) * down, ny = Math.cos(roll) * down, nz = -Math.sin(at.a) * Math.sin(roll) * down, solid = kart.lane ? 1 : 1 - (track.deep?.(kart.s) ?? 0);
+    this.shadow.position.set(nx, ny, nz); this.shadow.scale.set((this.bike ? 1.75 : this.glow ? 3.1 : 2.35) * s, 1, (this.glow ? 3.7 : 2.9) * s); this.shadow.material.opacity = (this.glow ? .62 : .5) * s * solid; this.shadow.visible = solid > .02;
+    const round_ = kart.lane ? 0 : track.tube?.(kart.s) ?? 0, sun = clamp(1 - round_ * 8) * solid * clamp(1 - high / 9); this.floor.deep_.value = .5 * sun; this.shadow.material.opacity *= 1 - .45 * sun; this.floor.face_.value.set(0, 1, 0).applyQuaternion(this.shadow.quaternion); this.floor.spot.value.copy(this.group.position).addScaledVector(this.floor.face_.value, -high);
+    const wide = 1 + high * .06, curl = (kart.lane ? 0 : track.tube?.(kart.s) ?? 0) / (2 * TUBE); this.shadow.material.bend.value = curl * this.shadow.scale.x ** 2; this.ring.material.bend.value = curl * (3.7 * wide) ** 2; this.ring.position.set(nx, ny, nz); this.ring.scale.set(3.7 * wide, 1, 4.3 * wide); this.ring.material.opacity = .85 * solid / (1 + high * .1);
     const out = clamp(-(kart.steer || 0) - (kart.drift || 0) * .7, -1.3, 1.3); // верхушка отстаёт от тела наружу поворота
     this.#wheels(); this.#life(dt, time, out);
   }
@@ -237,6 +253,17 @@ export class KartView {
     if (!fly && !this.wingOn) this.wingV = 0; const k = this.wingOn; this.wing.visible = k > .02; if (!this.wing.visible) return;
     const open = clamp(k, 0, 1.2), wave = this.calm ? 0 : Math.sin(time * 13 + this.seed) * .025 + Math.sin(time * 7.3) * .02, fold = (1 - open) * 1.35 + .1 + wave, grow = .35 + .65 * Math.min(1, open * 1.6);
     this.fold.set(fold, (1 - open) * .9); this.wing.position.set(0, (this.who.hero ? 2.32 : 2.2) - (1 - Math.min(1, open)) * .9, .1); this.wing.rotation.set(-.2, 0, -this.bank * .15); this.wing.scale.setScalar(grow);
+  }
+  // Событие правил про этот карт: выпил редбул или получил хот-догом
+  on(e) { if (e.type === 'use' && e.item === 'pepper') this.sip = 0; if (e.type === 'hit') this.mess = e.why === 'tomato' ? 0 : 99; }
+  // Банка выскакивает над головой, опрокидывается в рот и улетает вбок пустая. Крылышки раскрываются с перехлёстом и машут, пока несёт. Морковка сидит на голове, пока крутит, потом сползает
+  #snack(kart, fly, dt, time) {
+    const t = this.sip += dt, m = this.mess += dt, top = this.who.hero ? 2.05 : 1.85, back = v => { v = clamp(v); return 1 + 2.7 * (v - 1) ** 3 + 1.7 * (v - 1) ** 2; }; let on = t < .95;
+    if (this.can.visible = on) { const toss = Math.max(0, t - .5), k = back(t / .16) * (1 - clamp((toss - .25) / .2)); this.can.scale.setScalar(Math.max(.01, 1.5 * k)); this.can.position.set(toss * 4.2, top + .62 - .1 * clamp((t - .16) / .15) + toss * 3.4 - toss * toss * 9, .05 + toss); this.can.rotation.set(-2.1 * clamp((t - .16) / .14) * (1 - clamp(toss * 5)), 0, -toss * (this.calm ? 3 : 13)); }
+    const long = ITEMS.pepper.boost; on = t > .1 && t < long + .2; if (this.feathers.visible = on) {
+      const k = back((t - .1) / .24) * (1 - clamp((t - long) / .2)); this.feathers.scale.setScalar(Math.max(.01, k)); this.feathers.position.set(0, fly ? .95 : 1.05, .5); this.feathers.rotation.x = -.12; this.flap.set((1 - clamp(k)) * .9 + (this.calm ? .1 : .12 + .3 * Math.sin(t * 21)), .22);
+    }
+    const last = HIT.spin + .3; on = m < last; if (this.mop.visible = on) { const gone = clamp((m - last + .3) / .3); this.mop.position.set(gone * .5, top - .18 + (this.calm ? 0 : Math.abs(Math.sin(m * 11)) * .07) - gone * gone * .9, .1 + gone * .3); this.mop.rotation.set(0, 0, -gone * 1.2); this.mop.scale.setScalar(Math.max(.01, back(m / .12) * (1 - gone * .7))); }
   }
   // Трюк в воздухе: вбок бочка, вверх сальто назад, вниз вперёд. Крутим по своим часам: сел раньше, быстро докрутил. calm: только наклон
   #trick(kart, dt) {
@@ -248,29 +275,29 @@ export class KartView {
     this.flip.position.copy(MID).applyQuaternion(this.flip.quaternion).negate().add(MID); this.flip.position.y += this.calm ? 0 : wave * .35;
   }
   #wheels() {
-    const turn = -clamp(this.steer - this.slip * 1.3, -1.2, 1.2) * .46; // в заносе колёса смотрят наружу
-    for (let i = 0; i < 4; i++) { const [x, z, usual] = WHEELS[i], r = this.radius?.[i >> 1] ?? usual; place(this.wheels, i, x, r, z, this.rolled / r, i < 2 ? turn : 0, 0, r * .92, r, r); }
+    const turn = -clamp(this.steer - (this.bike ? 0 : this.slip * 1.3), -1.2, 1.2) * .46; // в заносе колёса смотрят наружу, а у велосипеда туда же, куда вилка
+    this.axles.forEach(([x, z, r], i) => place(this.wheels, i, x, r, z, this.rolled / r, z < 0 ? turn : 0, 0, r * .92, r, r));
   }
   // Гонщик: взгляд в поворот, наклон, веки, качание верхушки
   #life(dt, time, out = 0) {
-    const m = this.mood, t = time + this.seed, wink = t % 3.7;
+    const m = this.mood, t = time + this.seed, wink = t % 3.7; if (this.glow) this.glow.value = t / (this.calm ? 24 : 9) % 1; // полный круг цветов за девять секунд, без вспышек
     for (let rest = Math.min(dt, .1); rest > 0; rest -= .01) { const q = Math.min(rest, .01); this.sideV += ((out * .3 - m.side) * 90 - this.sideV * 7) * q; m.side += this.sideV * q; }
     m.time = t; m.bob = clamp(1 - this.sy, -.3, .3) * -.9 + (this.calm ? 0 : Math.sin(time * 11 + this.seed) * .012); m.steer = this.steer; m.blink = this.raise > .5 ? 0 : wink < .16 ? Math.sin(wink / .16 * PI) : 0;
     const look = -clamp(this.steer * .42 + this.slip * .75, -.7, .7), lean = -this.steer * .17 - this.slip * .24 + (this.calm ? 0 : Math.sin(time * 5.5 + this.seed) * .018), nod = this.wet * -.16 - this.nose * .3;
-    this.turnBy.set(-this.steer * .75, look, lean, nod); this.face.set(m.blink * .9, clamp(this.steer + this.slip * 1.2, -1, 1), this.raise, 0);
+    this.turnBy.set(-this.steer * .75, look, lean, nod); this.face.set(m.blink * .9, clamp(this.steer + this.slip * 1.2, -1, 1), this.raise, this.pedal);
     this.seat.rotation.set(nod, look, lean); this.who.extra.move(this.set, m);
   }
   // Радость на пьедестале: место и поворот группы задаёт сцена
   cheer(time) {
     const t = time * 1.5 + this.seed, k = Math.abs(Math.sin(t * PI)), hop = this.calm ? 0 : k * .32, land = this.calm ? 0 : Math.max(0, 1 - k * 5) * .13, dt = clamp(time - (this.cheered ?? time), 0, .1); this.cheered = time;
     this.turn.quaternion.setFromAxisAngle(Y, Math.sin(t * PI) * .16); this.shadow.quaternion.identity(); this.sy = 1 - land + hop * .15; this.trick = 1; this.flip.quaternion.identity(); this.flip.position.set(0, 0, 0); this.squash.position.x = this.squash.rotation.z = 0; this.squash.scale.set(1 + land * .5, this.sy, 1 + land * .5); this.squash.position.y = hop;
-    this.hull.position.y = 0; this.hull.rotation.set(0, 0, Math.cos(t * PI) * .05); this.shadow.position.y = .035; this.shadow.scale.set(2.35, 1, 2.9); this.shadow.material.opacity = .45;
-    for (const m of this.coats) { m.color.setRGB(1, 1, 1); m.emissive.setRGB(0, 0, 0); } this.lid.visible = this.broom.visible = this.wing.visible = this.ring.visible = false; this.wingOn = this.wingV = this.bank = 0; this.wheels.visible = this.shadow.visible = true;
+    this.hull.position.y = 0; this.hull.rotation.set(0, 0, Math.cos(t * PI) * .05); this.shadow.position.y = .035; this.shadow.scale.set(this.glow ? 3.1 : 2.35, 1, this.glow ? 3.7 : 2.9); this.shadow.material.opacity = .45; this.floor.deep_.value = 0;
+    for (const m of this.coats) { m.color.setRGB(1, 1, 1); m.emissive.setRGB(0, 0, 0); } this.lid.visible = this.broom.visible = this.wing.visible = this.ring.visible = this.can.visible = this.feathers.visible = this.mop.visible = false; this.sip = this.mess = 99; this.wingOn = this.wingV = this.bank = 0; this.wheels.visible = this.shadow.visible = true;
     this.slip = this.nose = this.wet = this.lidOn = this.broomOn = 0; this.raise = this.calm ? 1 : .75 + .25 * Math.sin(t * PI * 2); this.steer = Math.sin(t * 2) * .35; this.#wheels(); this.#life(dt, time, Math.sin(t * PI) * .8);
   }
   dispose() {
     this.group.removeFromParent(); this.geometry.dispose(); this.wing.geometry.dispose(); this.ring.material.map?.dispose(); this.wheels.dispose(); this.extra.dispose(); this.plate.material.map?.dispose();
-    for (const m of [...this.coats, ...this.masks, this.sail, this.ring.material, this.plate.material, this.lid.material, this.shadow.material]) m.dispose();
+    for (const o of this.cast) o.geometry.dispose(); for (const m of [...this.coats, ...this.masks, ...this.cast.map(o => o.material), this.sail, this.plume, this.crumb, this.ring.material, this.plate.material, this.lid.material, this.shadow.material]) m.dispose();
   }
 }
 
@@ -279,7 +306,7 @@ let faces = null;
 // Все лица рисуем один раз своим маленьким рендером и сразу его отпускаем
 function portraits() {
   faces = new Map(); const size = 512, gl = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(20, 1, .1, 20);
-  gl.setPixelRatio(1); gl.setSize(size, size, false); gl.setClearColor(0, 0); gl.outputColorSpace = THREE.SRGBColorSpace; const sun = new THREE.DirectionalLight('#fff4dc', 2.3); sun.position.set(-2.2, 4, -4); scene.add(new THREE.HemisphereLight('#eaf4ff', '#b9a184', 2.1), sun);
+  const back = studio(); gl.setPixelRatio(1); gl.setSize(size, size, false); gl.setClearColor(0, 0); gl.outputColorSpace = THREE.SRGBColorSpace; const sun = new THREE.DirectionalLight('#fff4dc', 2.3); sun.position.set(-2.2, 4, -4); scene.add(new THREE.HemisphereLight('#eaf4ff', '#b9a184', 2.1), sun);
   for (const { id } of DRIVERS) {
     const who = driver(id), geometry = join(who.hero ? [who.parts, who.arms] : who.parts), skin = toy(), root = new THREE.Group(), extra = new THREE.InstancedMesh(who.extra.shape, skin, who.extra.count); extra.frustumCulled = false; extra.visible = !who.extra.kart;
     who.extra.move((i, ...a) => place(extra, i, ...a), { time: .28, side: 0, bob: 0, steer: 0, blink: 0 }); root.add(new THREE.Mesh(geometry, skin), extra); const text = who.decals && new THREE.Mesh(who.decals, ink(null)); if (text) root.add(text); root.rotation.y = who.hero ? -.3 : -.16; scene.add(root);
@@ -293,14 +320,15 @@ function portraits() {
   // Машины: вполоборота спереди, без гонщика
   cam.position.set(-3.7, 2.7, -5.5); cam.lookAt(0, .62, 0);
   for (const { id, color } of CARS) {
-    const car = carModel(id), geometry = join([car.parts, rudder()], FULL), skin = toy(), root = new THREE.Group(), wheels = new THREE.InstancedMesh(car.wheel ?? common().wheel, skin, 4); wheels.frustumCulled = false; paintCoat(geometry, color);
-    WHEELS.forEach(([x, z, r], i) => { r = car.radius?.[i >> 1] ?? r; place(wheels, i, x, r, z, .3, i < 2 ? .35 : 0, 0, r * .92, r, r); }); root.add(new THREE.Mesh(geometry, skin), wheels);
+    const car = carModel(id), geometry = join([car.parts, rudder(car)], FULL), axles = wheelsOf(car), skin = toy({}, null, 1, car.glow ? { value: .3 } : null), root = new THREE.Group(), wheels = new THREE.InstancedMesh(car.wheel ?? common().wheel, skin, axles.length); wheels.frustumCulled = false; paintCoat(geometry, color);
+    axles.forEach(([x, z, r], i) => place(wheels, i, x, r, z, .3, z < 0 && !car.axles ? .35 : 0, 0, r * .92, r, r)); // колёса чуть повёрнуты, а велосипед без рук стоит прямо
+    root.add(new THREE.Mesh(geometry, skin), wheels);
     const list = [car.decals].flat().filter(Boolean), text = list.length ? new THREE.Mesh(sew(list), ink(null)) : null; if (text) root.add(text);
     const plate = new THREE.Mesh(plateOf(id, car), new THREE.MeshBasicMaterial({ map: digits(color, null), transparent: true, polygonOffset: true, polygonOffsetFactor: -2 })); root.add(plate); scene.add(root); gl.render(scene, cam); plate.material.map.dispose(); plate.material.dispose();
     const cv = document.createElement('canvas'); cv.width = cv.height = size; cv.getContext('2d').drawImage(gl.domElement, 0, 0); faces.set(`car:${id}`, cv); scene.remove(root); geometry.dispose(); skin.dispose(); wheels.dispose(); text?.geometry.dispose(); text?.material.dispose();
   }
   // Сетки гонщиков общие с картами, поэтому освобождаем только их копии в этом рендере
-  gl.dispose(); gl.forceContextLoss();
+  gl.dispose(); gl.forceContextLoss(); back();
 }
 // Портрет анфас, фон прозрачный. Каждый раз новый холст (его ставят в разметку), но рисуется он из готового: быстро
 export function driverIcon(id, size = 128) {

@@ -2,13 +2,15 @@
 const INK = '#2a1445', eye = (x, y, r = 5) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${INK}" stroke="none"/><circle cx="${x + r * .3}" cy="${y - r * .35}" r="${r * .35}" fill="#fff" stroke="none"/>`;
 const shine = d => `<path d="${d}" fill="none" stroke="#fff" stroke-width="5" opacity=".8"/>`;
 const ART = {
-  pepper: `<path d="M66 24C90 30 90 62 68 78 50 91 24 92 10 80 32 80 44 68 47 50 49 34 54 24 66 24Z" fill="#ff3d3d"/>${shine('M76 40c4 11 0 22-9 29')}
-    <path d="M48 32c5-12 27-14 35-1-8 0-10 5-14 3-6-3-12-4-21-2Z" fill="#3fbf55"/><path d="M66 22c-1-7 3-12 9-14" fill="none" stroke-width="13"/><path d="M66 22c-1-7 3-12 9-14" fill="none" stroke="#3fbf55" stroke-width="5"/>`,
+  pepper: `<path d="M24 52C6 50 1 36 3 20c5 5 10 7 15 8-3-5-4-9-4-14 10 9 18 18 19 30ZM76 52c18-2 23-16 21-32-5 5-10 7-15 8 3-5 4-9 4-14-10 9-18 18-19 30Z" fill="#fff"/>
+    <path d="M34 9h32l7 11v62l-7 10H34l-7-10V20Z" fill="#dfe6f0"/><path d="M27 20h23v31l-23 5ZM50 51l23-5v36H50Z" fill="#2450b8" stroke="none"/><circle cx="50" cy="51" r="13" fill="#ffc81e" stroke="none"/>
+    <path d="M47 53c-4-7-12-8-16-3l1 12 4-5 6 1 1 5ZM53 53c4-7 12-8 16-3l-1 12-4-5-6 1-1 5Z" fill="#e0182f" stroke="none"/><path d="M34 9h32l7 11v62l-7 10H34l-7-10V20Z"/><path d="M29 20h42" stroke-width="4"/>${shine('M34 28v12')}`,
   kisel: `<path d="M20 52C4 54 4 76 22 77c2 12 24 15 33 7 14 6 30 0 29-11 14-2 15-20 1-22 0-14-20-20-31-12-13-9-33-3-34 13Z" fill="#ff4f9d"/>
     <path d="M32 55c10-8 32-9 42-1" fill="none" stroke="#ffb3d6" stroke-width="7"/><circle cx="37" cy="69" r="5" fill="#ffb3d6" stroke="none"/><circle cx="60" cy="71" r="4" fill="#ffb3d6" stroke="none"/>
     <path d="M44 32c-9-6-3-15 1-22 6 7 11 17-1 22Z" fill="#ff4f9d"/><circle cx="70" cy="25" r="7" fill="#ff4f9d"/>`,
-  tomato: `<path d="M50 26c22-9 42 5 42 28 0 22-18 37-42 37S8 76 8 54c0-23 20-37 42-28Z" fill="#ff4a33"/>${shine('M19 55c0-9 4-15 11-18')}
-    <path d="M50 30 30 41l1-13-15-6 17-3 5-12 12 10 13-10 4 13 17 4-16 6 2 12-20-12Z" fill="#46c256"/><path d="m32 53 12 5M68 53l-12 5" fill="none"/>${eye(38, 63)}${eye(62, 63)}<path d="M42 78c5-5 11-5 16 0" fill="none"/>`,
+  tomato: `<g transform="rotate(-24 50 52)"><path d="M10 40c0-14 80-14 80 0v10H10Z" fill="#e9a955"/><rect x="0" y="39" width="100" height="22" rx="11" fill="#d1482c"/>
+    <path d="M9 42 22 27l9 9 7-13 10 11 9-13 9 14 9-10 14 17-7 12H16Z" fill="#ff8a1c"/><path d="M20 44c6-10 12-10 17-3M37 46c5-12 12-13 18-5M57 45c5-10 11-11 17-3" fill="none" stroke="#ffc873" stroke-width="3.5"/>
+    <path d="M8 55h84c1 17-10 25-24 25H32C18 80 7 72 8 55Z" fill="#f0b765"/><path d="M27 52v13M46 52v9M64 52v15" stroke="#ff8a1c" stroke-width="6"/><path d="m33 72 5-7M51 73l5-7M70 71l4-6" stroke="#8a4a1c" stroke-width="4"/></g>`,
   bee: `<ellipse cx="42" cy="27" rx="13" ry="20" transform="rotate(-24 42 27)" fill="#d8f4ff"/><ellipse cx="64" cy="26" rx="12" ry="19" transform="rotate(16 64 26)" fill="#d8f4ff"/>
     <path d="m14 60-11 5 11 6Z" fill="${INK}"/><ellipse cx="52" cy="64" rx="40" ry="26" fill="#ffc928"/><path d="M32 43c-6 13-6 29 0 42M50 39c-6 16-6 34 0 50" fill="none" stroke-width="10"/>
     ${eye(74, 60, 6)}<path d="m66 48 14 4M72 76c5 1 9-1 11-4" fill="none"/>`,
@@ -36,6 +38,7 @@ const SIGN = {
   fork: '<path d="M38 94V12" stroke="currentColor" stroke-width="17" opacity=".3"/><path d="M38 94V74C38 50 71 58 71 34" stroke="currentColor" stroke-width="17"/><path d="M71 6 95 38H47Z" fill="currentColor" stroke="currentColor" stroke-width="6"/>',
   check: '<path d="m16 54 23 23 45-51" stroke="currentColor" stroke-width="17"/>',
   hold: '<circle cx="50" cy="50" r="18" fill="currentColor"/><circle cx="50" cy="50" r="38" stroke="currentColor" stroke-width="9"/>',
+  space: '<path d="M12 38v28h76V38" stroke="currentColor" stroke-width="15"/>',
   wind: '<path d="M8 36h52c18 0 18-24 2-24-8 0-12 5-12 11M8 54h70c18 0 18 26 1 26-8 0-12-5-12-11M8 72h36" stroke="currentColor" stroke-width="10"/>',
   star: '<path d="m50 8 12 29 31 3-23 21 7 31-27-17-27 17 7-31L7 40l31-3Z" fill="currentColor" stroke="currentColor" stroke-width="6"/>',
   four: '<path d="M50 3 67 24H33ZM50 97 33 76h34ZM3 50l21-17v34ZM97 50 76 67V33Z" fill="currentColor" stroke="currentColor" stroke-width="5"/>',
@@ -47,6 +50,7 @@ const BADGE = {
   home: '<path d="M50 26 74 46v22H26V46Z" fill="#fff6e0"/><path d="m20 48 30-26 30 26" stroke-width="7"/><path d="M43 68V54h14v14" fill="#ff5f8f"/>',
   far: '<path d="M22 68 42 34l12 18 8-11 16 27Z" fill="#8f7bff"/><path d="m34 48 8-14 8 13-8-3Z" fill="#fff"/><circle cx="70" cy="30" r="6" fill="#fff6e0"/>',
   any: '<rect x="28" y="25" width="44" height="44" rx="10" fill="#fff" transform="rotate(-10 50 47)"/><g fill="#2a1445" stroke="none"><circle cx="38" cy="38" r="5"/><circle cx="50" cy="47" r="5"/><circle cx="62" cy="56" r="5"/><circle cx="59" cy="35" r="5"/><circle cx="41" cy="60" r="5"/></g>',
+  one: '<path d="M30 62c-8-14 2-30 16-28s10 14 20 10 12 20 0 24-26 8-36-6Z" fill="none" stroke-width="13"/><path d="M30 62c-8-14 2-30 16-28s10 14 20 10 12 20 0 24-26 8-36-6Z" fill="none" stroke="#fff6e0" stroke-width="6"/>',
 };
 export const cupIcon = (id, color) => svg(`<path d="M18 24H4c0 26 10 38 24 40M82 24h14c0 26-10 38-24 40" stroke-width="14"/><path d="M18 24H4c0 26 10 38 24 40M82 24h14c0 26-10 38-24 40" stroke="${color}" stroke-width="5"/>
   <path d="M42 84h16v18H42Z" fill="${color}"/><path d="M27 100h46l5 15H22Z" fill="#7a4fd0"/><path d="M12 10h76c2 48-10 78-38 78S10 58 12 10Z" fill="${color}"/><path d="M22 22c0 22 3 38 12 48" stroke="#fff" stroke-width="5" opacity=".7"/>
