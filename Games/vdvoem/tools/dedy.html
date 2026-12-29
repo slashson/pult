@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000}</style><canvas id="c"></canvas>
+<script type="module">
+// Деды со всех сторон, крупно. Снимает tools/cover.mjs dedy
+import * as T from '../public/lib/three.js'; import { makeDed } from '../public/dedy.js';
+const r = new T.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }); r.setSize(1920, 1080); r.setPixelRatio(new URLSearchParams(location.search).get('w') / 1920); r.setScissorTest(true);
+const s = new T.Scene(); s.background = new T.Color('#565c70'); s.add(new T.HemisphereLight('#ffffff', '#5a6078', 1.9)); const l = new T.DirectionalLight('#fff', 1.7); l.position.set(-4, 10, 6); s.add(l);
+const two = [makeDed(0), makeDed(1)]; window.size = two.map(g => g.children.reduce((n, m) => n + m.geometry.index.count / 3, 0)); const cam = new T.PerspectiveCamera(20, 1, .1, 200); s.add(...two);
+[[0, 0, 0, 1], [1, 0, 0, 1], [0, .7, 0, 1], [1, -.7, 0, 1], [0, 0, 1, 0], [1, 0, 1, 0], [0, 2.7, 0, 0], [1, 2.7, 0, 0], [0, 1.5, 0, 0], [1, 1.5, 0, 0]].forEach(([k, turn, full, bust], i) => { const x = [0, 540, 1080, 1500][i] ?? 0, box = i < 2 ? [i * 540, 540, 540, 540] : i < 4 ? [1080 + (i - 2) * 420, 540, 420, 540] : [(i - 4) * 320, 0, 320, 540];
+  two.forEach((g, j) => { g.visible = j === k; g.rotation.y = turn; }); cam.aspect = box[2] / box[3]; const y = bust ? 8.4 : 6; cam.position.set(0, y + (bust ? .4 : 2.5), bust ? (i < 2 ? 21 : 24) : 42); cam.lookAt(0, y, 0); cam.updateProjectionMatrix(); r.setViewport(...box); r.setScissor(...box); r.render(s, cam); });
+const out = document.createElement('canvas'); out.width = 1920; out.height = 1080; const o = out.getContext('2d'); o.imageSmoothingQuality = 'high'; o.drawImage(r.domElement, 0, 0, 1920, 1080); window.cover = out.toDataURL('image/jpeg', .92);
+</script>

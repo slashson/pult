@@ -1,44 +1,25 @@
-// Второй кубик. Жмёт те же свайпы, что и человек, и ждёт перед следующим местом, пока напарник подойдёт.
-// Все числа здесь это место на дороге уровня.
-import { along, roadPoint } from './sim.js';
-const WAITS = [9, 23.5, 36, 46.5, 64.5, 74.5, 95, 122, 137.3, 143.2]; // где ждёт напарника
-const JUMPS = [10.6, 16.4, 25, 50.2, 123.3, 143.7];                 // откуда прыгает
-const SLITS = [[37.8, 44.6], [137.8, 142.6]];                     // где ползёт
-const TOPS = [[24, 28, 6.2], [142.5, 147, 5.4]];                    // стены под двойной прыжок
-const PATIENCE = 8;                                               // столько секунд ждёт, пока человек пробьёт пол сам
+// Напарник, пока нет второго телефона: молча ходит следом и не мешает. Сильно отстал: появляется там, где ты только что прошёл.
+import { roofOver } from './sim.js';
 
-export function makeBot(leads = false) { // leads: и у вторых ворот встаёт на плиту первым. Нужно только проверке
-  let before = null, waited = 0, rose = false;
-  return function think(level, me, friend, dt) {
-    const s = along(level, me), f = along(level, friend), was = before === null || Math.abs(s - before) > 2 ? s : before, passed = a => was < a && s >= a; before = s;
-    let goal = WAITS.find(w => w >= s - .2 && f < w - 5) ?? level.end + 1.5;
-    const say = e => me.asked.push(e), top = !me.ground && me.vy < 1 && !me.slam;
-
-    // Пол с трещиной: сначала очередь человека
-    const crack = level.solids.find(q => q.weak);
-    if (s > 62 && s < 72 && me.y > 4 && goal > 66) {
-      if (!crack.broken) {
-        waited += f > 64 ? dt : 0; goal = waited > PATIENCE ? 69 : 66;
-        if (goal === 69 && Math.abs(s - 69) < .3) { if (me.ground && !rose) { say('up'); rose = true; } else if (top && rose) { say('down'); rose = false; } }
-      }
-    } else rose = false;
-
-    // Ворота: у первых бот держит плиту сам, у вторых ждёт, что её займёт напарник
-    [[83, 78, 88], [112, 106, 118]].forEach(([at, a, b], i) => {
-      const g = level.gates[i]; if (s < a - 6 || s > b + 2 || me.y > 4 || goal < a - 2) return;
-      if (s > at + 1) { if (f < at + 1) goal = b; }
-      else if (g.solid.open && !(g.on[0] && Math.abs(f - a) > 1.3 && f < at)) goal = b; // открыл напарник, а не я
-      else goal = f < at && (i === 0 || leads) ? a : at - 1.6;
-    });
-
-    const slit = SLITS.some(([a, b]) => s > a && s < b);
-    if (slit && me.ground && !me.want) say('down');
-    if (me.ground && JUMPS.some(passed) && goal > s + 1) say('up');
-    if (top && me.spare && TOPS.some(([a, b, y]) => s > a && s < b && me.y < y)) say('up');
-    if (top && s > 51 && s < 56 && me.dashes && !me.dashT) say('dash');
-    if (top && s > 124 && s < 135) { if (me.spare) say('up'); else if (me.dashes && !me.dashT) say('dash'); }
-    // Ведёт к точке чуть впереди по дороге: на поворотах срезает, сбоку возвращается на середину
-    const way = goal - s, to = roadPoint(level, Math.max(0, way > 0 ? Math.min(goal, s + 1.2) : Math.max(goal, s - 1.2))), dx = to.x - me.x, dz = to.z - me.z, far = Math.hypot(dx, dz), v = far < .12 ? 0 : Math.min(1, Math.max(Math.abs(way), far) * 1.6) / far;
-    return { x: dx * v, z: dz * v, held: slit };
+export function makeBot(level) {
+  let stuck = 0, lost = 0, t = 0, hard = 0, late = 0; const trail = [];
+  // Тяжёлый ящик толкают вдвоём: подбегает и встаёт рядом плечом к плечу. Бросил ты, бросил и он
+  function help(me, friend, dt) {
+    const g = friend.grip, heavy = g && !friend.low && g.s && g.t.shape === 'box' && g.t.mass >= 140; hard = heavy ? hard + dt : 0; late = heavy && !me.grip ? late + dt : 0; me.hands = hard > .7 && late < 5; if (!me.hands) return null;
+    const hx = Math.sin(g.a), hz = Math.cos(g.a), go = { x: friend.ix, z: friend.iz, low: false }; if (me.grip) return go;
+    const { p } = g.t, wide = Math.max(...g.t.size) / 2, ax = me.x - p.x, az = me.z - p.z, along = ax * hx + az * hz, across = ax * hz - az * hx, side = across < 0 ? -1 : 1, front = along > -wide - .3, x = front ? wide + .75 : .5, z = front && Math.abs(across) < wide + .5 ? along : -wide - .75, close = !front && Math.abs(Math.abs(across) - .5) < .22;
+    if (close) return go; const dx = p.x + hz * side * x + hx * z - me.x, dz = p.z - hx * side * x + hz * z - me.z, d = Math.hypot(dx, dz), k = Math.min(1, d * 3) / (d || 1); return { x: dx * k, z: dz * k, low: false };
+  }
+  return function think(me, friend, dt) {
+    const hand = help(me, friend, dt); if (hand) { t += dt; stuck = lost = 0; return hand; }
+    const hid = roofOver(level, friend, 0) < friend.y + 1.2, last = trail.at(-1), goal = hid && last ? last : friend; // ты уполз в лаз: ждёт у входа, а не лезет в кадр
+    const dx = goal.x - me.x, dz = goal.z - me.z, d = Math.hypot(dx, dz), k = d < 2.4 ? 0 : Math.min(1, (d - 2) * .8) / d; t += dt;
+    if (friend.ground && !friend.low && !hid && (!last || Math.hypot(friend.x - last.x, friend.z - last.z) > .8)) { trail.push({ x: friend.x, y: friend.y, z: friend.z }); if (trail.length > 5) trail.shift(); }
+    lost = !hid && (d > 8 || Math.abs(friend.y - me.y) > 1.5 && d < 8) ? lost + dt : 0; const back = trail[0];
+    if (lost > 2.5 && friend.ground && back && Math.hypot(back.x - friend.x, back.z - friend.z) > 1.2) { Object.assign(me, back, { vx: 0, vy: 0, vz: 0, ground: true }); lost = 0; }
+    stuck = k && me.ground && Math.hypot(me.vx, me.vz) < .6 ? stuck + dt : 0; if (stuck > .25) { stuck = -.6; me.asked.push('up'); }
+    const go = { x: dx * k, z: dz * k, low: false }; for (const q of level.things?.keep ?? []) { // домино, кегли и стенку не топчет: идёт вдоль края
+      const in_ = (x, z) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1, v = Math.hypot(go.x, go.z) || 1, ax = me.x + go.x / v * .9, az = me.z + go.z / v * .9; if (in_(me.x, me.z) || !in_(ax, az)) continue; if (in_(ax, me.z)) go.x = 0; if (in_(me.x, az)) go.z = 0; }
+    return go;
   };
 }

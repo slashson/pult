@@ -1,20 +1,14 @@
 <!doctype html>
 <html lang="ru" translate="no">
 <meta charset="utf-8">
-<title>Вдвоём</title>
+<title>За Догоном</title>
 <link rel="stylesheet" href="/sdk/phone.css"><link rel="stylesheet" href="phone.css">
 <script src="/sdk/phone.js"></script>
 <body>
 <div id="stage">
-  <section id="left" role="button"><h2>Бег</h2><p>веди палец куда угодно</p></section>
-  <section id="right" role="button">
-    <div class="rose taps"><b>Прыжок<small>коснись</small></b><b>Рывок<small>резко вверх</small></b><b>Присесть<small>резко вниз и держи</small></b><b class="soft">Камера: веди вбок</b></div>
-    <div class="rose swipes"><b>Прыжок<small>резко вверх</small></b><b>Рывок<small>коснись</small></b><b>Присесть<small>резко вниз и держи</small></b><b class="soft">Камера: веди вбок</b></div>
-  </section>
-  <div class="key big" data-do="up">Прыжок</div><div class="key dash" data-do="dash">Рывок</div><div class="key low" data-do="down">Вниз</div>
-  <div class="free">Камера: веди здесь</div>
-  <div id="pick" role="button"></div>
-  <div id="track"><i></i></div>
+  <section class="card" id="left" role="button"><i>✥</i><h2>Ходить</h2><p>Палец куда угодно и веди</p></section>
+  <section class="card" id="right" role="button"><p class="top">↑ Прыжок</p><p class="top">↔ Камера</p><p class="top">↓ Присесть</p><p>Держи внизу, чтобы красться</p></section>
+  <div id="slider"><i></i></div>
   <div id="said"></div>
 </div>
 <script type="module" src="pad.js"></script>

@@ -1,34 +1,35 @@
-// Проверка без экрана: что умеет каждое движение, нужно ли оно в своём месте и доходит ли бот.
-// node Games/vdvoem/tools/walk.mjs
-import { along, makeHero, roadPoint, stepHero, stepWorld } from '../public/sim.js'; import { makeLevel } from '../public/level.js'; import { makeBot } from '../public/bot.js';
-let bad = 0; const check = (name, ok, more = '') => { if (!ok) bad++; console.log(`${ok ? 'Верно' : 'НЕ ТАК'}: ${name}${more === '' ? '' : ` (${more})`}`); }, DT = 1 / 60;
-
-// Человек бежит по дороге и жмёт два-три свайпа. Перебираем, где прыгнул и какие паузы между свайпами, и считаем долю удач
-function luck({ from, y, jumps, goal, high }, moves, slit = false) {
-  let ok = 0, all = 0; const [a, b] = jumps, gaps = [4, 8, 12, 16, 20, 24], sets = moves.slice(1).reduce((q, m) => q.flatMap(s => gaps.map(g => [...s, [g, m]])), [[]]);
-  const p = roadPoint(makeLevel(), from), q = roadPoint(makeLevel(), from + 1), run = { x: q.x - p.x, z: q.z - p.z, held: slit };
-  for (let s = a; s <= b; s += (b - a) / 12) for (const set of sets) {
-    all++; const level = makeLevel(), o = makeHero(p.x, y, p.z); let at = -1;
-    for (let i = 0; i < 260; i++) {
-      if (at < 0 && along(level, o) >= s) { at = i; if (moves[0]) o.asked.push(moves[0]); } let t = at; for (const [g, m] of set) if (at >= 0 && i === (t += g)) o.asked.push(m);
-      stepHero(level, o, run, DT); if (o.y < y - 5) break; if (o.ground && along(level, o) > goal && o.y > high - .01) { ok++; break; }
-    }
-  } return Math.round(ok / all * 100);
-}
-const need = (name, place, all, without, rare = 0) => { const a = luck(place, all, all[0] === 'down'), b = luck(place, without); check(name, a >= 30 && b <= rare, `с движением удач ${a}%, без него ${b}%`); };
-need('ступенька: прыжок', { from: 7, y: 0, jumps: [8.6, 11.4], goal: 12.5, high: 2 }, ['up'], ['dash']);
-need('стена: второй прыжок', { from: 21, y: 2, jumps: [23, 26.4], goal: 27.2, high: 6.2 }, ['up', 'up'], ['up', 'dash']);
-need('щель: присесть', { from: 35, y: 6.2, jumps: [36, 38], goal: 40, high: 6.2 }, ['down'], ['up', 'dash']);
-need('низкий потолок: рывок', { from: 47, y: 6.2, jumps: [49, 51.5], goal: 57.5, high: 6.2 }, ['up', 'dash'], ['up', 'up'], 25);
-need('широкая яма: всё вместе', { from: 119, y: 1.2, jumps: [122, 124.5], goal: 135.6, high: 1.2 }, ['up', 'up', 'dash'], ['up', 'up']);
-
-// Два бота проходят весь уровень, с разной частотой кадров. Первый торопится за «человека»: ждать ему некого
-for (const fps of [30, 60, 144]) {
-  const level = makeLevel(), a = makeHero(-1, 0, 0), b = makeHero(1, 0, 0), ta = makeBot(true), tb = makeBot(), dt = 1 / fps; let t = 0;
-  for (; t < 200; t += dt) {
-    const sa = along(level, a), sb = along(level, b), ahead = { ...b, ...roadPoint(level, Math.max(sb, sa + 9)) };
-    stepHero(level, a, ta(level, a, sb > 73 && sb < 119 ? b : ahead, dt), dt); stepHero(level, b, tb(level, b, a, dt), dt); stepWorld(level, [a, b]); if ([a, b].every(o => o.ground && along(level, o) > level.end)) break;
-  }
-  check(`${fps} кадров: оба дошли`, t < 200 && a.falls + b.falls < 1, `${t.toFixed(0)} с, место ${along(level, a).toFixed(1)} и ${along(level, b).toFixed(1)}, высота ${a.y.toFixed(1)} и ${b.y.toFixed(1)}, падений ${a.falls} и ${b.falls}`);
-}
+// Проверка движения без экрана. node Games/vdvoem/tools/walk.mjs
+import { LOW, floorUnder, keepIn, makeHero, roofOver, stepHero, wallAhead } from '../public/sim.js'; import { CRAWL, makeLevel } from '../public/level.js'; import { Eye, free, inTube } from '../public/eye.js'; import { makeSense } from '../public/body.js'; import { makeBot } from '../public/bot.js';
+let bad = 0; const check = (name, ok, more = '') => { if (!ok) bad++; console.log(`${ok ? 'Верно' : 'НЕ ТАК'}: ${name}${more === '' ? '' : ` (${more})`}`); }, DT = 1 / 60, L = makeLevel(), N = { x: 0, z: 0 }, near = (a, b, d = .1) => Math.abs(a - b) < d;
+const at = (x, y, z) => makeHero(0, x, y, z), run = (o, secs, input = N, each) => { let top = o.y, t = 0; for (; t < secs - 1e-6; t += DT) { stepHero(L, o, typeof input === 'function' ? input(t) : input, DT); keepIn(L, o); top = Math.max(top, o.y); each?.(o, t); } return top; }, ask = (o, e) => o.asked.push(e);
+{ const o = at(0, 0, -5); let full = 0; run(o, .5, { x: 1, z: 0 }, (q, t) => { if (!full && q.vx > 6.6) full = t + DT; }); check('полный ход за десятую секунды', full > 0 && full <= .12, full.toFixed(2)); const x = o.x; run(o, .5); check('отпустил: стоит почти сразу', o.vx === 0 && o.x - x < .4, (o.x - x).toFixed(2)); }
+{ const o = at(0, 0, -5); run(o, .4, { x: 1, z: 0 }); let t0 = 0; run(o, .4, { x: -1, z: 0 }, (q, t) => { if (!t0 && q.vx < -6) t0 = t + DT; }); check('разворот', t0 > 0 && t0 < .22, t0.toFixed(2)); }
+{ const o = at(0, 0, -5); run(o, .5, { x: .4, z: 0 }); check('чуть повёл палец: идёт тихо', near(o.vx, 2.8)); run(o, .6, { x: 1, z: 1 }); check('наискосок не быстрее', near(Math.hypot(o.vx, o.vz), 7)); }
+{ const o = at(0, 0, -5); ask(o, 'up'); const a = run(o, .36); ask(o, 'up'); const b = run(o, 1.2); check('прыжок 3 клетки, второй ещё 2', near(a, 3, .2) && near(b, 5.2, .4) && o.ground, `${a.toFixed(1)} и ${b.toFixed(1)}`); ask(o, 'up'); run(o, .1); ask(o, 'up'); run(o, .1); const vy = o.vy; ask(o, 'up'); run(o, DT * 2); check('третьего прыжка нет', o.vy < vy); }
+{ const o = at(0, 2.4, 10); let gone = 0; run(o, .6, { x: 1, z: 0 }, (q, t) => { if (!q.ground && !gone) { gone = t; } if (gone && t - gone > .1 && gone > 0) { ask(q, 'up'); gone = -1; } }); check('чуть после края прыжок ещё первый', o.news.includes('jump') && !o.news.includes('second')); }
+{ const o = at(0, .9, -5); o.ground = false; o.air = true; run(o, .06); ask(o, 'up'); run(o, .3); check('чуть раньше приземления: прыгнет', o.news.includes('jump')); }
+{ const o = at(0, 0, -5); ask(o, 'up'); run(o, .3); ask(o, 'down'); let t0 = 0; run(o, .5, { ...N, low: true }, (q, t) => { if (!t0 && q.ground) t0 = t; }); check('вниз в прыжке: удар и сразу присел', o.news.includes('thud') && t0 < .12 && o.low); run(o, .1); check('отпустил: встал', !o.low); }
+{ const o = at(28, 0, 1.2); run(o, 1.5, { x: 0, z: 1 }); const z = o.z; check('стоя под крышу не пройти', z < 4); run(o, 1.6, { x: 0, z: 1, low: true }); check('крадётся', near(o.vz, 3)); run(o, .2); check('под крышей не встаёт', o.low && o.y + LOW < CRAWL); ask(o, 'up'); run(o, .1); check('и не прыгает', o.y === 0); run(o, 4, { x: 0, z: 1 }); check('вышел: встал сам', !o.low && o.z > 11.4); }
+// Простой игрок: идёт к точке, у края и перед стеной прыгает, не дотягивает: второй прыжок
+const leg = (o, [tx, tz, ty], secs = 7) => { let second = false; for (let t = 0; t < secs; t += DT) { const dx = tx - o.x, dz = tz - o.z, d = Math.hypot(dx, dz); if (d < .7 && o.ground && near(o.y, ty, .05)) return true; const k = Math.min(1, d) / (d || 1), v = { x: dx * k, z: dz * k };
+  if (o.ground) { second = false; const ahead = { ...o, x: o.x + dx / (d || 1) * .55, z: o.z + dz / (d || 1) * .55 }, drop = o.y - floorUnder(L, ahead) > .4; if (wallAhead(L, { ...o, fx: dx / (d || 1), fz: dz / (d || 1) }) < 1.1 && ty > o.y + .4 || drop && ty > o.y - .5) ask(o, 'up'); } else if (!second && o.vy < 1 && (o.y < ty + .2 || d > 3.5)) { ask(o, 'up'); second = true; } run(o, DT, v); } return false; };
+const way = (name, from, points) => { const o = at(...from), at1 = points.findIndex(p => !leg(o, p)); check(name, at1 < 0, at1 < 0 ? '' : `застрял на пути к ${points[at1].join(', ')}: ${[o.x, o.y, o.z].map(q => q.toFixed(1)).join(', ')}`); return o; };
+way('крыши: по лестнице, кругом и вниз по второй лестнице', [-14, 0, 0], [[-20, 0, 1.5], [-28, 0, 3], [-28, 8.5, 3], [-28, 16, 4.2], [-36, 16, 5], [-37, 8, 6], [-37, 0, 4.5], [-37, -8, 3]]); way('вторая лестница вниз', [-28, 3, -3], [[-28, -13.5, 0]]);
+way('башня до самого верха', [0, 0, 25], [...Array.from({ length: 10 }, (_, i) => { const [x, z] = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]][i % 8]; return [x * 5.2, 34 + z * 5.2, 1.4 * (i + 1)]; }), [0, 34, 14]]);
+{ let x = -42; const pts = []; for (const g of [2, 3, 4, 5, 6, 7, 0]) { pts.push([x + 1.5, -24, 1.2]); x += 3 + g; } way('промежутки от 2 до 7', [-44, 0, -24], pts); }
+for (const [i, y] of [1, 2, 3, 4, 5].entries()) way(`ступень ${y}`, [20 + i * 4.6, 0, 20], [[20 + i * 4.6, 24, y]]);
+way('балки кругом', [20, 0, 31], [[20, 33.7, 1], [20, 36, 2], [30, 36, 2], [40, 36, 2], [40, 48, 2], [30, 48, 2], [20, 48, 2], [20, 36, 2]]); way('горка: вбежал и сбежал', [-29, 0, 28], [[-29, 42, 3.6], [-29, 56, 0]]); { const o = at(-29, 0, 28); o.news.length = 0; run(o, 1.8, { x: 0, z: 1 }); const top = o.y; run(o, 2, { x: 0, z: 1 }); check('на ступеньках не подпрыгивает', !o.news.includes('land') && top > 3 && o.y < .4, `${top.toFixed(1)} и ${o.y.toFixed(1)}`); }
+// Бродят наугад по всей локации: никто не должен застрять, провалиться или выйти за край
+{ let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647; let stuck = '', wild = ''; for (let n = 0; n < 60; n++) { const o = at(rnd() * 84 - 42, 20, rnd() * 144 - 87); let go = N, mark = [o.x, o.z], held = 0; run(o, 2); for (let t = 0; t < 45; t += DT) { if (rnd() < .02) go = { x: rnd() * 2 - 1, z: rnd() * 2 - 1, low: rnd() < .25 }; if (rnd() < .03) ask(o, 'up'); if (rnd() < .004) ask(o, 'down'); run(o, DT, go); if (Math.hypot(o.x - mark[0], o.z - mark[1]) > 2) { mark = [o.x, o.z]; held = 0; } else held += DT; if (held > 14) { stuck = `${o.x.toFixed(1)}, ${o.y.toFixed(1)}, ${o.z.toFixed(1)}`; break; } if (o.y < -.01 || !(Math.abs(o.x) < 45) || L.solids.some(s => s.x0 < o.x - .1 && s.x1 > o.x + .1 && s.z0 < o.z - .1 && s.z1 > o.z + .1 && s.y0 < o.y + .3 && s.y1 > o.y + .1)) wild = `${o.x.toFixed(1)}, ${o.y.toFixed(1)}, ${o.z.toFixed(1)}`; } } check('60 дедов бродили наугад: никто не застрял', !stuck, stuck); check('и никто не провалился сквозь пол и стены', !wild, wild); }
+{ const a = at(0, 0, -5), b = at(-10, 0, 3.5), think = makeBot(L); for (let t = 0; t < 8; t += DT) { stepHero(L, a, N, DT); stepHero(L, b, think(b, a, DT), DT); keepIn(L, b); } check('бот подходит и стоит рядом', Math.hypot(a.x - b.x, a.z - b.z) < 3 && Math.hypot(b.vx, b.vz) < .1); }
+{ const a = at(-28, 3, 0), b = at(-28, 0, -20), think = makeBot(L); for (let t = 0; t < 8; t += DT) { stepHero(L, a, { x: 0, z: t % 2 < 1 ? .4 : -.4 }, DT); stepHero(L, b, think(b, a, DT), DT); keepIn(L, b); } check('отставший бот появляется рядом', Math.hypot(a.x - b.x, a.z - b.z) < 4 && Math.abs(a.y - b.y) < .5, `${b.x.toFixed(1)}, ${b.y.toFixed(1)}, ${b.z.toFixed(1)}`); }
+{ const r = z => roofOver(L, at(28, 0, z)); check('анимации видят потолок заранее', r(3.8) === CRAWL && r(7) === CRAWL && r(2.8) === Infinity && roofOver(L, at(28, 1.9, 7)) === Infinity); }
+{ const o = at(-10, 0, 4), free = wallAhead(L, o); run(o, 1, { x: 1, z: 0 }); check('анимации видят стену, в которую упёрлись', free === Infinity && near(wallAhead(L, o), .42, .01) && o.push === 1); }
+{ const o = at(0, 0, -5), sense = makeSense(); let s, hits = 0; const go = (n, input) => { for (let i = 0; i < n; i++) { stepHero(L, o, input, DT); s = sense(o, 0, Math.atan2(o.fx, -o.fz), o.news.splice(0), DT); if (s.events.includes('land')) hits = s.hit; } }; go(60, { x: 1, z: 1 }); check('анимации видят бег: вперёд, без сноса', near(s.vz, 70, 1) && near(s.vx, 0, 1) && s.dist > 60); ask(o, 'up'); go(15, N); check('и прыжок', !s.ground && s.vy > 0 && s.high > 20); go(60, N); check('и силу приземления', hits > 150, hits.toFixed(0)); }
+// Лаз: палец держит одно направление, дед ползёт по всем поворотам, камера внутри, деда видно в каждом кадре
+const inWall = c => L.solids.some(s => c[0] > s.x0 && c[0] < s.x1 && c[1] > s.y0 && c[1] < s.y1 && c[2] > s.z0 && c[2] < s.z1), sees = (c, o, h) => { const v = [c[0] - o.x, c[1] - o.y - h, c[2] - o.z], l = Math.hypot(...v); return free(L.solids, o.x, o.y + h, o.z, v[0] / l, v[1] / l, v[2] / l, l, 0) > l - .02; };
+for (const [name, x, z, yaw, stick] of [['палец вверх', -22, -84, 0, { x: 0, z: 1 }], ['камера сбоку', -22, -84, -1.57, { x: 1, z: 0 }], ['камера спереди', -22, -81.5, 3.14, { x: 0, z: -1 }], ['с другого конца', -23, -50, 3.14, { x: 0, z: 1 }], ['чуть криво', -22, -81.5, .3, { x: -.2, z: .97 }]]) {
+  const o = at(x, 0, z), e = new Eye(L), mem = {}; e.turn(yaw, 0); e.reset([o]); let blind = 0, walls = 0, secs = 0, far = 0; for (let t = 0; t < 30; t += DT) { const [vx, vz] = e.steer(o, mem, stick); stepHero(L, o, { x: vx, z: vz, low: !!inTube(L, o, 1.5) }, DT); keepIn(L, o); e.step([o], DT); if (inWall(e.place)) walls++; if (inTube(L, o)) { secs += DT; if (!sees(e.place, o, .35)) blind++; if (e.tube) far = Math.max(far, Math.hypot(e.place[0] - o.x, e.place[2] - o.z)); } }
+  check(`лаз, ${name}: прополз, камера внутри и близко`, !inTube(L, o) && secs > 12 && secs < 20 && !blind && !walls && far < 3.4, `${secs.toFixed(1)} с, до ${far.toFixed(1)} клеток, не видно ${blind}, в стене ${walls}`); }
+{ const a = at(-22, 0, -84), b = at(-22, 0, -86), think = makeBot(L), e = new Eye(L), mem = {}; e.reset([a]); let hops = 0, near = 9; for (let t = 0; t < 19; t += DT) { const [vx, vz] = e.steer(a, mem, { x: 0, z: 1 }), q = inTube(L, a, 1.5); stepHero(L, a, { x: vx, z: vz, low: !!q }, DT); stepHero(L, b, think(b, a, DT), DT); keepIn(L, b); e.step([a], DT); if (inTube(L, a)) { hops += b.news.filter(n => n === 'jump').length; near = Math.min(near, Math.hypot(a.x - b.x, a.z - b.z)); } b.news.length = 0; } check('бот ждёт у входа, а потом догоняет', !hops && Math.hypot(a.x - b.x, a.z - b.z) < 4, `прыжков ${hops}, потом до него ${Math.hypot(a.x - b.x, a.z - b.z).toFixed(1)}`); }
 console.log(bad ? `Не так: ${bad}` : 'Всё верно'); process.exitCode = bad ? 1 : 0;

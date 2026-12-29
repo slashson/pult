@@ -1,55 +1,44 @@
-// Набросок: проверяем управление. Кубики, платформы и надписи, без анимаций и звука.
-import { along, makeHero, place, stepHero, stepWorld } from './sim.js';
-import { HOW, makeLevel } from './level.js';
-import { SCHEMES } from './gestures.js';
+// «За Догоном»: пока только управление. Два деда ходят по площадке, второго ведёт бот, пока нет второго телефона.
+import { makeHero, stepAll } from './sim.js';
+import { makeLevel } from './level.js';
+import { makeThings } from './things.js';
 import { makeBot } from './bot.js';
 import { Eye } from './eye.js';
 import { makeView } from './view.js';
+import { drag, knock, play } from './noise.js';
+import { makePace } from './pace.js';
 
-const LIMIT = 9 * 60, AWAY = 22, BOT = '#a9adb8', level = makeLevel(), draw = makeView(document.getElementById('view'), document.getElementById('words'), level);
-const seats = [0, 1].map(i => ({ hero: makeHero(i * 2 - 1, 0, 0), id: Pult.players[i]?.id ?? null, eye: null, scheme: 0, stick: { x: 0, up: 0 }, held: false, heard: 0, last: null, turned: null, away: 0, think: makeBot() }));
-for (const [i, s] of seats.entries()) { s.eye = new Eye(s.hero); const k = Pult.storage.get(`scheme${i}`, 0); s.scheme = SCHEMES[k] ? k : 0; } // выбранное управление помним
+const LIMIT = 60 * 60, BOT = '#a9adb8', level = makeLevel(); level.things = await makeThings(level).catch(e => { console.error('предметы не загрузились:', e); return null; }); // без них остаётся сама локация
+const draw = makeView(document.getElementById('view'), document.getElementById('words'), level);
+const seats = [0, 1].map(i => ({ hero: makeHero(i, ...level.start[i]), id: Pult.players[i]?.id ?? null, stick: { x: 0, z: 0, low: false }, heard: 0, last: null, events: [], think: makeBot(level), way: {} })), heroes = seats.map(s => s.hero), eye = new Eye(level);
 const owner = s => Pult.players.find(p => p.id === s.id) ?? null; // человек ушёл: место ведёт бот
+const watched = () => { const men = seats.filter(owner).map(s => s.hero); return men.length ? men : heroes; };
 let now = 0, over = false;
 
-/* ---------- телефон ---------- */
-const DOES = ['up', 'down', 'dash'], part = v => Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0, stop = s => { s.stick.x = s.stick.up = 0; s.held = false; };
+const part = v => Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0, stop = s => Object.assign(s.stick, { x: 0, z: 0, low: false });
 Pult.on('message', ({ player, data }) => {
   const s = seats.find(q => q.id === player.id); if (!s || !data || typeof data !== 'object') return;
-  if (SCHEMES[data.scheme]) { s.scheme = data.scheme; Pult.storage.set(`scheme${seats.indexOf(s)}`, s.scheme); stop(s); pads(); return; }
-  s.stick.x = part(data.v?.[0]); s.stick.up = -part(data.v?.[1]) || 0; s.held = data.r > 0; s.heard = now;
-  // Телефон шлёт, сколько повернул всего. Страница на нём началась заново: считаем от нового начала
-  const [yaw, pitch] = [data.c?.[0], data.c?.[1]].map(v => Number.isFinite(v) ? v / 1000 : 0), t = s.turned?.born === data.b ? s.turned : { yaw: 0, pitch: 0 };
-  if (yaw !== t.yaw || pitch !== t.pitch) s.eye.turn(yaw - t.yaw, pitch - t.pitch); s.turned = { yaw, pitch, born: data.b };
-  const id = `${data.b} ${data.n}`; if (DOES.includes(data.e) && id !== s.last) { s.last = id; s.hero.asked.push(data.e); }
+  s.stick.x = part(data.v?.[0]); s.stick.z = -part(data.v?.[1]) || 0; turn(s, data); s.stick.low = data.c === 1; s.heard = now;
+  const id = `${data.b} ${data.n}`; if (['up', 'down'].includes(data.e) && id !== s.last) { s.last = id; s.hero.asked.push(data.e); }
 });
+// Телефон шлёт сумму поворотов с начала страницы, камере нужна разница
+function turn(s, { r, b }) { if (!Array.isArray(r) || !r.every(Number.isFinite)) return; if (s.look && s.look.b === b) eye.turn(r[0] - s.look.r[0], r[1] - s.look.r[1]); s.look = { r, b }; }
 Pult.on('pause', () => seats.forEach(stop)); Pult.on('resume', () => seats.forEach(stop));
-Pult.on('leave', () => { if (!Pult.players.length) finish(false); });
-const pads = () => { for (const p of Pult.players) p.pad({ type: 'page', early: true, data: { color: p.color, scheme: seats.find(s => s.id === p.id)?.scheme ?? 0 } }); };
+Pult.on('leave', () => { if (!Pult.players.length) finish(); });
+const pads = () => { for (const p of Pult.players) if (seats.some(q => q.id === p.id)) p.pad({ type: 'page', early: true, data: { color: p.color } }); };
+function finish() { if (!over) { over = true; Pult.finish({ win: true, title: 'Погуляли', text: 'Можно ещё раз' }); } }
 
-/* ---------- партия ---------- */
-const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-function finish(win) {
-  if (over) return; over = true; const falls = seats.reduce((n, s) => n + (owner(s) ? s.hero.falls : 0), 0);
-  Pult.finish({ win, title: win ? 'Дошли!' : 'Не дошли', text: win ? `За ${clock(now)}` : 'Время вышло', stats: [{ label: 'Падений', value: falls }] });
+const steer = s => { const [x, z] = eye.steer(s.hero, s.way, s.stick); return { x, z, low: s.stick.low }; }; // вперёд это туда, куда смотрит камера
+const BUZZ = { thud: 40, budge: 30, stall: 25 };
+// Рядом рухнуло тяжёлое: телефон вздрагивает
+let shook = 0; function boom(list) { if (now - shook > .35) for (const s of seats) { const man = owner(s); if (man && list.some(k => k.mass >= 140 && k.power > 5 && Math.hypot(k.x - s.hero.x, k.z - s.hero.z) < 9)) { man.vibrate(35); shook = now; } } }
+function run(dt) {
+  stepAll(level, heroes, seats.map((s, i) => { const man = owner(s); if (man && (!man.online || now - s.heard > 1)) stop(s); if (man) s.hero.hands = true; return man ? steer(s) : s.think(s.hero, heroes[1 - i], dt); }), dt); // телефон замолчал: палец не залипает
+  for (const s of seats) { const man = owner(s); for (const n of s.events = s.hero.news.splice(0)) if (man) { play(n); if (BUZZ[n]) man.vibrate(BUZZ[n]); } }
+  if (level.things) { level.things.frame(heroes, dt); knock(level.things.knocks, watched(), now); boom(level.things.knocks); drag(heroes, watched()); }
+  eye.step(watched(), dt); if (now > LIMIT) finish();
 }
-function play(dt) {
-  const heroes = seats.map(s => s.hero);
-  seats.forEach((s, i) => {
-    const other = seats[1 - i].hero, man = owner(s);
-    if (man && (!man.online || now - s.heard > 1)) stop(s); // телефон замолчал: палец не залипает
-    if (man) { stepHero(level, s.hero, { ...s.eye.world(s.stick.x, s.stick.up), held: s.held }, dt); return; }
-    stepHero(level, s.hero, s.think(level, s.hero, other, dt), dt);
-    // Бот отстал: переносим к напарнику
-    s.away = along(level, other) - along(level, s.hero) > AWAY ? s.away + dt : 0; if (s.away > 2) { place(level, s.hero, other.spot); s.away = 0; }
-  });
-  const falls = heroes.map(o => o.falls); stepWorld(level, heroes);
-  seats.forEach((s, i) => { if (s.hero.falls !== falls[i]) s.eye.reset(s.hero); s.eye.step(level, s.hero, s.stick, dt); }); // вернулся к отметке: камера снова за спиной
-  if (heroes.every(o => o.ground && o.y > 5 && along(level, o) > level.end)) finish(true); else if (now > LIMIT) finish(false);
-}
-Pult.loop((dt, time) => {
-  now = time; if (dt && !over) play(dt);
-  const men = seats.map((s, me) => ({ eye: s.eye, me, how: HOW[SCHEMES[s.scheme].id] })).filter(({ me }) => owner(seats[me]));
-  draw(seats.map(s => { const man = owner(s); return { hero: s.hero, color: man?.color ?? BOT, label: man ? `${man.number}. ${man.name}` : 'Бот' }; }), men.length ? men : [{ eye: seats[0].eye, me: 0, how: HOW.buttons }]);
-});
-Pult.on('start', pads); pads(); Pult.ready();
+// Кадры меряем только на ходу. Прошлые партии остаются рядом, чтобы было с чем сравнить
+const past = Pult.storage.get('plavno', []), from = new Date().toISOString().slice(0, 16), pace = makePace(all => Pult.storage.set('plavno', [...(Array.isArray(past) ? past : []).slice(-7), { from, size: [innerWidth, innerHeight, devicePixelRatio], ...all }]));
+Pult.loop((dt, time) => { if (dt && !over) pace(() => { const { x, y, z } = seats[0].hero; return [x, y, z].map(Math.round); }); now = time; if (dt && !over) run(dt); else drag([], []); draw(seats.map(s => { const man = owner(s); return { hero: s.hero, color: man?.color ?? BOT, label: man ? man.name : 'Бот', bot: !man, events: s.events.splice(0) }; }), eye, over ? 0 : dt); });
+eye.reset(watched()); Pult.on('start', pads); pads(); Pult.ready();

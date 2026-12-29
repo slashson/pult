@@ -1,0 +1,11 @@
+// Снимки любого места без «Пульта»: node Games/vdvoem/tools/look.mjs сцены.json [ширина] [noshadow]. Пишет в .data/vdvoem/look-имя-номер.jpg
+// Сцены: { "имя": { "at": [x, y, z], "yaw": 0, "steps": [{ "stick": [x, z], "low": true, "ask": "up", "secs": 1 }] } }
+import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { launch } from '../../../tools/lib/chrome.js';
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), out = path.join(root, '../../.data/vdvoem'), types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }, scenes = JSON.parse(fs.readFileSync(process.argv[2])), w = +process.argv[3] || 960; fs.mkdirSync(out, { recursive: true });
+const server = http.createServer((q, s) => { const name = path.normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)), base = name.startsWith('/sdk/') ? path.join(root, '../..') : root, f = path.join(base, name); if (!f.startsWith(base) || !fs.existsSync(f)) return s.writeHead(404).end(); s.writeHead(200, { 'Content-Type': types[path.extname(f)] ?? 'text/plain' }); fs.createReadStream(f).pipe(s); }).listen(0, '127.0.0.1');
+await new Promise(r => server.once('listening', r)); const chrome = await launch(), wait = ms => new Promise(r => setTimeout(r, ms)); let bad = 0;
+try {
+  const page = await chrome.page('', { width: w, height: Math.round(w * 9 / 16) }); page.onlog = l => { if (l.level === 'error' && !/favicon|404/.test(l.text)) { bad++; console.log(l.text); } };
+  await page.goto(`http://127.0.0.1:${server.address().port}/tools/look.html${process.argv.includes('noshadow') ? '?noshadow' : ''}`); for (let i = 0; i < 300 && !bad && !await page.eval(() => window.ready).catch(() => false); i++) await wait(100);
+  for (const [name, scene] of Object.entries(scenes)) { const list = await page.eval(s => window.play(s), scene); list.forEach((url, i) => fs.writeFileSync(path.join(out, `look-${name}-${i}.jpg`), Buffer.from(url.split(',')[1], 'base64'))); console.log(name, list.length, await page.eval(() => window.state)); }
+} catch (e) { bad++; console.log(e.message); } finally { await chrome.close(); server.close(); } process.exitCode = bad ? 1 : 0;

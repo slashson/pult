@@ -1,68 +1,63 @@
-// Картинка: кубики, плиты и надписи. Где камера, решает eye.js. Людей двое: экран пополам, у каждого своя камера.
+// Картинка: площадка и деды. Экран и камера на всех одни, где камера, решает eye.js.
 import * as T from './lib/three.js';
-import { SIZE, floorUnder } from './sim.js';
+import { floorUnder, roofOver, wallAhead } from './sim.js';
+import { BACK, makeStage } from './stage.js';
+import { makeProps } from './props.js';
+import { makeDed } from './dedy.js';
+import { makeSense } from './body.js';
+import { makeAnim as sedoy } from './anim-sedoy.js';
+import { makeAnim as borodatyy } from './anim-borodatyy.js';
 
-const BLOCK = '#3a4052', WEAK = '#b9ae2c', GATE = '#f8495d', PLATE = '#edee31', LIT = '#adec97', BACK = '#0d0f15';
+const TALL = 1.2; // рост деда
 
-// Клетка на полу: по ней видно, как далеко прыгать
-function grid() {
-  const el = document.createElement('canvas'); el.width = el.height = 128; const c = el.getContext('2d');
-  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#e2e2e2'; c.fillRect(0, 0, 64, 64); c.fillRect(64, 64, 64, 64);
-  const t = new T.CanvasTexture(el); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t;
-}
-function boxGeometry(s) { // одна картинка на две клетки, и клетки соседних плит сходятся
-  const w = s.x1 - s.x0, h = s.y1 - s.y0, d = s.z1 - s.z0, g = new T.BoxGeometry(w, h, d), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, m = [(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, -(s.z0 + s.z1) / 2];
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i) + m[0], y = p.getY(i) + m[1], z = p.getZ(i) + m[2]; uv.setXY(i, (Math.abs(n.getX(i)) > .5 ? z : x) / 2, (Math.abs(n.getY(i)) > .5 ? z : y) / 2); }
-  return [g, m];
-}
+export function makeView(canvas, paper, level, { shadows = true } = {}) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true }), scene = new T.Scene(), camera = new T.PerspectiveCamera(46, 1, .5, 260), c = paper.getContext('2d'), stage = makeStage(scene, renderer, level, { shadows }), show = level.things ? makeProps(scene, level.things) : null;
+  const heroes = level.start.map(() => null), make = kind => {
+    const ded = makeDed(kind, .3, { rig: true }), step = ded.userData.bones ? [sedoy, borodatyy][kind](ded) : null, lean = new T.Group(), body = new T.Group(); lean.add(ded); body.add(lean); ded.scale.setScalar(TALL / 12);
+    const shade = new T.Mesh(new T.CircleGeometry(.5, 32), new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .26, depthWrite: false })), ring = new T.Mesh(new T.RingGeometry(.5, .6, 40), new T.MeshBasicMaterial({ transparent: true, opacity: .95, depthWrite: false }));
+    shade.rotation.x = -Math.PI / 2; ring.position.z = .004; shade.add(ring); scene.add(body, shade); return { step, sense: makeSense(), body, lean, shade, ring, low: 0, squash: 0 }; // кольцо цвета игрока: где кто и куда приземлится
+  };
 
-export function makeView(canvas, paper, level) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true }), scene = new T.Scene(), camera = new T.PerspectiveCamera(42, 1, .5, 120), c = paper.getContext('2d'), tiles = grid();
-  scene.background = new T.Color(BACK); scene.add(new T.HemisphereLight('#ffffff', '#5a6078', 1.9)); const sun = new T.DirectionalLight('#ffffff', 1.7); sun.position.set(-4, 10, 6); scene.add(sun);
-  const solids = level.solids.map(s => {
-    const [g, m] = boxGeometry(s), glass = s.glass, mesh = new T.Mesh(g, new T.MeshLambertMaterial({ color: s.gate ? GATE : s.weak ? WEAK : glass ? '#7aaaff' : BLOCK, map: s.gate || glass ? null : tiles, transparent: !!glass, opacity: glass ? .16 : 1, depthWrite: !glass }));
-    mesh.position.set(...m); mesh.add(new T.LineSegments(new T.EdgesGeometry(g), new T.LineBasicMaterial({ color: glass ? '#7aaaff' : '#8b93a8', transparent: true, opacity: glass ? .7 : .5 }))); scene.add(mesh); return [s, mesh];
-  });
-  const flat = (w, color) => new T.Mesh(new T.BoxGeometry(w, .1, w), new T.MeshLambertMaterial({ color }));
-  const plates = level.gates.flatMap(g => g.plates.map((p, i) => { const mesh = flat(p.w, PLATE); mesh.position.set(p.x, p.y + .05, -p.z); scene.add(mesh); return [g, i, mesh]; }));
-  const finish = new T.Mesh(new T.BoxGeometry(8, .06, 6), new T.MeshLambertMaterial({ color: LIT })); finish.position.set(66, 5.43, -88.5); scene.add(finish);
-  const heroes = [0, 1].map(() => {
-    const body = new T.Group(), cube = new T.Mesh(new T.BoxGeometry(SIZE, SIZE, SIZE), new T.MeshLambertMaterial({ color: '#fff' })), nose = new T.Mesh(new T.BoxGeometry(.5, .16, .1), new T.MeshBasicMaterial({ color: '#07080b' })); // полоска показывает, куда смотрит
-    nose.position.set(0, .2, -SIZE / 2); const cap = new T.Mesh(new T.BoxGeometry(.5, .04, .16), nose.material); cap.position.set(0, SIZE / 2, -.32); body.add(cube, nose, cap);
-    const shade = new T.Mesh(new T.PlaneGeometry(SIZE, SIZE), new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .5, depthWrite: false })); shade.rotation.x = -Math.PI / 2; scene.add(body, shade); return { body, cube, shade };
-  });
-
-  const spot = new T.Vector3(); renderer.setScissorTest(true);
-  // people: [{ hero, color, label }] по местам. eyes: [{ eye, me, how }], me: чьё место смотрит, how: подсказки его управления
-  return function draw(people, eyes) {
+  const spot = new T.Vector3(); let sharp = 1, before = 0, size = '', frames = 0, spent = 0, worst = 0, fixed = false;
+  // people: [{ hero, color, label, events }] по местам
+  return function draw(people, eye, dt = 0) {
     const k = devicePixelRatio, w = Math.max(1, Math.round(innerWidth * k)), h = Math.max(1, Math.round(innerHeight * k)), rem = Math.min(w / 192, h / 108);
-    if (paper.width !== w || paper.height !== h) { paper.width = w; paper.height = h; renderer.setPixelRatio(1); renderer.setSize(w, h, false); }
-    for (const [s, mesh] of solids) mesh.visible = !s.broken && !s.open;
-    for (const [g, i, mesh] of plates) { mesh.material.color.set(g.on[i] ? LIT : PLATE); mesh.scale.y = g.on[i] ? .4 : 1; }
-    people.forEach(({ hero: o, color }, i) => {
-      const { body, cube, shade } = heroes[i], low = o.h / SIZE, under = floorUnder(level, o); cube.material.color.set(color);
-      body.position.set(o.x, o.y + o.h / 2, -o.z); body.scale.set(1, low, 1); body.rotation.y = Math.atan2(-o.fx, o.fz);
-      shade.visible = under > -Infinity; shade.position.set(o.x, under + .07 + i * .01, -o.z);
+    if (paper.width !== w || paper.height !== h) { paper.width = w; paper.height = h; }
+    // Управление портит не только палец, но и пропущенные кадры: не успевает рисовать, картинка становится чуть мягче
+    const t = performance.now(), gap = t - before; before = t; if (gap < 200) { frames++; spent += gap; }
+    if (!fixed && frames === 90) { // раз в полторы секунды. Убавили, а быстрее не стало: дело не в картинке, возвращаем как было
+      const mean = spent / frames; frames = spent = 0;
+      if (mean > 21) { if (worst && mean > worst * .92) { sharp = Math.min(1, sharp / .8); fixed = true; } else if (sharp > .6) { sharp *= .8; worst = mean; } else fixed = true; } else worst = 0;
+    }
+    const q = Math.min(1, 1440 / h) * sharp, now = [Math.round(w * q), Math.round(h * q)]; if (now.join() !== size) { size = now.join(); renderer.setPixelRatio(1); renderer.setSize(...now, false); }
+    people.forEach(({ hero: o, color, events = [] }, i) => {
+      const v = heroes[i] ??= make(o.kind), under = floorUnder(level, o); v.ring.material.color.set(color);
+      // Движения костей в anim-*.js. Пока их нет, дед тянется в прыжке и приседает от удара: так видно, что жест сработал
+      v.low += ((o.low ? 1 : 0) - v.low) * .4; if (o.ground && !v.was) v.squash = o.y < v.top - 3 ? 1 : .6; v.was = o.ground; v.top = o.ground ? o.y : Math.max(v.top ?? o.y, o.y); v.squash *= .8;
+      const high = 1 - v.low * .45 - v.squash * .22 + (o.ground ? 0 : Math.min(.12, Math.abs(o.vy) * .006)); v.y = o.ground && Math.abs(o.y - (v.y ?? o.y)) < .5 ? (v.y ?? o.y) + (o.y - (v.y ?? o.y)) * .35 : o.y; v.body.position.set(o.x, v.y, -o.z); // по ступенькам плавно
+      const to = Math.atan2(o.fx, -o.fz); let turn = to - (v.turn ?? to); turn -= Math.round(turn / 6.2832) * 6.2832; v.turn = (v.turn ?? to) + turn * .4; v.body.rotation.y = v.turn; if (v.step) { const s = v.sense(o, under, v.turn, events, dt, roofOver(level, o), wallAhead(level, o), level.things?.handy(o)); try { v.step(s, dt); } catch (e) { console.error('движения деда:', e); v.step = null; } } else v.body.scale.set(1 + (1 - high) * .4, high, 1 + (1 - high) * .4);
+      v.shade.visible = under > -Infinity; v.shade.position.set(o.x, under + .07 + i * .01, -o.z);
     });
-    c.clearRect(0, 0, w, h); c.lineJoin = 'round';
-    const words = (text, x, y, font, color) => { c.font = font; c.strokeStyle = BACK; c.lineWidth = rem * .8; c.strokeText(text, x, y); c.fillStyle = color; c.fillText(text, x, y); };
-    const part = Math.floor(w / eyes.length);
-    eyes.forEach(({ eye, me, how }, n) => {
-      const left = part * n, [x, y, z] = eye.place, [tx, ty, tz] = eye.target;
-      camera.fov = eyes.length > 1 ? 62 : 52; camera.aspect = part / h; camera.position.set(x, y, -z); camera.lookAt(tx, ty, -tz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-      renderer.setViewport(left, 0, part, h); renderer.setScissor(left, 0, part, h); renderer.render(scene, camera);
+    const [x, y, z] = eye.place, [tx, ty, tz] = eye.target; camera.fov = eye.fov; camera.near = eye.tube ? .06 : Math.max(.1, Math.min(.5, eye.arm * .06)); camera.aspect = w / h; camera.position.set(x, y, -z); camera.lookAt(tx, ty, -tz); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    show?.(); const man = (people.find(p => !p.bot) ?? people[0]).hero, under = stage.light(man.x, man.y + .5, man.z, eye.tube ? 11 : eye.far, dt, roofOver(level, man, 0) < man.y + 5);
+    renderer.render(scene, camera);
 
-      // Слова поверх, всегда одного размера
-      c.save(); c.beginPath(); c.rect(left, 0, part, h); c.clip(); c.textAlign = 'center';
-      const at = (px, py, pz) => { spot.set(px, py, -pz).project(camera); return spot.z < 1 && Math.abs(spot.x) < 1.3 ? [left + (spot.x + 1) / 2 * part, (1 - spot.y) / 2 * h] : null; };
-      for (const s of level.signs) {
-        if (Math.hypot(s.x - eye.x, s.z - eye.z) > 14) continue; const q = at(s.x, s.y, s.z); if (!q) continue; // дальние подсказки не мешают
-        const row = Math.max(8 * rem, q[1]); words(s.title, q[0], row, `800 ${4.2 * rem}px Unbounded`, '#f4f1ea'); words(how[s.text] ?? s.text, q[0], row + 4.4 * rem, `500 ${3 * rem}px "Golos Text"`, '#c3c1bd');
-      }
-      // Свой кубик и так посередине, поэтому подписан только напарник
-      people.forEach((p, i) => { const q = i !== me && at(p.hero.x, p.hero.y + SIZE + .5, p.hero.z); if (q) words(p.label, q[0], q[1], `700 ${2.8 * rem}px "Golos Text"`, p.color); });
-      c.textAlign = 'left'; words(people[me].label, left + 5 * rem, h - 5.4 * rem, `700 ${3.2 * rem}px "Golos Text"`, people[me].color); c.restore();
-    });
-    if (eyes.length > 1) { c.fillStyle = BACK; c.fillRect(part - rem * .4, 0, rem * .8, h); }
+    /* слова поверх, всегда одного размера */
+    c.clearRect(0, 0, w, h); c.lineJoin = 'round'; c.textAlign = 'center';
+    const words = (text, x, y, font, color) => { c.font = font; c.strokeStyle = BACK; c.lineWidth = rem * .8; c.strokeText(text, x, y); c.fillStyle = color; c.fillText(text, x, y); };
+    const at = (px, py, pz) => { spot.set(px, py, -pz).project(camera); return [(spot.x + 1) / 2 * w, (1 - spot.y) / 2 * h]; };
+    // Цифры видно рядом, названия мест всегда: место за кадром подписано у того края, в какую сторону до него бежать. В туннеле подписей нет: сквозь стены не видно ничего
+    const { x: hx, z: hz } = man, placed = [], far = q => Math.hypot(q.x - hx, q.z - hz);
+    for (const q of [...level.signs].sort((a, b) => far(a) - far(b))) {
+      const d = far(q), big = !q.near && /[А-Яа-я]/.test(q.text); if (!big && d > (q.near ?? 26) || d < (q.far ?? 0)) continue; let [px, py] = at(q.x, q.y, q.z); const seen = spot.z < 1 && px > 14 * rem && px < w - 14 * rem && py > 7 * rem && py < h - 5 * rem; if (!seen && !big) continue;
+      if (!seen) { const s = Math.sin(eye.yaw), k = Math.cos(eye.yaw), dx = q.x - hx, dz = q.z - hz, rx = dx * k - dz * s, ry = dx * s + dz * k, out = Math.max(Math.abs(rx) / (w / 2 - 15 * rem), Math.abs(ry) / (h / 2 - 8 * rem)) || 1; px = w / 2 + rx / out; py = h / 2 - ry / out + 1.5 * rem; }
+      // Ближняя подпись важнее: дальняя на неё не ложится
+      const font = c.font = `800 ${(seen ? 3.4 : 2.6) * rem}px Unbounded`, half = c.measureText(q.text).width / 2 + rem; if (placed.some(([x, y, s]) => Math.abs(x - px) < half + s && Math.abs(y - py) < 4.6 * rem)) continue; placed.push([px, py, half]);
+      c.globalAlpha = (seen ? .9 : .5) * (1 - under); words(q.text, px, py, font, '#f4f1ea');
+    }
+    for (const p of people) {
+      const o = p.hero, [px, py] = at(o.x, o.y + (o.low ? 1.15 : TALL + .25), o.z); if (spot.z > 1) continue; c.globalAlpha = 1 - under; words(p.label, px, py, `700 ${2.8 * rem}px "Golos Text"`, p.color);
+    }
+    c.globalAlpha = 1;
   };
 }

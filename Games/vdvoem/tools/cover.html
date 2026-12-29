@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/sdk/tokens.css"><style>body{margin:0;background:#000}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// Обложка для меню из тех же дедов, что в игре. Снимает её tools/cover.mjs, в самой игре этого файла нет
+import * as T from '../public/lib/three.js'; import { makeDed } from '../public/dedy.js';
+const q = new URLSearchParams(location.search), thumb = q.has('thumb'), W = +q.get('w'), H = Math.round(W * 9 / 16);
+await document.fonts.load('900 100px Unbounded', 'ЗА ДОГОНОМ');
+const r = new T.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = .82;
+const scene = new T.Scene(); let seed = 41; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const paint = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
+const dot = paint(128, 128, g => { const l = g.createRadialGradient(64, 64, 0, 64, 64, 64); l.addColorStop(0, '#fff'); l.addColorStop(.25, 'rgba(255,255,255,.55)'); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.fillRect(0, 0, 128, 128); }), disc = paint(128, 128, g => { g.filter = 'blur(5px)'; g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(64, 64, 48, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 5; g.stroke(); });
+const light = (map, color, x, y, z, s, o) => { const p = new T.Sprite(new T.SpriteMaterial({ map, color, transparent: true, opacity: o, blending: T.AdditiveBlending, depthWrite: false })); p.position.set(x, y, z); p.scale.setScalar(s); scene.add(p); return p; };
+
+// Отражения: тёмная комната, белое окно спереди и красные лампы по бокам
+{ const s = new T.Scene(); s.background = new T.Color('#1a0508'); const lamp = (c, k, x, y, z, w, h) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(k), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); }; lamp('#fff1e0', 7, -9, 9, 18, 10, 12); lamp('#ff2a1a', 9, -20, 0, -6, 10, 22); lamp('#ff2a1a', 9, 20, 0, -6, 10, 22); lamp('#cfe0ff', 3, 14, 6, 14, 5, 12); scene.environment = new T.PMREMGenerator(r).fromScene(s, .03).texture; scene.environmentIntensity = .4; }
+const wall = new T.Mesh(new T.PlaneGeometry(140, 80), new T.MeshBasicMaterial({ toneMapped: false, map: paint(1400, 800, (g, w, h) => { g.fillStyle = '#0a0306'; g.fillRect(0, 0, w, h); for (const [x, y, R, c] of [[.5, .55, .34, 'rgba(214,22,16,.95)'], [.3, .6, .24, 'rgba(180,14,14,.8)'], [.7, .6, .24, 'rgba(180,14,14,.8)'], [.5, .44, .13, 'rgba(120,90,170,.9)'], [.5, .45, .07, 'rgba(205,220,255,.95)']]) { const l = g.createRadialGradient(x * w, y * h, 0, x * w, y * h, R * w); l.addColorStop(0, c); l.addColorStop(1, 'rgba(20,0,4,0)'); g.fillStyle = l; g.fillRect(0, 0, w, h); } }) })); wall.position.set(0, 7, -26); scene.add(wall);
+for (let i = 0; i < 46; i++) light(rnd() < .55 ? disc : dot, ['#ff3a22', '#ff6a2a', '#ffb347', '#ff2a3a', '#3fbf5a'][Math.floor(rnd() * 5)], (rnd() - .5) * 60, 7 + (rnd() - .5) * 24, -14 - rnd() * 8, .5 + rnd() * 2, .12 + rnd() * .38);
+
+// Деды по бокам
+const X = thumb ? 5.35 : 5.3, men = [0, 1].map(k => { const g = makeDed(k, 1.3); g.position.set(k ? X : -X, k ? .1 : -.1, 0); g.rotation.y = k ? -.24 : .26; scene.add(g); return g; });
+
+// Две бутылки, за ними холодный свет: иначе стекло чёрное
+for (const [x, y, s, o] of [[0, 8.4, 10, .28]]) light(dot, '#a9c6ff', x, y, -5, s, o);
+const glass = new T.MeshPhysicalMaterial({ color: '#f4f9ff', roughness: .04, metalness: 0, transmission: 1, thickness: .5, ior: 1.32, envMapIntensity: 2.6, specularIntensity: 1 }), red = new T.MeshPhysicalMaterial({ color: '#c3161c', roughness: .3, clearcoat: .8 });
+const tag = paint(1024, 420, (g, w, h) => { g.fillStyle = '#c4161c'; g.fillRect(0, 0, w, h); g.fillStyle = '#f7efe2'; g.fillRect(0, 26, w, 14); g.fillRect(0, h - 40, w, 14); g.font = '900 118px Unbounded'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ДОГОН', w / 2, h / 2 + 4); });
+for (const s of [-1, 1]) {
+  const b = new T.Group(), prof = [[0, 0], [.9, 0], [1, .1], [1, 4.3], [.93, 4.8], [.62, 5.35], [.42, 5.75], [.38, 6.2], [.38, 7.1]], add = (g, m, y) => { const o = new T.Mesh(g, m); o.position.y = y; o.castShadow = false; b.add(o); return o; };
+  const curve = new T.SplineCurve(prof.slice(2).map(p => new T.Vector2(...p))).getPoints(60); add(new T.LatheGeometry([new T.Vector2(0, 0), new T.Vector2(.9, 0), ...curve], 72), glass, 0);
+  add(new T.CylinderGeometry(.43, .45, 1.5, 48), red, 7.05); add(new T.CylinderGeometry(.46, .46, .08, 48), new T.MeshPhysicalMaterial({ color: '#f4ead6', roughness: .4 }), 6.3); add(new T.CylinderGeometry(.445, .445, .05, 48), new T.MeshPhysicalMaterial({ color: '#8d0d12', roughness: .4 }), 7.4);
+  const l = add(new T.CylinderGeometry(1.015, 1.015, 1.5, 72, 1, true, -Math.PI / 2 - .3, Math.PI + .6), new T.MeshPhysicalMaterial({ map: tag, roughness: .45 }), 2.95); l.rotation.y = 0;
+  for (let i = 0; i < 70; i++) { const a = rnd() * 6.3, k = Math.sqrt(rnd()) * .8, y = .2 + rnd() * 4.6; const p = light(dot, '#ffffff', 0, 0, 0, .05 + rnd() * .09, .8); scene.remove(p); p.position.set(Math.cos(a) * k, y, 1.05 * Math.sqrt(1 - k * k * .5) * .98 + .02); if (y < 2.1 || y > 3.8) b.add(p); }
+  b.position.set(s * (thumb ? 1.0 : .98), thumb ? 5.5 : 5.9, -1.6); b.rotation.z = s * -.04; b.scale.setScalar(thumb ? .9 : .88); scene.add(b);
+}
+
+// Гирлянда: провод и лампочки, спереди и над головами
+const string = (pts, n, size) => { const c = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p))); scene.add(new T.Mesh(new T.TubeGeometry(c, 160, .035, 8), new T.MeshStandardMaterial({ color: '#12200f', roughness: .6 }))); for (let i = 0; i < n; i++) { const p = c.getPoint((i + .5) / n), col = ['#ff3b30', '#37d267', '#ffc53a', '#3a8dff'][i % 4], m = new T.Mesh(new T.SphereGeometry(size, 24, 18).scale(1, 1.55, 1), new T.MeshBasicMaterial({ color: new T.Color(col).multiplyScalar(1.7), toneMapped: false })); m.position.copy(p).add(new T.Vector3(0, -size * 1.7, 0)); m.rotation.z = (rnd() - .5) * .7; scene.add(m); const cap = new T.Mesh(new T.CylinderGeometry(size * .5, size * .6, size * .8, 14), new T.MeshStandardMaterial({ color: '#1d2a1a' })); cap.position.copy(p).add(new T.Vector3(0, -size * .3, 0)); scene.add(cap); light(dot, col, m.position.x, m.position.y, m.position.z + .3, size * 11, .6); } };
+string([[-34, 14, -4], [-26, 12.8, -4], [-17, 13.9, -4], [-8, 12.5, -4], [0, 13.7, -4], [8, 12.5, -4], [17, 13.9, -4]], 25, .17);
+
+const key = new T.DirectionalLight('#fff0e0', 2.1); key.position.set(-5, 15, 16); key.castShadow = true; key.shadow.mapSize.set(4096, 4096); Object.assign(key.shadow.camera, { left: -13, right: 13, top: 13, bottom: -12, far: 50 }); key.shadow.radius = 6; key.shadow.normalBias = .04; key.target.position.set(0, 6, 0); scene.add(key, key.target);
+for (const [c, i, x, y, z] of [['#ff2412', 6, -14, 9, -7], ['#ff2412', 6, 14, 9, -7], ['#ff3a1c', 1.6, 0, -4, 8]]) { const l = new T.DirectionalLight(c, i); l.position.set(x, y, z); l.target.position.set(0, 7, 0); scene.add(l, l.target); }
+
+const cam = new T.PerspectiveCamera(22, W / H, .1, 200); if (thumb) { cam.position.set(0, 8.6, 28.4); cam.lookAt(0, 7.4, 0); } else { cam.position.set(0, 8.9, 52.5); cam.lookAt(0, 5.8, 0); cam.setViewOffset(W, H, -W * .25, 0, W, H); }
+r.render(scene, cam);
+const out = document.createElement('canvas'), w = out.width = W / 2, h = out.height = H / 2, o = out.getContext('2d'); o.imageSmoothingQuality = 'high'; o.drawImage(r.domElement, 0, 0, w, h);
+{ const s = document.createElement('canvas'); s.width = w / 4; s.height = h / 4; const k = s.getContext('2d'); k.filter = `brightness(.55) contrast(1.9) blur(${w / 170}px)`; k.drawImage(out, 0, 0, s.width, s.height); o.globalCompositeOperation = 'screen'; o.globalAlpha = .45; o.drawImage(s, 0, 0, w, h); o.globalAlpha = 1; o.globalCompositeOperation = 'source-over'; } // свечение
+{ const v = o.createRadialGradient(w / 2, h * .48, h * .45, w / 2, h * .5, w * .62); v.addColorStop(0, 'rgba(8,0,3,0)'); v.addColorStop(1, 'rgba(8,0,3,.7)'); o.fillStyle = v; o.fillRect(0, 0, w, h); }
+if (thumb) { // название крупно, как на меме. В большой обложке его пишет само меню
+  o.translate(w / 2, h * .685); o.rotate(-.05); o.textAlign = 'center'; o.textBaseline = 'middle'; o.lineJoin = 'round'; const size = w * .086; o.font = `900 ${size}px Unbounded`; o.shadowColor = 'rgba(0,0,0,.85)'; o.shadowBlur = size * .4; o.lineWidth = size * .24; o.strokeStyle = '#1c0508'; o.strokeText('ЗА ДОГОНОМ', 0, 0); o.shadowBlur = 0; const g = o.createLinearGradient(0, -size * .45, 0, size * .45); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#ffd9a8'); o.fillStyle = g; o.fillText('ЗА ДОГОНОМ', 0, 0);
+}
+window.cover = out.toDataURL('image/jpeg', .9);
+</script>
