@@ -9,9 +9,10 @@ const PLACES = {
   linux: ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'],
   win32: ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'],
 };
-// Звук без щелчка мышью, своё окно вместо вкладки, и никаких вопросов браузера поверх игры
+// Звук без щелчка мышью, своё окно вместо вкладки, и никаких вопросов браузера поверх игры.
+// Последний ключ: Chrome не метёт память по часам. Через 100 секунд после прошлой большой уборки он начинал следующую, даже посреди игры, и картинка замирала на 30–40 мс. Обычные уборки остались, они в 5–10 раз короче
 export const FLAGS = ['--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check', '--disable-hang-monitor',
-  '--disable-backgrounding-occluded-windows', '--disable-features=TranslateTrigger', '--hide-crash-restore-bubble'];
+  '--disable-backgrounding-occluded-windows', '--disable-features=TranslateTrigger', '--hide-crash-restore-bubble', '--js-flags=--no-memory-reducer'];
 
 export const findChrome = () => [process.env.PULT_BROWSER, ...(PLACES[process.platform] ?? [])].find(p => p && fs.existsSync(p)) ?? null;
 
