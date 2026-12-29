@@ -4,7 +4,7 @@ import { PLACES } from './places.js';
 const $ = id => document.getElementById(id), ASK = ['Как часто вы здесь бываете?', 'Что вы сюда надели?', 'Кто тут главный?', 'Сюда пускают с детьми?', 'Чем здесь пахнет?', 'Сколько стоит вход?', 'Что здесь делают ночью?', 'Вы бы привели сюда бабушку?', 'Здесь громко?', 'Что вы видите вокруг?', 'Здесь можно поесть?', 'Вам за это платят?', 'Что сюда брать нельзя?', 'Здесь можно уснуть?', 'Сюда приходят одни?', 'Что тут может пойти не так?'];
 const icon = name => `<svg><use href="${['eye', 'vote'].includes(name) ? '#' : '/sdk/icons.svg#'}${name}"/></svg>`;
 
-export function hud(game) {
+export function hud(game, solo) {
   const plates = new Map(game.seats.map(s => { const el = document.createElement('div'); el.className = 'plate'; el.innerHTML = '<div class="top"><span class="num"></span><span class="pts"></span></div><div class="name"></div>'; $('plates').append(el); return [s.id, el]; }));
   $('plates').classList.toggle('many', game.seats.length > 6);
   const said = {}, set = (id, text) => { if (said[id] === text) return false; said[id] = text; $(id).textContent = text; return true; };
@@ -23,6 +23,7 @@ export function hud(game) {
     if (phase === 'look') return { title: 'Откройте свою карту', text: 'Она в телефоне. Нажмите, посмотрите и спрячьте', clock: true };
     if (phase === 'talk') {
       const n = Math.floor((t - 14) / 9), calls = game.calls.size, more = calls ? `Готовы голосовать: ${calls} из ${game.need}` : '';
+      if (solo) return { side: true, clock: true, title: 'Разговор', text: 'Боты молчат. Готовы? Нажмите «Голосовать»', hint: more };
       if (game.left <= 15) return { side: true, clock: true, title: 'Время заканчивается', text: 'Кого вы подозреваете?', hint: more }; if (n < 0) return { side: true, clock: true, title: `Начинает: ${name(game.first)}`, text: 'Спросите любого про это место. Кто ответил, спрашивает дальше', hint: more };
       return { side: true, clock: true, title: 'Спрашивайте друг друга', text: `Например: «${questions[n % questions.length]}»`, hint: more };
     }

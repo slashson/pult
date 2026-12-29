@@ -1,3 +1,6 @@
+// ГОЛОС «ШПИОНА». Вставьте между кавычками ссылку на голос вида https://fish.audio/m/… Пусто: говорит общий голос «Пульта».
+export const VOICE = 'https://fish.audio/m/0a690dbeb3984a9f88cd39353880775f';
+
 // Звук стола. Файлов нет, всё сочинено здесь: контрабас на цыпочках, вибрафон, щётки и шорох карт.
 // О шпионе звук узнаёт вместе с экраном, когда карта уже перевернулась. Телефоны открывают карты с одинаковым шорохом.
 const hz = note => 440 * 2 ** ((note - 69) / 12), sin = (f, t) => Math.sin(6.28318 * f * t);
@@ -38,11 +41,11 @@ const walk = (c, loud) => record(c, 112, 8, put => { for (let bar = 0; bar < 8; 
   for (let s = 0; s < 8; s++) if (s % 2 === 0 || s % 4 === 3) put(bar, s, .12, s % 4 === 2 ? brush(.09) : tick(.055)); if (loud) for (const s of [2, 6]) put(bar, s, .12, snap(.13));
 } });
 
-const SAY = { place: 'Вы в одном из этих мест.', spy: 'И один из вас шпион!', deal: 'Раздаю карты.', look: 'Откройте карту, посмотрите и спрячьте.', talk: 'Задавайте вопросы.', late: 'Время заканчивается.', vote: 'Кто шпион?', give: 'Верните карты.', caught: 'Это шпион!', wrong: 'Это не шпион.', guess: 'Последний шанс шпиона.', agents: 'Агенты победили!', spies: 'Шпион победил!' };
+export const SAY = { place: '[excited] Так, бля, [shouting] вы в одном из этих мест!', spy: '[whispering] И один из вас... [break] [shouting] крыса, сука!', deal: '[calm] Ну, раздаю, бля... [break] [calm] Проститутки, нахуй.', look: '[serious] Глянул и спрятал, бля! [shouting] Не светим!', talk: '[annoyed] Ну чё сидим, бля? [shouting] Вопросы давай!', late: '[panicked] Время, сука, время!', vote: '[suspicious] Ну и кто, бля... [break] [shouting] крыса?', give: '[shouting] Карты сюда! Быстро, нахуй!', caught: '[shouting] Да это он, сука! [laughing] Ха-ха-ха! Попался!', wrong: '[disappointed] Это не он, бля... [angry] Вы чё, слепые?', guess: '[whispering] Последний шанс, крыса... [break] [shouting] Рожай!', agents: '[excited] [shouting] Агенты затащили, нахуй!', spies: '[laughing] Ха-ха-ха! [shouting] Шпион вас всех наебал!' };
 
 export function sounds(game) {
   const { context: c, music } = Pult.audio, tracks = { walk: walk(c, true), hush: walk(c, false) }; let song = null, name = '', level = -1, second = -1, warned = false;
-  Pult.audio.prepare(Object.values(SAY)); const say = key => Pult.audio.say(SAY[key]);
+  const voice = VOICE.trim() || undefined; Pult.audio.prepare(Object.values(SAY), { voice }); const say = key => Pult.audio.say(SAY[key], { voice });
   function tune(next, volume) {
     if (name !== next) { const old = song; if (old) { old.g.gain.setTargetAtTime(0, c.currentTime, .22); old.s.stop(c.currentTime + 1.4); } name = next; level = -1; song = null; if (next) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = tracks[next]; s.loop = true; g.gain.value = 0; s.connect(g).connect(music); s.start(); song = { s, g }; } }
     if (song && level !== volume) { level = volume; song.g.gain.setTargetAtTime(volume, c.currentTime, .3); }
