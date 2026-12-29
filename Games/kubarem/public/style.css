@@ -1,0 +1,23 @@
+canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+#hud { position: fixed; inset: 0; overflow: hidden; }
+/* полоса гонки: снизу старт, сверху финиш */
+.way { position: absolute; left: 7.4rem; bottom: 22rem; width: 1rem; height: 56rem; border-radius: 1rem; background: rgb(244 241 234 / .28); box-shadow: 0 0 0 .3rem rgb(7 8 11 / .35); }
+.way .flag { position: absolute; left: -1.4rem; top: -3.4rem; width: 3.8rem; height: 2.6rem; border-radius: .5rem; background: conic-gradient(#07080b 25%, #f4f1ea 0 50%, #07080b 0 75%, #f4f1ea 0) 0 0 / 1.3rem 1.3rem; box-shadow: 0 0 0 .3rem #f4f1ea; }
+.chip { position: absolute; left: .5rem; bottom: 0; height: 0; z-index: 1; }
+.chip i { position: absolute; left: -2.9rem; top: -2.9rem; width: 5.8rem; height: 5.8rem; border-radius: 1.5rem; background: var(--c); box-shadow: 0 0 0 .4rem #fff, 0 .4rem 1.2rem .3rem rgb(7 8 11 / .5); }
+.chip svg { width: 100%; height: 100%; fill: #1a1430; display: block; }
+.chip b { position: absolute; left: 4.6rem; top: -2.7rem; font: 800 4.4rem/5.4rem var(--font-display); color: var(--text-primary); text-shadow: 0 .2rem .8rem rgb(7 8 11 / .8); white-space: nowrap; } .chip small { font-size: 2.8rem; }
+.dot { position: absolute; left: -.5rem; bottom: -1rem; width: 2rem; height: 2rem; border-radius: 1rem; background: #a9a5bd; box-shadow: 0 0 0 .25rem rgb(7 8 11 / .55); }
+.name, .tip, .tail { position: absolute; left: 0; top: 0; white-space: nowrap; opacity: 0; transition: opacity .2s; }
+.name.on, .tip.on, .tail.on { opacity: 1; }
+.tip:not(.on), .tail:not(.on) { transition-duration: .08s; } /* гаснет быстро: прячем, когда кубик летит прямо в облачко */
+.tip { z-index: 2; }
+.name { padding: .1rem 1.2rem .3rem; border-radius: 1.4rem; background: var(--c); color: #0b0a14; font: 700 2.8rem/3.6rem var(--font-text); }
+/* подсказка разминки: облачко над героем */
+.tip { padding: .7rem 1.8rem .9rem; border-radius: 2rem; background: #fffaf0; color: #1a1430; font: 700 3.2rem/4rem var(--font-text); box-shadow: 0 0 0 .4rem var(--c), 0 .8rem 2.4rem rgb(7 8 11 / .45); }
+.tail { z-index: 1; width: .5rem; margin-left: -.25rem; background: var(--c); border-radius: .3rem; }
+.tip::after { content: ''; position: absolute; left: 50%; bottom: -1.3rem; width: 1.8rem; height: 1.8rem; margin-left: -.9rem; background: #fffaf0; border: solid var(--c); border-width: 0 .4rem .4rem 0; border-radius: 0 0 .5rem 0; transform: rotate(45deg); }
+.top { position: absolute; left: 50%; top: 3.2rem; transform: translateX(-50%); width: 118rem; text-align: center; text-shadow: 0 0 .4rem #07080b, 0 0 1rem #07080b, 0 .2rem 2rem #07080b, 0 .2rem 3.2rem #07080b; } /* под надписью бывают белые костяшки и шахматная лента */
+.big { width: fit-content; margin: 0 auto; font: 800 6.4rem/7.6rem var(--font-display); }
+.small { display: inline-block; padding: .4rem 2.2rem .7rem; border-radius: 2.4rem; background: rgb(11 10 20 / .62); font: 700 3.4rem/4.4rem var(--font-text); text-shadow: none; }
+.small:empty { display: none; }
