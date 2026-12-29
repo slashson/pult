@@ -5,7 +5,7 @@ import { Race } from './public/rules.js';
 import { Driver } from './public/bot.js';
 import { TRACKS, TUBE, SCALE as K, buildTrack, random } from './public/track.js';
 import { Slider, TUNE } from './public/gestures.js';
-import { ITEMS, KART, SPRING, LAPS, TIME, FIELD, HIT, SHAKE, START } from './public/numbers.js';
+import { ITEMS, KART, PUDDLE, SPRING, LAPS, TIME, FIELD, HIT, SHAKE, START } from './public/numbers.js';
 
 const N = Number(process.argv[2]) || 100, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mean = a => a.reduce((x, y) => x + y, 0) / (a.length || 1), some = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const lines = [], bad = new Map(), seen = new Map(), say = (...a) => lines.push(a.join(' '));
@@ -52,13 +52,18 @@ const ODD = {
   мусор: seed => { const rnd = random(seed); return { think: () => ({ x: NaN, y: 'вверх', use: true, swipe: ['', 'zzz', 7, {}, NaN][Math.floor(rnd() * 5)] }) }; },
 };
 const person = (kind, seed) => ODD[kind] ? ODD[kind](seed) : new Human(kind, seed);
+// На сколько метров колёса карта зашли за нарисованный край лужи: по точкам прямоугольника, отдельно от правил
+const soak = (track, k, t) => {
+  if (k.lane !== t.lane || t.v || k.air && k.up - track.ramp(k.s, k.lane) > .4) return -9; const ds = track.apart(t.s, k.s) * track.lanes[k.lane].own / track.lanes[k.lane].len, dd = t.d - k.d; if (Math.hypot(ds, dd) > 3.4) return -9; let deep = -9; const a = k.h + k.drift * KART.slip, c = Math.cos(a), n = Math.sin(a), [wide, long] = KART.wheels;
+  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const f = j / 4 * long, w = i / 4 * wide, x = f * c - w * n - ds, y = f * n + w * c - dd; deep = Math.max(deep, PUDDLE.edge(Math.atan2(y, x) - Math.PI / 2 + PUDDLE.turn(t.id)) - Math.hypot(x, y)); } return deep;
+};
 const reach = (track, k) => track.lim(k.s, k.lane) - KART.radius * (k.lane ? 1 : 1 - track.tube(k.s)); // докуда может доехать середина карта
 
 /* ---------- один заезд под присмотром ---------- */
 export function play(track, kinds, skills, seed, { uneven = false, leave = false, grid } = {}) {
   const rnd = random(seed * 31 + 7), n = kinds.length, people = kinds.map((kind, i) => person(kind, seed * 7 + i)), where = `${track.id} ${seed} (${kinds.join(', ')})`,
     race = new Race({ track, seed, racers: [...kinds.map((_, i) => ({ human: true, grid: grid?.[i] })), ...skills.map(skill => ({ human: false, skill }))] }), place = k => track.place(k.s, k.d, k.up, {}, k.lane),
-    stuck = race.karts.map(() => 0), was = race.karts.map(k => ({ ...place(k), s: k.s, lane: k.lane, v: 0 })), mark = race.karts.map(k => k.s), locked = new Map(), count = race.karts.map(() => ({})), half = []; let real = 0, ended = 0, walls = 0, alone = 0, all = 0, sky = 0, pipe = 0, cut = 0, next = 6;
+    stuck = race.karts.map(() => 0), was = race.karts.map(k => ({ ...place(k), s: k.s, lane: k.lane, v: 0 })), mark = race.karts.map(k => k.s), locked = new Map(), soaked = new Map(), count = race.karts.map(() => ({})), half = []; let real = 0, ended = 0, walls = 0, alone = 0, all = 0, sky = 0, pipe = 0, cut = 0, next = 6;
   while (race.phase !== 'done') {
     const dt = uneven ? rnd() < .02 ? 0 : .004 + rnd() * .046 : 1 / 60; real += dt;
     const inputs = people.map((p, i) => { const k = race.karts[i], out = dt ? p.think(k, race, dt) : {}; if (out.launch) race.launch(i); if (out.tap) race.tap(i); if (out.use) race.use(i, !!out.back); if (out.swipe) race.swipe(i, out.swipe); return out; });
@@ -72,6 +77,7 @@ export function play(track, kinds, skills, seed, { uneven = false, leave = false
     if (race.phase === 'race' && n) { const me = race.karts[0]; if (me.finished === null) { all++; sky += me.fly ? dt : 0; pipe += me.pipe ? dt : 0; cut += me.lane ? dt : 0; if (!race.karts.some(k => k !== me && Math.abs(k.s - me.s) < KART.top * 1.05)) alone++; } }
     let mask = 0; for (const k of race.karts) mask |= 1 << k.place; if (mask !== 2 ** (race.karts.length + 1) - 2) fail('места повторяются', where);
     const slow = race.time > next; if (slow) next += 5;
+    for (const t of race.things) if (t.kind === 'kisel' && !t.v) for (const k of race.karts) if (Math.abs(track.apart(t.now.s, k.now.s)) < 5 && (k.i !== t.owner || t.age > .6) && soak(track, { ...k, ...k.now }, { ...t, ...t.now }) > .15) { const key = t.id * 16 + k.i; if (!soaked.has(key)) soaked.set(key, t.age); else if (t.age - soaked.get(key) > .006) fail('проехал по луже, а она осталась', `${where} s ${track.wrap(k.s).toFixed(0)} полоса ${k.lane}`); } // заехал на последнем шаге кадра: пропадёт на следующем
     for (const k of race.karts) {
       const old = was[k.i];
       if (!Number.isFinite(k.s + k.d + k.h + k.v + k.up + k.vy + k.steer + k.charge + k.boost + k.help + k.push + k.draft + k.trick + k.jam + k.shoveIn + k.pitch + k.slide)) fail('не число', where);
@@ -148,7 +154,7 @@ function study(nth) {
       while (r.phase !== 'done') { r.step(1 / 60, [hand.think(k, r, 1 / 60)]); for (const c of cuts) { const { b } = c, w = track.apart(k.s, b.s); if (w > -30 && w < 0 && c.from === null) { c.from = r.time; c.on = false; } if (k.lane === b.i && w > b.len * .4 && w < b.len * .6) c.on = true; if (w > b.len + 30 && c.from !== null) { c.got[+c.on].push(r.time - c.from); c.from = null; if (want && !c.on) c.lost++; if (!want && c.on) c.stray++; } } }
     }
     const gains = cuts.map(({ got, lost, stray }) => ({ gain: mean(got[0]) - mean(got[1]), took: got[1].length, lost, stray }));
-    gains.forEach((g, n) => { say(`${id}: срезка ${n + 1} выгоднее на ${g.gain.toFixed(2)} с, хотел и промахнулся ${g.lost} из 15, свернул случайно ${g.stray} из 15`); if (!g.took) fail('на срезку не попасть', `${id} ${n + 1}`); else near(`${id}: выгода срезки ${n + 1}, с`, g.gain, .3, 2); });
+    gains.forEach((g, n) => { say(`${id}: срезка ${n + 1} выгоднее на ${g.gain.toFixed(2)} с, хотел и промахнулся ${g.lost} из 15, свернул случайно ${g.stray} из 15`); if (!g.took) fail('на срезку не попасть', `${id} ${n + 1}`); else near(`${id}: выгода срезки ${n + 1}, с`, g.gain, ...(cuts[n].b.gain === undefined ? [.3, 2] : [-.4, 1])); }); // своё число gain в записи трассы: там не короткий путь, а два почти равных
   }
 
   // 4. Труба: полный оборот, d в пределах, по потолку едет, на выходе цел
@@ -231,8 +237,27 @@ function gestures() {
   r = start(); k = r.karts[0]; k.roulette = .2; r.swipe(0, 'up'); log = run(r, .4); is(count(log, 'use') === 1, 'свайп под рулетку забыт'); r.swipe(0, 'down'); is(!count(run(r, .4), 'use'), 'бросил пустоту');
   // Толчок
   r = start(2); [k] = r.karts; put(k, 45, -2); put(r.karts[1], 45, .6); r.step(1 / 60, []); r.swipe(0, 'right'); log = run(r, .3); is(count(log, 'shoved') === 1 && r.karts[1].d > 3 && !r.karts[1].spin && r.karts[1].v < k.v, 'толчок не отбросил'); r.swipe(0, 'left'); is(!count(run(r, .4), 'shove'), 'толчок без перезарядки');
+  // Кружок толчка полон по canShove: полон, значит, взмах вбок толкает сразу
+  r = start(2); [k] = r.karts; put(k, 45, -2); r.step(1 / 60, []); is(r.canShove(k), 'толкнуть можно, а кружок не полон'); r.swipe(0, 'left'); r.step(1 / 60, []); is(k.shoveDir === -1 && !r.canShove(k), 'кружок полон сразу после толчка'); run(r, 1.7); is(!k.shoveIn, 'толчок не набрался');
+  Object.assign(k, { spin: 0, shake: null, hush: 0, leap: false, broom: 0 }); is(r.canShove(k), 'толчок набрался, а кружок не полон'); for (const [key, v] of [['broom', 2], ['spin', 1], ['leap', true], ['hush', .2], ['finished', 1]]) { const was = k[key]; k[key] = v; is(!r.canShove(k), `кружок полон, а толкнуть нельзя: ${key}`); k[key] = was; }
   // Помидор и кисель в обе стороны, свайпом и касанием
   for (const [item, dir, way] of [['tomato', 'up', 1], ['tomato', 'down', -1], ['kisel', 'up', 1], ['kisel', 'down', -1]]) for (const touch of [false, true]) { r = start(); k = r.karts[0]; k.item = item; if (touch) r.use(0, dir === 'down'); else r.swipe(0, dir); run(r, .4); const t = r.things[0]; is(t && Math.sign(t.s - k.s) === way && (item !== 'kisel' || way < 0 || t.up > .3), `${item} ${dir} полетел не туда`); }
+  // Лужа: один наезд, и её нет, кто бы ни проехал. Краем колеса тоже наезд, а мимо — нет
+  for (const [what, set, spun] of [['обычный', {}, 1], ['неуязвимый', { safe: 9 }, 0], ['крученый', { spin: 1.4 }, 0], ['с веником', { broom: 3 }, 0], ['с крышкой', { lid: 5 }, 0], ['доехавший', { finished: 1 }, 0]]) for (const human of [true, false]) for (const [side, gone] of [[0, 1], [1.7, 1], [-1.7, 1], [3, 0]]) {
+    r = new Race({ track: tracks[0], seed: 3, racers: [{ human }, { human: true }] }); while (r.time < .1) r.step(1 / 60, []); [k] = r.karts; r.movers = []; put(k, 60, 0); put(r.karts[1], 300); k.v = 30; Object.assign(k, set); const at = { s: 68, d: side, up: 0, h: 0 }; r.things.push({ id: 7, kind: 'kisel', lane: 0, ...at, was: { ...at }, now: { ...at }, owner: 1, target: null, age: 2 }); r.drain(); log = []; for (let t = 0; t < .5; t += 1 / 120) { put(k, k.now.s, 0); r.step(1 / 120, [{ x: 0 }, { x: 0 }]); log.push(...r.drain()); }
+    is(!r.things.length === !!gone, `лужа, ${what} ${human ? 'человек' : 'компьютер'}, сбоку ${side}: ${gone ? 'осталась' : 'пропала, хотя проехал мимо'}`); is(count(log, 'hit') === (gone && spun), `лужа, ${what}: ударов ${count(log, 'hit')}`); is(count(log, 'wipe') === (gone && !spun ? 1 : 0), `лужа, ${what}: стёрта ${count(log, 'wipe')} раз`);
+  }
+  // Своё не бьёт никогда: свою лужу стирает, летящий кисель и хот-дог пролетают насквозь
+  for (const [kind, more] of [['kisel', { up: 0 }], ['kisel', { up: .8, v: .01 }], ['tomato', { up: .6 }]]) for (const human of [true, false]) {
+    r = new Race({ track: tracks[0], seed: 3, racers: [{ human }, { human: true }] }); while (r.time < .1) r.step(1 / 60, []); [k] = r.karts; r.movers = []; put(k, 60, 0); put(r.karts[1], 300); k.v = 30; const at = { s: more.up ? 60 : 68, d: 0, h: 0, vy: 0, ...more }; r.things.push({ id: 7, kind, lane: 0, ...at, was: { ...at }, now: { ...at }, owner: 0, target: null, age: 2 }); r.drain(); log = []; for (let t = 0; t < .5; t += 1 / 120) { put(k, k.now.s, 0); r.step(1 / 120, [{ x: 0 }, { x: 0 }]); log.push(...r.drain()); }
+    is(!count(log, 'hit') && !k.spin, `своё ${kind} ударило хозяина`); if (!more.up) is(!r.things.length && count(log, 'wipe') === 1, 'своя лужа не стёрлась');
+  }
+  // Пчела в полёте на каждой трассе: летит бросивший, летит цель, летят оба. Цель изо всех сил виляет вбок и вверх-вниз
+  for (const t of TRACKS.map(p => buildTrack(p))) for (const [what, me, he] of [['летят оба', .3, .42], ['летит бросивший', .75, 1.12], ['летит цель', -.12, .2]]) for (const beat of [.35, .8]) {
+    const sky = t.skies[0], g = new Race({ track: t, seed: 3, racers: [{ human: true }, { human: true }] }), [q, prey] = g.karts; t.springs = []; g.movers = []; g.boxes = []; while (g.time < .1) g.step(1 / 60, []); const lift = (k, f) => { const at = sky.s + sky.len * f, air = t.sky(at); put(k, at, 0); k.v = KART.top; if (air) { Object.assign(k, { fly: true, air: true, leap: false, hover: (air.low + air.top) / 2 }); k.up = k.now.up = k.was.up = k.hover; } };
+    lift(q, me); lift(prey, he); g.step(1 / 120, []); g.drain(); q.item = 'bee'; g.use(0); let stung = 0; for (let n = 0; n < 60 * ITEMS.bee.life && !stung; n++) { const way = Math.sign(Math.sin(n / 60 / beat * Math.PI)); g.step(1 / 60, [{ x: 0, y: 0 }, { x: way * (prey.fly ? 1 : .5), y: prey.fly ? -way : 0 }]); stung = g.drain().some(e => e.type === 'hit' && e.why === 'bee' && e.i === 1); }
+    is(stung, `${t.id}: Пчела не попала, ${what}, виляет раз в ${beat} с`);
+  }
   // Старт: вовремя рывок, рано, поздно и стуком ничего
   for (const [at, ok, what] of [[[.3], true, 'вовремя'], [[1.5, .3], true, 'второе касание вовремя'], [[START.good[1] + .3], false, 'рано'], [[-.1], false, 'поздно'], [some(30, i => 3 - i * .1), false, 'стук']]) {
     r = new Race({ track: tracks[0], seed: 3, racers: [{ human: true }] }); const left = [...at]; log = []; while (r.time < .5) { if (left.length && -r.time <= left[0]) { r.launch(0); left.shift(); } r.step(1 / 60, []); log.push(...r.drain()); } is(count(log, 'launch') === +ok, `рывок со старта: ${what}`);
@@ -292,7 +317,7 @@ if (!isMainThread && workerData?.match) {
   say(`Равные соперники: из 5–8 места в середине в тройку к финишу ${(back / tail * 100).toFixed(0)}%, смен мест за заезд ${(swaps / 2).toFixed(0)}`); near('шанс отыграться, %', back / tail * 100, 8, 40);
 
   // Все ветки правил сыграли
-  const must = ['light', 'go', 'launch', 'hop', 'spark', 'box', 'block', 'wall', 'bump', 'jump', 'land', 'rain', 'lap', 'place', 'finish', 'end', 'trick', 'step', 'draft', 'shove', 'shoved', 'jam', 'fork', 'glide', 'touchdown', 'ring', 'tube', 'spring',
+  const must = ['light', 'go', 'launch', 'hop', 'spark', 'box', 'block', 'wall', 'bump', 'jump', 'land', 'rain', 'lap', 'place', 'finish', 'end', 'trick', 'step', 'draft', 'shove', 'shoved', 'jam', 'fork', 'glide', 'touchdown', 'ring', 'tube', 'spring', 'wipe',
     ...['spin', 'rain', 'jam', 'magnet'].flatMap(w => [`shake ${w}`, `shaken ${w}`]),
     ...['drift', 'pad', 'pepper', 'start', 'magnet', 'trick', 'draft', 'shaken', 'ring'].map(w => `boost ${w}`), ...['kisel', 'tomato', 'bee', 'mover', 'broom'].map(w => `hit ${w}`), ...Object.keys(ITEMS).flatMap(i => [`item ${i}`, `use ${i}`])];
   for (const m of must) if (!seen.has(m)) fail('ни разу не случилось', m); for (const s of seen.keys()) if (!must.includes(s)) fail('лишнее событие', s);

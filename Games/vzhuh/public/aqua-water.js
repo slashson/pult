@@ -102,7 +102,7 @@ export function splash(w, wet, last = 2.6) {
       void main(){vec2 v=(gl_FragCoord.xy/screen-rect.xy)/(rect.zw-rect.xy),q=v*2.-1.;float asp=(rect.z-rect.x)*screen.x/((rect.w-rect.y)*screen.y),m=smoothstep(.62,1.12,length(q*vec2(1.,.92)));if(m<.02)discard;
         vec2 p=v*vec2(asp,1.);float t=(1.-k)*(1.-k);vec4 a=drop(p,5.,t*.55);if(a.w<.5||a.z>1.)a=drop(p+3.7,9.,t*.3);if(a.w<.5)a=drop(p+8.1,17.,t*.1);if(a.w<.5)discard;
         float h=screen.y*(rect.w-rect.y),lens=a.z*a.z;vec2 o=-a.xy*h*.085*(.35+lens);vec3 c=vec3(pick(o*1.28).r,pick(o).g,pick(o*.74).b);c*=.86+.3*smoothstep(.2,-.9,a.y);c+=vec3(1.)*smoothstep(.36,.18,length(a.xy-vec2(-.38,.44)))*.55;c*=1.-.35*smoothstep(.72,1.,a.z);
-        gl_FragColor=vec4(c,smoothstep(1.,.86,a.z)*m*smoothstep(0.,.25,k));}` });
+        gl_FragColor=vec4(graded(c),smoothstep(1.,.86,a.z)*m*smoothstep(0.,.25,k));}` });
   const mesh = new T.Mesh(new T.PlaneGeometry(2, 2), m); mesh.name = 'lens'; mesh.userData.lens = true; mesh.frustumCulled = false; mesh.renderOrder = 9; let now = 0;
   mesh.onBeforeRender = () => { const r = GRAB.rect.value, i = (r.x > .01 ? 1 : 0) + (r.y < .01 && r.w < .99 ? 2 : 0); m.uniforms.k.value = clamp(1 - (now - (wet[i] ?? -99)) / last); m.uniformsNeedUpdate = true; };
   w.own(mesh, t => { now = t; mesh.visible = wet.some(q => t - q < last && t >= q); }); mesh.visible = false; return mesh;

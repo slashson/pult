@@ -1,7 +1,7 @@
 // Правила: заезд, карт на дороге и в воздухе, предметы. Ни Pult, ни Three.js здесь нет, поэтому всё проверяется без браузера.
 // Внутри время идёт ровными шагами TICK, поэтому заезд одинаковый при любой частоте кадров. Наружу s, d, h, up отдаются
 // сглаженными между двумя шагами (на шаг позже), чтобы картинка не дрожала: настоящие лежат в now, прошлые в was, перед расчётом настоящие возвращаются.
-import { LAPS, TIME, KART, DRIFT, SLIDE, CUTS, PIPE, FLY, BOOST, PAD, SPRING, START, HIT, SWIPE, SHAKE, TRICK, SHOVE, DRAFT, ICE, BELT, ROULETTE, BOX_BACK, ITEMS, REACH, HELP } from './numbers.js';
+import { LAPS, TIME, KART, DRIFT, SLIDE, CUTS, PIPE, FLY, BOOST, PAD, SPRING, START, HIT, SWIPE, SHAKE, TRICK, SHOVE, DRAFT, ICE, BELT, ROULETTE, BOX_BACK, ITEMS, REACH, PUDDLE, HELP } from './numbers.js';
 import { random, TUBE } from './track.js';
 import { Driver } from './bot.js';
 
@@ -10,6 +10,7 @@ import { Driver } from './bot.js';
 export const TICK = 1 / 120;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ease = time => 1 - Math.exp(-TICK / time);
 const less = v => Math.max(0, v - TICK);
+const RIM = [-1, -.5, 0, .5, 1].flatMap(a => [[a, 1], [a, -1], [1, a], [-1, a]]); // точки по краю прямоугольника, в долях
 const copy = (to, from) => { to.s = from.s; to.d = from.d; to.h = from.h; to.up = from.up; };
 const DIRS = ['up', 'down', 'left', 'right'], HAND = ease(KART.hand), ICY = ease(KART.hand * ICE.hand), PUSH = Math.exp(-TICK / .22), HELPING = ease(1.5), SLIDING = ease(SLIDE.ease), WING = ease(FLY.hand), LEAD = ease(.08);
 const ROUND = 2 * Math.PI * TUBE, FULL = .999; // один оборот по трубе; с какой доли труба уже сомкнулась
@@ -179,9 +180,11 @@ export class Race {
     }
     if (k.spin || k.finished !== null) return false;
     if (dir === 'up' || dir === 'down' || touch) { if (!k.item) return !k.roulette; this.#use(k, dir === 'down' || dir === 'back'); return true; }
-    if (k.shoveIn || k.broom) return false;
+    if (!this.canShove(k)) return false;
     k.shoveDir = any ? Math.sign(k.steer) || this.#side(k) : dir === 'left' ? -1 : 1; k.shoving = SHOVE.time; k.shoveIn = SHOVE.every; k.push = k.shoveDir * SHOVE.speed; k.shoved = false; this.#tell('shove', k.i, { dir: k.shoveDir }); return true;
   }
+  // Выйдет ли сейчас толчок боком. По этому же ответу полон тонкий кружок вокруг своего карта, поэтому он не врёт
+  canShove(k) { return this.phase === 'race' && k.finished === null && !k.shoveIn && !(k.broom > 0) && !k.spin && !k.shake && !k.hush && !k.leap; }
   // Руль прямо, а толкнуть просят: туда, где сосед ближе
   #side(k) { let far = 6, side = 1; for (const q of this.karts) { const o = q !== k && this.#off(k, q), g = o ? Math.hypot(o.s, o.d) : 99; if (g < far) { far = g; side = Math.sign(o.d) || 1; } } return side; }
   // Попутный поток: держится сразу за чужим картом, копит и срывается
@@ -415,7 +418,7 @@ export class Race {
     if (item === 'pepper') this.#boost(k, 'pepper', 3, ITEMS.pepper.boost);
     if (item === 'kisel') back ? this.#thing('kisel', k, -2.4, k.air ? k.up : k.lane ? 0 : this.track.ramp(k.s - 2.4), k.air ? { v: .01 } : {}) : this.#thing('kisel', k, 2, k.up + 1, { h: k.h * .5, vy: ITEMS.kisel.lift, v: k.v + ITEMS.kisel.throw });
     if (item === 'tomato') this.#thing('tomato', k, back ? -2.4 : 2.4, k.up + .6, back ? { back } : { h: k.h * .5 });
-    if (item === 'bee') this.#thing('bee', k, 2, k.up + 1.3, { target: this.#ahead(k)?.i ?? null });
+    if (item === 'bee') this.#thing('bee', k, 2, k.up + 1.3, { target: this.#ahead(k)?.i ?? null, wing: k.fly, from: k.up }); // wing: брошена в полёте, from: с какой высоты
     if (item === 'lid') k.lid = ITEMS.lid.time;
     if (item === 'jam') for (const q of this.karts) if (q.finished === null && (this.#ahead(k) ? q.place < k.place : q.place === k.place + 1) && !q.broom) { // впереди никого: достаётся тому, кто сразу сзади
       if (q.lid > 0) { q.lid = 0; this.#tell('block', q.i, { by: k.i }); } else { q.jam = ITEMS.jam.time; this.#tell('jam', q.i, { by: k.i }); this.#sick(q, 'jam'); }
@@ -437,6 +440,19 @@ export class Race {
     if (!t.lane) { const b = track.lanes[to.lane], g = this.#gap(b.s, t.s); if (g > -55 && g < 85) return b.from; } return 0;
   }
   #floor(s, lane) { return lane ? 0 : this.track.zone(s) === 'fly' ? -8 * this.track.deep(s) : this.track.ramp(s); } // над пропастью лежать не на чем
+  // Пчела в полёте: цель уходит и вбок, и вверх, напролом в неё не попасть. Повторяет каждый её шаг, держится сзади, пока не поравняется, и только потом жалит. gap: сколько s до цели, top: быстрее не летит
+  #stalk(t, to, gap, sky, top) {
+    const { hang, agile } = ITEMS.bee, from = t.s, aim = this.#follow(t, to), rate = this.#rate(t.lane), side = this.#near(1, aim, t), floor = sky ? sky.low : this.track.ramp(t.s, t.lane), rise = clamp(to.air ? to.up : 0, floor, sky ? sky.top : 99) + .9 - t.up,
+      ready = Math.max(Math.abs(side), Math.abs(rise)) < .8, lead = (to.s - to.was.s) / TICK / this.#rate(to.lane), speed = ready ? top : Math.min(top, lead + clamp((gap / rate - hang) * 6, -agile, agile)), pull = v => clamp(v * 10, -agile, agile) * TICK;
+    t.s += speed * rate * TICK; t.d += (t.lane === to.lane ? to.d - to.was.d : 0) + pull(side); t.up = Math.max(floor + .6, t.up + (to.air ? to.up - to.was.up : 0) + pull(rise)); this.#settle(t, from);
+  }
+  // Колесо карта на луже? Прямоугольник колёс (в заносе кузов стоит боком) против нарисованного края: ближнее к середине лужи место и точки по бокам, край-то волнистый. Перепрыгнул — не наехал
+  #soiled(q, t) {
+    if (q.air && q.up - this.track.ramp(q.s, q.lane) > .5) return false; const o = this.#off(q, t); if (!o || Math.hypot(o.s, o.d) > PUDDLE.far) return false;
+    const a = q.h + q.drift * KART.slip, c = Math.cos(a), n = Math.sin(a), [wide, long] = KART.wheels, f = o.s * c + o.d * n, w = o.d * c - o.s * n; // где лужа: вперёд и вправо от карта
+    const wet = (x, y) => { x -= w; y -= f; return Math.hypot(x, y) < PUDDLE.edge(Math.atan2(y * n + x * c, y * c - x * n) - Math.PI / 2 - o.turn + PUDDLE.turn(t.id)); };
+    return wet(clamp(w, -wide, wide), clamp(f, -long, long)) || RIM.some(([x, y]) => wet(x * wide, y * long));
+  }
   #near(a, d, t) { let g = d - t.d; if (!t.lane && Math.abs(g) > ROUND / 2 && this.track.tube(t.s) > FULL) g -= Math.sign(g) * ROUND; return g * a; } // часть пути вбок, в трубе ближней стороной
 
   #fly() {
@@ -464,16 +480,22 @@ export class Race {
       } else if (t.kind === 'bee') {
         const to = t.target === null ? null : this.karts[t.target], chase = to && to.finished === null, near = chase ? to.s - t.s : 99;
         if (near < -6 * rate) { gone.add(t); continue; } // промахнулась и устала
-        const aim = chase && near < 60 ? this.#follow(t, to) : tube ? t.d : track.road(t.s, t.lane) * .5 * clamp(k * 64, -1, 1), at = t.s; // #follow мог перевести на другую полосу
-        t.s += ITEMS.bee.speed / slow * this.#rate(t.lane) * TICK; t.d += clamp(this.#near(5, aim, t), -16, 16) * TICK; this.#settle(t, at); if (track.tube(t.s) <= FULL || t.lane) { const lim = wall(); t.d = clamp(t.d, -lim, lim); } // цель уже высоко на стенке трубы, а пчела ещё на ровном: за бортик не вылетает
-        const high = sky ? clamp(chase && near < 45 ? to.up : (sky.low + sky.top) / 2, sky.low, sky.top) : track.ramp(t.s, t.lane); t.up += (high + 1.3 - t.up) * ease(sky ? .2 : .05);
+        if (chase && near < 60 && (sky || t.wing || to.fly)) this.#stalk(t, to, near, sky, ITEMS.bee.speed / slow);
+        else {
+          const aim = chase && near < 60 ? this.#follow(t, to) : tube ? t.d : track.road(t.s, t.lane) * .5 * clamp(k * 64, -1, 1), at = t.s; // #follow мог перевести на другую полосу
+          t.s += ITEMS.bee.speed / slow * this.#rate(t.lane) * TICK; t.d += clamp(this.#near(5, aim, t), -16, 16) * TICK; this.#settle(t, at);
+          const high = sky ? (sky.low + sky.top) / 2 : track.ramp(t.s, t.lane); t.up += (high + 1.3 - t.up) * ease(sky ? .2 : .05);
+        }
+        if (track.tube(t.s) <= FULL || t.lane) { const lim = wall(); t.d = clamp(t.d, -lim, lim); } // цель уже высоко на стенке трубы, а пчела ещё на ровном: за бортик не вылетает
+      }
+      if (t.kind === 'kisel' && !t.v) { // лужа одна на один наезд, кто бы ни проехал: неуязвимый, крученый и тот, кто уже доехал, её просто стирают
+        const q = this.karts.find(q => (q.i !== t.owner || t.age >= .5) && this.#soiled(q, t)); if (!q) continue; // своя хозяина не крутит никогда: наехал, и её нет
+        gone.add(t); if (this.phase !== 'race' || q.i === t.owner || !this.#hit(q, 'kisel', t.owner)) this.#tell('wipe', q.i, { s: t.s, d: t.d, lane: t.lane }); continue;
       }
       if (this.phase !== 'race') continue;
       for (const q of this.karts) {
-        if (q.finished !== null || q.i === t.owner && (t.age < .5 || t.kind === 'bee')) continue;
-        if (Math.abs(q.up - t.up) > (t.kind === 'kisel' && !t.v ? .5 : 1.6)) continue;
+        if (q.finished !== null || q.i === t.owner || Math.abs(q.up - t.up) > 1.6) continue;
         const o = this.#off(q, t); if (!o || Math.hypot(o.s, o.d) > REACH[t.kind]) continue;
-        if (t.kind === 'kisel' && (q.safe > 0 || q.spin > 0)) continue; // неуязвимый проехал по луже, она осталась
         this.#hit(q, t.kind, t.owner); gone.add(t); break;
       }
     }

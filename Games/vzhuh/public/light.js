@@ -12,7 +12,7 @@ import * as T from './lib/three.js';
 import { C } from './world-kit.js';
 import { random as rnd } from './track.js';
 import { ENV, FINE, SKY, LIT_, thing, tarmac } from './polish.js';
-import { GRAB, SMEAR } from './trail.js';
+import { GRAB, SMEAR, TONE } from './trail.js';
 
 export const NOISE = `float h2(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*43758.5);}
   float n2(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+1.),f.x),f.y);}`;
@@ -120,7 +120,7 @@ export function lens(geometry, a, { power = .02, chroma = .4, scale = 3, speed =
     fragmentShader: `varying vec2 p;varying vec3 at;varying float far;uniform vec4 k;uniform vec3 tint;uniform vec2 o;uniform float time_;${NOISE}${SMEAR}
       void main(){vec2 q=min(p,1.-p);float a=smoothstep(0.,o.y,min(q.x,q.y))*smoothstep(1.5,5.,far);if(a<.01)discard;float t=time_*k.w;vec2 s=vec2(at.x+at.z,at.y)*k.z;
         vec2 w=vec2(n2(s*2.+vec2(0.,-t*1.6)),n2(s*2.+vec2(7.3,-t*1.3)))+.5*vec2(n2(s*4.7+vec2(3.,-t*2.9)),n2(s*4.7+vec2(11.,-t*2.4)))-.75;
-        vec3 c=smear(w*k.x*screen.y*(rect.w-rect.y)*a,k.y);c=mix(c,c*tint,a);c+=tint*o.x*a*(.6+.4*w.x);gl_FragColor=vec4(c,a);}` });
+        vec3 c=smear(w*k.x*screen.y*(rect.w-rect.y)*a,k.y);c=mix(c,c*tint,a);c+=tint*o.x*a*(.6+.4*w.x);gl_FragColor=vec4(c,a);gl_FragColor.rgb=graded(gl_FragColor.rgb);}` });
   const mesh = new T.Mesh(geometry, m); mesh.name = 'lens'; mesh.userData.lens = true; mesh.renderOrder = 2; return mesh;
 }
 // Луч: солнце из окна, фары, прожектор. Конус от точки from к точке to, r: радиусы в начале и в конце
@@ -147,7 +147,7 @@ const CELL = 'vec2 lo=floor(v*grid)/grid+px*.5,hi=(floor(v*grid)+1.)/grid-px*.5;
 export class Finish {
   constructor(renderer) {
     this.gl = renderer; this.scene = new T.Scene(); this.camera = new T.Camera(); this.quad = new T.Mesh(new T.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad); this.zero = new T.Vector2();
-    const t = () => new T.WebGLRenderTarget(4, 4, { depthBuffer: false }); this.a = t(); this.b = t(); this.c = t(); this.d = t(); this.e = t(); const four = () => Array.from({ length: 4 }, () => new T.Vector4()); this.suns = { value: four() }; this.rush = { value: four() }; this.w = 0; const grid = this.grid = { value: new T.Vector2(1, 1) }, val = v => ({ value: v });
+    const t = () => new T.WebGLRenderTarget(4, 4, { depthBuffer: false }); this.a = t(); this.b = t(); this.c = t(); this.d = t(); this.e = t(); const four = () => Array.from({ length: 4 }, () => new T.Vector4()); this.suns = { value: four() }; this.rush = { value: four() }; this.w = 0; this.wet = true; const grid = this.grid = { value: new T.Vector2(1, 1) }, val = v => ({ value: v });
     this.pick = pass(`varying vec2 v;uniform sampler2D map;uniform vec2 px;uniform float cut;void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++){vec2 o=vec2(i<2?-1.:1.,i==0||i==2?-1.:1.);vec3 q=texture2D(map,v+o*px).rgb;float l=max(q.r,max(q.g,q.b));c+=q*q*smoothstep(cut,cut+.22,l);}gl_FragColor=vec4(c*.25,1.);}`, { map: val(null), px: val(new T.Vector2()), cut: val(.85) });
     this.blur = pass(`varying vec2 v;uniform sampler2D map;uniform vec2 px,dir,grid;void main(){${CELL}vec3 c=texture2D(map,v).rgb*.227;for(int i=0;i<2;i++){float o=i==0?1.385:3.231,k=i==0?.316:.0703;c+=(texture2D(map,clamp(v+dir*px*o,lo,hi)).rgb+texture2D(map,clamp(v-dir*px*o,lo,hi)).rgb)*k;}gl_FragColor=vec4(c,1.);}`, { map: val(null), px: val(new T.Vector2()), dir: val(new T.Vector2()), grid });
     // Лучи от солнца: яркое вокруг него тянется к зрителю, дома и деревья их перекрывают. suns: у каждого окна место солнца на экране, сила и вытянутость окна
@@ -155,7 +155,7 @@ export class Finish {
       void main(){${CELL}vec2 id=floor(v*grid);vec4 s=suns[int(id.x+id.y*2.)];if(s.z<.01){gl_FragColor=vec4(0.);return;}vec3 c=vec3(0.);float j=h(gl_FragCoord.xy),k=1.;
         for(int i=0;i<18;i++){vec2 p=clamp(mix(v,s.xy,(float(i)+j)/18.*.9),lo,hi),q=(p-s.xy)*grid*vec2(s.w,1.);c+=texture2D(map,p).rgb*smoothstep(.85,.0,length(q))*k;k*=.96;}gl_FragColor=vec4(c*s.z/12.,1.);}`, { map: val(null), px: val(new T.Vector2()), grid, suns: this.suns });
     // rush: рывок окна 0…1, вытянутость, докуда дошла волна 0…1 и её сила. Размывается только у краёв, карт и дорога перед ним остаются чёткими
-    this.last = pass(`varying vec2 v;uniform sampler2D map,near_,far_,rays;uniform vec2 grid,px;uniform vec4 rush[4];uniform float power,sat,deep,edge;uniform vec3 tone;float h(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5);}
+    this.last = pass(`varying vec2 v;uniform sampler2D map;uniform vec2 grid,px;uniform vec4 rush[4];${TONE}float h(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5);}
       void main(){${CELL}vec2 id=floor(v*grid),w=fract(v*grid),q=w*2.-1.;vec4 r=rush[int(id.x+id.y*2.)];vec3 c=texture2D(map,v).rgb;
         vec3 soft=(texture2D(map,clamp(v+vec2(px.x,0.),lo,hi)).rgb+texture2D(map,clamp(v-vec2(px.x,0.),lo,hi)).rgb+texture2D(map,clamp(v+vec2(0.,px.y),lo,hi)).rgb+texture2D(map,clamp(v-vec2(0.,px.y),lo,hi)).rgb)*.25;c+=clamp((c-soft)*.4,-.05,.05);
         vec2 d=w-vec2(.5,.4),wide=vec2(max(1.,r.y),1.);float len=length(d*wide),m=smoothstep(.36,1.05,len)*r.x;
@@ -163,11 +163,8 @@ export class Finish {
         vec2 at=v;if(r.w>.01){float ring=(len-.2-r.z*1.15)/.085,p=exp(-ring*ring)*r.w*smoothstep(.18,.32,len);vec2 u=d/max(len,.05)/grid*p;at=clamp(v-u*.03,lo,hi);if(p>.01)c=vec3(texture2D(map,clamp(at-u*.012,lo,hi)).r,texture2D(map,at).g,texture2D(map,clamp(at+u*.012,lo,hi)).b)*(1.+.12*p);}
         // Рывок: к краям всё тянется от карта, красное дальше синего
         if(m>.01){vec2 o=-d/grid*m*.13;float j=h(gl_FragCoord.xy);vec3 b=vec3(0.);for(int i=0;i<9;i++){float t=(float(i)+j)/9.;b+=vec3(texture2D(map,clamp(at+o*(t*1.25-.18),lo,hi)).r,texture2D(map,clamp(at+o*t,lo,hi)).g,texture2D(map,clamp(at+o*(t*.75+.18),lo,hi)).b);}c=mix(c,b/9.,min(1.,m*3.));}
-        vec3 g=(texture2D(near_,v).rgb*.5+texture2D(far_,v).rgb*.8)*power+texture2D(rays,v).rgb;c=1.-(1.-c)*(1.-min(g,vec3(.9)));
-        float l=dot(c,vec3(.3,.59,.11)),big=max(c.r,max(c.g,c.b)),own=(big-min(c.r,min(c.g,c.b)))/max(big,.01);c=mix(vec3(l),c,sat+.14*(1.-own))*tone;c=mix(c,c*c*(3.-2.*c),deep+.17);
-        c+=(1.-l)*(1.-l)*vec3(-.004,.0,.016)+l*l*vec3(.012,.005,-.008);
-        c*=1.-edge*smoothstep(.55,1.9,dot(q,q));gl_FragColor=vec4(c+(h(gl_FragCoord.xy+l)-.5)/170.,1.);}`,
-      { map: val(null), near_: val(null), far_: val(null), rays: val(null), px: val(new T.Vector2()), rush: this.rush, grid, power: val(.5), sat: val(1), deep: val(0), edge: val(0), tone: val(new T.Vector3(1, 1, 1)) });
+        c=tone(c,v,q);gl_FragColor=vec4(c+(h(gl_FragCoord.xy+c.g)-.5)/170.,1.);}`,
+      { map: val(null), near_: GRAB.near_, far_: GRAB.far_, rays: GRAB.rays, grade_: GRAB.grade_, tint_: GRAB.tint_, px: val(new T.Vector2()), rush: this.rush, grid });
   }
   #size(w, h) {
     if (w === this.w && h === this.h) return; this.w = w; this.h = h; this.copy?.dispose(); this.copy = new T.FramebufferTexture(w, h, T.RGBAFormat); this.copy.minFilter = this.copy.magFilter = T.LinearFilter;
@@ -186,7 +183,8 @@ export class Finish {
     const gx = this.grid.value.x, gy = this.grid.value.y; let lit = 0; for (const o of this.suns.value) o.set(0, 0, 0, 1); for (const o of this.rush.value) o.set(0, 1, 0, 0);
     shots.forEach((o, i) => { const x = views > 1 ? i % 2 : 0, y = views > 2 ? 1 - (i >> 1) : 0, k = x + y * 2, z = o.light * (look.rays ?? .4); lit = Math.max(lit, z); this.suns.value[k].set((x + o.sun.x) / gx, (y + o.sun.y) / gy, z, o.wide); this.rush.value[k].set(o.rush, o.wide, o.wave ?? 0, o.punch ?? 0); });
     { const u = this.shaft.uniforms; u.map.value = this.a.texture; u.px.value.set(1 / this.a.width, 1 / this.a.height); if (lit > .01 || this.wet) this.#run(this.shaft, this.e); this.wet = lit > .01; }
-    const u = last.uniforms; u.map.value = this.copy; u.near_.value = this.a.texture; u.far_.value = this.d.texture; u.rays.value = this.e.texture; u.px.value.set(1 / w, 1 / h); u.power.value = power; u.sat.value = grade.sat ?? 1.05; u.deep.value = grade.deep ?? .12; u.edge.value = grade.edge ?? .16; u.tone.value.set(...(grade.tone ?? [1, 1, 1])); this.#run(last, null); gl.autoClear = auto;
+    const u = last.uniforms; u.map.value = this.copy; u.near_.value = this.a.texture; u.far_.value = this.d.texture; u.rays.value = this.e.texture; u.px.value.set(1 / w, 1 / h); u.grade_.value.set(power, grade.sat ?? 1.05, grade.deep ?? .12, grade.edge ?? .16); u.tint_.value.set(...(grade.tone ?? [1, 1, 1]));
+    gl.setRenderTarget(null); gl.clear(true, false, false); this.#run(last, null); gl.autoClear = auto; // проход закрашивает всё, старый кадр ему не нужен: после clear видеокарта не тащит его из памяти
   }
   dispose() { this.copy?.dispose(); for (const t of [this.a, this.b, this.c, this.d, this.e]) t.dispose(); }
 }

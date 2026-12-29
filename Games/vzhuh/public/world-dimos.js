@@ -6,7 +6,7 @@
 import { T, PI, TAU, C, blend, mix, smooth, Shape, ball, cyl, cube, ring, aside, paved, ribbon, steps } from './world-kit.js';
 import { steady } from './polish.js';
 import { M, X0, Y0, FLOOR, HIGH, EDGE, NORTH, EAST, NICHE, BEVEL, COUNTER, OVEN, DESK, BED1, TABLE, BED, SHEET, MATT, CLOTH, GLOSS, METAL, outside, Toy, toy, mesh, mesh as sew, Cards, sheet, wall, frame, gift, sock, stick, dust, pillow, water, slipper, shoe as footwear, plushie, duckling, food, join } from './dimos-kit.js';
-import { AIR, BEAT, S, L, B, ARCH, TV, SONY, SIDES, PIANO, mirror, bulbs, film, heaven, night, pools, rays } from './dimos-light.js';
+import { AIR, BEAT, S, L, B, ARCH, TV, SONY, SIDES, PIANO, STEP, mirror, bulbs, film, heaven, night, pools, rays } from './dimos-light.js';
 import { show } from './dimos-show.js';
 import { cat } from './dimos-cat.js';
 import { play, wreath, melt } from './dimos-play.js';
@@ -26,7 +26,7 @@ function mover(w, m = {}) {
   if (kind === 'snowball') { const o = mesh(snowball, solid), r = .079 * M; o.position.y = r; g.add(o); return { group: g, pose(d) { o.rotation.z = -d / r; } }; }
   const f = food(kind), body = new T.Group(); g.add(body); body.add(mesh(f.solid, near)); if (f.glass) { const q = mesh(f.glass, glass, 'glass'); q.renderOrder = 2; body.add(q); } const flame = f.lit && mesh(f.lit, melt(new T.MeshBasicMaterial({ vertexColors: true })), 'flame'); if (flame) body.add(flame);
   // Задели: вещь качается и встаёт на место. hit: секунд с удара, way: куда толкнули
-  return { group: g, pose(d, way, time, hit = 99) { const k = hit < 2.2 ? Math.sin(hit * 15) * Math.exp(-hit * 2.4) * (w.calm ? .08 : .3) : 0; body.rotation.set(k * .5, 0, k * (way || 1)); if (flame && !w.calm) flame.scale.y = 1 + .06 * Math.sin(time * 9) + .04 * Math.sin(time * 23); } };
+  return { group: g, pose(d, way, time, hit = 99) { const k = hit < 2.2 ? Math.sin(hit * 15) * Math.exp(-hit * 2.4) * (w.calm ? .08 : .3) : 0; body.rotation.set(k * .5, 0, k * (way || 1)); if (flame && !w.calm) { const y = 1 + .06 * Math.sin(time * 9) + .04 * Math.sin(time * 23); flame.scale.y = y; flame.position.y = (1 - y) * .24 * M; } } };
 }
 
 /* ---------- краски: одни на весь мир ---------- */
@@ -54,8 +54,13 @@ const DRAW = {
   check(c, n) { c.fillStyle = '#fbf6f0'; c.fillRect(0, 0, n, n); const m = 4, q = n / m; c.fillStyle = 'rgba(200,40,58,.5)'; for (let i = 0; i < m; i++) { c.fillRect(i * q, 0, q * .5, n); c.fillRect(0, i * q, n, q * .5); } c.fillStyle = 'rgba(255,255,255,.18)'; for (let i = 0; i < n; i += 6) c.fillRect(0, i, n, 2); },
   // игровой коврик на рабочем столе: плотная ткань, еле видные линии рельефа
   mat(c, n) { c.fillStyle = '#20222e'; c.fillRect(0, 0, n, n); for (let i = 0; i < 2400; i++) { c.fillStyle = i % 2 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.2)'; c.fillRect(i * 131 % n, i * 89 % n, 3, 2); } for (let k = 0; k < 9; k++) { c.strokeStyle = k % 3 ? 'rgba(96,130,220,.2)' : 'rgba(120,220,230,.26)'; c.lineWidth = 3; c.beginPath(); for (let x = 0; x <= n; x += 16) c.lineTo(x, (k + .5) * n / 9 + Math.sin(x / n * TAU + k * .9) * n * .06 + Math.sin(x / n * TAU * 2 + k) * n * .025); c.stroke(); } },
-  // рождественская дорожка на обеденном столе
-  runner(c, n) { c.fillStyle = '#8e1c28'; c.fillRect(0, 0, n, n); for (let i = 0; i < 1500; i++) { c.fillStyle = i % 2 ? 'rgba(255,200,190,.07)' : 'rgba(40,0,8,.16)'; c.fillRect(i * 173 % n, i * 101 % n, 7, 2); } c.fillStyle = '#efe2cc'; for (const y of [.03, .47, .53, .97]) c.fillRect(0, y * n - 4, n, 8); const star = (x, y, r) => { c.save(); c.translate(x, y); c.strokeStyle = '#efe2cc'; c.lineWidth = r * .22; for (let k = 0; k < 4; k++) { c.rotate(PI / 4); c.beginPath(); c.moveTo(-r, 0); c.lineTo(r, 0); c.stroke(); for (const u of [-1, 1]) { c.beginPath(); c.moveTo(u * r * .5, -r * .26); c.lineTo(u * r * .76, 0); c.lineTo(u * r * .5, r * .26); c.stroke(); } } c.restore(); }; for (let i = 0; i < 2; i++) star((i + .5) * n / 2, n * .25, n * .15); for (let i = 0; i < 8; i++) { c.fillStyle = '#efe2cc'; c.save(); c.translate((i + .5) * n / 8, n * .75); c.beginPath(); c.moveTo(0, -n * .13); c.lineTo(n * .045, 0); c.lineTo(0, n * .13); c.lineTo(-n * .045, 0); c.fill(); c.restore(); } },
+  // рождественская дорожка на обеденном столе: ткань поперёк плитки, кайма по краям, посередине ёлочки. Вершиной они смотрят туда, куда едем
+  runner(c, n) {
+    c.fillStyle = '#931a28'; c.fillRect(0, 0, n, n); for (let i = 0; i < 1500; i++) { c.fillStyle = i % 2 ? 'rgba(255,200,190,.06)' : 'rgba(40,0,8,.14)'; c.fillRect(i * 173 % n, i * 101 % n, 7, 2); }
+    for (const x of [.045, .955]) { c.fillStyle = '#e6c98e'; c.fillRect(x * n - n * .016, 0, n * .032, n); } for (const x of [.095, .905]) { c.fillStyle = 'rgba(239,226,204,.55)'; c.fillRect(x * n - 2, 0, 4, n); }
+    c.fillStyle = '#ecdcc0'; for (const [y, w, h] of [[.24, .19, .15], [.36, .15, .14], [.47, .11, .14]]) { c.beginPath(); c.moveTo((.5 - w) * n, y * n); c.lineTo((.5 + w) * n, y * n); c.lineTo(.5 * n, (y + h + .05) * n); c.fill(); } c.fillRect(.475 * n, .16 * n, .05 * n, .09 * n);
+    c.fillStyle = 'rgba(236,220,192,.6)'; for (const [x, y] of [[.2, .72], [.8, .72], [.2, .22], [.8, .22], [.5, .87]]) { c.save(); c.translate(x * n, y * n); c.rotate(PI / 4); c.fillRect(-n * .02, -n * .02, n * .04, n * .04); c.restore(); }
+  },
   // снег: голубые ямки, белые комки
   snow(c, n) { c.fillStyle = '#e6eefb'; c.fillRect(0, 0, n, n); const dot = (i, r, tone) => { const x = i * 211 % n, y = i * 149 % n; for (const u of [-n, 0, n]) for (const v of [-n, 0, n]) { if (x + u < -r || x + u > n + r || y + v < -r || y + v > n + r) continue; const g = c.createRadialGradient(x + u, y + v, 0, x + u, y + v, r); g.addColorStop(0, tone); g.addColorStop(1, tone.replace(/[\d.]+\)$/, '0)')); c.fillStyle = g; c.fillRect(x + u - r, y + v - r, r * 2, r * 2); } }; for (let i = 0; i < 90; i++) dot(i * 7 + 3, 40 + i % 7 * 14, i % 2 ? 'rgba(255,255,255,.5)' : 'rgba(150,176,226,.26)'); for (let i = 0; i < 700; i++) dot(i * 3 + 1, 5 + i % 5 * 2, i % 3 ? 'rgba(255,255,255,.8)' : 'rgba(120,150,210,.3)'); },
   // накатанная колея: по две шины с ёлочкой, u поперёк дороги от края до края
@@ -67,14 +72,15 @@ const DRAW = {
 let kept = null; // у каждого мира свои материалы
 const paints = w => {
   if (kept?.w.deref() === w) return kept; const make = (o, d) => { const m = w.lam(o); m.defines = { [d]: 1 }; return m; }, cloth = { vertexColors: true, side: T.DoubleSide }, map = new Map(), pic = k => map.get(k) ?? map.set(k, tile(DRAW[k], ['board', 'check', 'mat', 'runner', 'snow', 'stone'].includes(k) ? 512 : 1024)).get(k), top = (k, kind) => { const m = make({ map: pic(k), ...cloth }, 'TOP'), dress = m.onBeforeCompile; m.userData.kind = kind; m.onBeforeCompile = (s, gl) => { dress.call(m, s, gl); s.uniforms.top_ = { value: kind }; }; return m; };
-  return kept = { w: new WeakRef(w), only: sight(), solid: w.lam({ vertexColors: true }), near: make({ vertexColors: true }, 'NEAR'), glass: make({ vertexColors: true, transparent: true, side: T.DoubleSide, depthWrite: false }, 'GLASS'), mirror: make({ vertexColors: true }, 'MIRROR'), bright: new T.MeshBasicMaterial({ vertexColors: true }),
+  return kept = { w: new WeakRef(w), only: sight(), solid: w.lam({ vertexColors: true }), near: make({ vertexColors: true }, 'NEAR'), glass: make({ vertexColors: true, transparent: true, side: T.DoubleSide, forceSinglePass: true, depthWrite: false }, 'GLASS'), mirror: make({ vertexColors: true }, 'MIRROR'), bright: new T.MeshBasicMaterial({ vertexColors: true }),
     floor: make({ map: pic('floor'), vertexColors: true, transparent: true, depthWrite: false }, 'FLOOR'), ...Object.fromEntries(['stone', 'desk', 'table', 'board'].map(k => [k, top(k, 0)])), ...Object.fromEntries(['waffle', 'quilt', 'plaid', 'rug', 'check', 'mat', 'runner', 'snow', 'trail'].map(k => [k, k === 'plaid' ? steady(top(k, 1)) : top(k, { mat: 2, snow: 3, trail: 3 }[k] ?? 1)])) }; // узор пледа крупный: рядом с дорогой он спокойнее
 };
 
 /* ---------- по чему едем ---------- */
 const TOPS = [ // [x0, z0, x1, z1, высота, чем покрыто, метров на рисунок, край вещей]
   [4.2, NORTH, 7.55, .6, COUNTER, 'stone', .9, 'counter'], [4.2, .6, 5.27, 2.12, COUNTER, 'stone', .9, 'counter'], [.12, .5, 3.25, 2.24, DESK, 'desk', 1.4, 'desk'], [.1, 2.6, 1.945, 5.28, BED1, 'waffle', .62, 'bed1'],
-  [.4, 7, 1.68, 9.6, TABLE, 'table', 1.1, 'table'], [5.95, 10.26, 8.4, 12.2, BED, 'quilt', .62, 'bed2'], [5.27, 1.3, 6.1, 2.15, OVEN], [5.1, 2.15, 6.1, 2.84, OVEN], [5.15, NORTH - .12, 6.2, NORTH, COUNTER]]; // последние три: табурет, дверца духовки и подоконник кухни, верх у них свой
+  [.5, 6.88, 1.66, 9.8, TABLE, 'table', 1.1, 'table'], [5.95, 10.26, 8.4, 12.2, BED, 'quilt', .62, 'bed2'], [5.27, 1.3, 6.1, 2.15, OVEN], [5.1, 2.15, 6.1, 2.84, OVEN], [5.15, NORTH - .12, 6.2, NORTH, COUNTER]]; // последние три: табурет, дверца духовки и подоконник кухни, верх у них свой
+const LANE = [.955, 1.41]; // красная дорожка на обеденном столе лежит там, где нет еды
 const topAt = (x, z, gap = .02) => TOPS.find(([x0, z0, x1, z1]) => x > x0 - gap && x < x1 + gap && z > z0 - gap && z < z1 + gap);
 const spotAt = (track, s, d = 0, out = {}) => { const p = aside(track, s, d, track.shelf(s), out); p.X = p.x / M + X0; p.Z = p.z / M + Y0; p.h = topAt(p.X, p.Z)?.[4] ?? (outside(p.X, p.Z) ? (p.y - FLOOR) / M : 0); return p; }; // снег на улице лежит вровень с дорогой
 const flatAt = (track, s) => { const p = spotAt(track, s); return Math.abs(p.y - p.h * M) < .06; }; // дорога лежит на вещи, а не поднимается
@@ -137,9 +143,6 @@ const knife = item(.25, .04, o => o.of(METAL).soft(-.008, -.12, .008, -.01, .002
 const corks = item(.1, .05, o => { o.of(CLOTH); for (const [x, z, a] of [[0, -.025, .3], [.01, .025, 2]]) o.put(cyl(.013 * M, .011 * M, .04 * M, 10), ['#b8854a', '#f0cc98'], x, .012, z, [PI / 2, 0, a]); });
 const napkin = item(.26, .06, o => o.of(CLOTH).put(new T.CapsuleGeometry(.024 * M, .19 * M, 4, 12), (x, y) => Math.floor(y / M * 90 + 50) % 2 ? '#fff4f0' : '#dd5a64', 0, .021, 0, lie).of(METAL).put(ring(.026 * M, .004 * M, 6, 18), '#e0b84a', 0, .022, 0));
 const tealight = item(.08, .08, o => o.of(METAL).cyl(0, 0, .03, 0, .022, '#c8ccd6', .03, 16).of(MATT).cyl(0, 0, .027, .022, .023, '#fff6e0', .027, 14));
-const shot = item(.07, .06, o => o.of(GLOSS).spin([[0, 0], [.018, 0], [.024, .055], [.021, .055], [.016, .012], [0, .012]], 0, 0, 0, ['#b8d0dc', '#ffffff'], 14));
-const eat = (kind, long, size = 1) => { const q = item(long, long, o => o.add(food(kind).solid, 0, 0, 0, 0, size)); return { long, deep: long, get o() { return q.o; }, get glass() { const f = food(kind); return f.glass && toy(o => o.add(f.glass, 0, 0, 0, 0, size)); } }; };
-const wineLying = item(.32, .08, o => o.add(food('green').solid, 0, -.15, lie, .037));
 const gold = item(.07, .06, o => { o.of(METAL); for (const [x, z] of [[0, -.018], [.006, .018]]) o.ball(x, .016, z, .0165, ['#8a5a14', '#ffd76a'], .95, 9); });
 const bigsock = c => item(.3, .15, o => o.add(sock(c), 0, -.02, 0, 0, 1.2));
 const sticks = item(.16, .13, o => { for (let i = 0; i < 6; i++) o.add(stick, (i < 3 ? i - 1 : i < 5 ? i - 3.5 : 0) * .038, 0, (i % 2 - .5) * .1, i < 3 ? 0 : i < 5 ? .032 : .064, 1.4); });
@@ -202,7 +205,7 @@ const SETS = {
   desk: [mug('#17171c'), pen('#2a4a9a'), cable('#2a2a32'), stickers, mouse, phones, pick('#d8404e'), lighter('#e8c81f'), notes('#c9b68e', .03), loop('#26262e'), duck, stickUsb, mic, pen('#1c1c22'), knobs, pick('#4a9ad8'), lighter('#d8d8de'), pad],
   bed1: [roll('#d9c8a8', '#fffaf0', .055), santa, sock1('#d8d4ce'), roll('#d9c8a8', '#fffaf0', .055), pad, remote, roll('#dcdcdc', '#ffffff', .045), notes('#4a6a8a', .03), cushion('#1d4a38'), loop('#f4f4f8', 2), roll('#d9c8a8', '#fffaf0', .055), tie('#1c1c22')],
   bed2: [roll('#a89c98', '#d8cdc8', .05), roll(BURG, null, .055), plush('#8a5a34', { bow: '#c8323c' }), roll('#a89c98', '#d8cdc8', .05), roll('#d8b94a', '#f6e08a', .042), plush('#f2ece2', { ears: 'long' }), roll('#a89c98', '#d8cdc8', .05), roll(BURG, null, .055), plush('#c8b49a', { ears: 'flop' })],
-  table: [fork, knife, napkin, eat('mandarin', .16, .75), gold, shot, corks, eat('wine', .1, .75), tealight, wineLying, knife, fork, eat('cola', .1, .7), gold, napkin, lighter('#3a8ad8')],
+  table: [fork, knife, gold, napkin, tealight, corks, knife, fork, gold, lighter('#3a8ad8'), tealight], // только плоское: высокое стоит у окна
   sofa: [bigsock('#d8d4ce'), stub, stub, sticks, fluff, coins, stub, bigsock('#3a3a44'), remote, stub, sticks, fluff, stub, coins, tapok],
   living: [present('#8f1f26', '#e9dcc0'), bauble('#e0b45a'), bauble('#b8706a'), tapok, tapok, flask(), bauble('#f0e0c0'), present('#efe3cc', '#b5282e', .13), remote, bauble('#e0b45a'), fruit('#e8791c', '#4d7a2a')],
 };
@@ -211,25 +214,30 @@ const zone = (x, z, y) => { const t = topAt(x, z, .05); if (t && Math.abs(t[4] *
 const DOORS = [['x', 4.2, 0, 11.6], ['z', 3.23, 4.2, 9], ['z', 8.5, 4.2, 9], ['z', -.06, -1, 4.2], ['z', NORTH - .06, 4.2, 9], ['z', 11.63, -1, 4.2], ['z', 13.18, 4.2, 9]]; // стены, сквозь которые едем: [поперёк чего, где, от, до]
 // Где уже стоит мебель и посуда: [x0, z0, x1, z1]. Мелочь у дороги туда не кладём
 const TAKEN = [[2.08, 5.06, 2.52, 5.4], [6.95, 7.1, 7.62, 7.78], [4.26, 5.3, 4.5, 5.92], [7.44, 3.3, 7.9, 4.75], [7.16, 4.8, 7.44, 6.6], [7.4, 7.85, 7.7, 8.25], [4.26, 8.1, 5.1, 8.5], [1.55, 10.95, 2.0, 11.42], [0, 9.6, .5, 11.5], [4.3, 1.68, 4.6, 2.02], [4.28, 1.38, 4.52, 1.62], [4.24, -.5, 5.1, -.06], [5.08, -.5, 5.17, .5], [6.2, -.45, 7.12, -.3], [7.18, -.5, 7.5, .5],
-  [1.8, 1.42, 2.62, 1.82], [2.9, .92, 3.24, 1.28], [2.95, 1.58, 3.22, 1.86], [.12, 1.24, .48, 2.2], [.15, .53, .55, .95], [2.5, .5, 3.25, .92], [1.4, 2.8, 1.93, 3.3], [.1, 4.62, 1.9, 5.3], [.4, 7, .68, 7.28], [6.98, 10.3, 8.1, 11.1], [7.0, 11.2, 8.4, 12.2], [5.95, 10.26, 6.2, 10.6], [2.35, 5.4, 3.5, 6.12], [2.78, 10.5, 4.1, 11.5], [5.26, 4.6, 5.62, 5.02], [1.4, 10.05, 1.66, 10.36], ...STREET.TAKEN];
-function edges(w, piles, glow, glass) {
+  [1.8, 1.42, 2.62, 1.82], [2.9, .92, 3.24, 1.28], [2.95, 1.58, 3.22, 1.86], [.12, 1.24, .48, 2.2], [.15, .53, .55, .95], [2.5, .5, 3.25, .92], [1.4, 2.8, 1.93, 3.3], [.1, 4.62, 1.9, 5.3], [.5, 8.4, .7, 9.8], [.5, 7.15, .68, 7.33], [.5, 7.69, .68, 7.87], [.5, 8.08, .68, 8.38], [1.47, 7.32, 1.66, 7.5], [1.47, 7.7, 1.66, 7.88], [1.47, 8.17, 1.66, 8.35], [1.49, 8.49, 1.57, 8.63], [1.47, 8.77, 1.66, 8.95], [1.47, 9.31, 1.66, 9.49], [6.98, 10.3, 8.1, 11.1], [7.0, 11.2, 8.4, 12.2], [5.95, 10.26, 6.2, 10.6], [2.35, 5.4, 3.5, 6.12], [2.78, 10.5, 4.1, 11.5], [5.26, 4.6, 5.62, 5.02], [1.4, 10.05, 1.66, 10.36], ...STREET.TAKEN];
+// Где край дороги на стороне k, в метрах от середины. Обычно EDGE, а рядом с едой, что стоит прямо на дороге, огоньки заходят внутрь и ведут мимо неё
+function rims(track) {
+  const n = Math.ceil(track.length), far = v => Math.abs(track.wrap(v + track.length / 2) - track.length / 2), make = k => { const raw = Array.from({ length: n }, (_, i) => track.movers.reduce((e, m) => m.still === undefined || m.still * k <= 0 ? e : Math.min(e, mix(Math.abs(m.still) - m.r - 1.8, EDGE, smooth(far(i - m.s), m.r + 1, m.r + 17))), EDGE)); return raw.map((_, i) => { let v = 0; for (let j = -5; j <= 5; j++) v += raw[(i + j + n) % n]; return v / 11; }); }, side = { '-1': make(-1), 1: make(1) };
+  return (s, k) => { s = track.wrap(s); const i = Math.floor(s) % n; return mix(side[k][i], side[k][(i + 1) % n], s % 1); };
+}
+function edges(w, piles, glow, rim) {
   const { track } = w, up = climbs(track), laid = s => up.some(([a, b]) => s > a - .1 && s < b + .1), q = {};
   // Есть ли под этим местом опора: вещь, пол, снег или доска. Над щелями между мебелью ничего не лежит
   const held = (s, d, out) => { const p = spotAt(track, s, d, out); return paved(track, s) && (laid(s) || (Math.abs(p.y - p.h * M) < .5 && !(track.ramps.some(r => r.fly && track.wrap(s - r.s + 1) < r.len + 1)))); };
   // занято ли место полотном: своим в другом месте круга или срезкой
   const busy = (x, y, z, r, s0) => track.lanes.some(b => { for (let i = 0; i <= b.count; i += 1) { const dx = b.x[i] - x, dz = b.z[i] - z, e = (b.i ? b.edge : EDGE) + r; if (dx * dx + dz * dz < e * e - .4 && Math.abs(b.y[i] - y) < 7 && (b.i || Math.abs(track.wrap(b.s + i / b.count * b.len - s0 + track.length / 2) - track.length / 2) > 24)) return true; } return false; });
   const go = (s, long, d) => { const p = aside(track, s, d, 0, {}); let a = s, x = p.x, z = p.z, c = 0; while (c < long && a < track.length) { a += .5; aside(track, a, d, 0, q); c += Math.hypot(q.x - x, q.z - z); x = q.x; z = q.z; } return a; };
-  // Снаружи поворота вещи стоят плотно, на прямых кучками по две-три, как их бросили
-  for (const k of [-1, 1]) { let s = 2, n = k > 0 ? 3 : 0, left = 2; while (s < track.length - 3) {
+  // Снаружи поворота вещи показывают край, на прямых лежат поодиночке, редко парой. У дороги должно быть спокойно: чем меньше мелочи, тем лучше видно саму квартиру
+  for (const k of [-1, 1]) { let s = 2, n = k > 0 ? 3 : 0, left = 1; while (s < track.length - 3) {
     const p = spotAt(track, s, k * EDGE), name = zone(p.X, p.Z, p.y), list = SETS[name]; if (!list.length) { s += 4; continue; } const o = list[n % list.length], r = Math.abs(Math.sin(n * 12.9898 + k * 4.1) * 43758.5) % 1, hug = track.curve(s + o.long * M / 2) * -k > 1 / 60, skew = (r - .5) * (hug ? .14 : .5), deep = o.deep * Math.cos(skew) + o.long * Math.abs(Math.sin(skew)), d = k * (EDGE + deep * M / 2 + .25), t = go(s, o.long * M + .5, d), m = (s + t) / 2, c = {}, ok = held(m, d, c); s = t; n++;
-    if (hug) left = 2; else if (--left < 0) { left = 1 + Math.floor(r * 2.4); s = go(s, (5 + 17 * (r * 7 % 1)) * (name === 'sofa' ? .5 : 1), d); }
+    if (hug) { left = 1; s = go(s, 2 + 3 * r, d); } else if (--left < 0) { left = Math.floor(r * 1.8); s = go(s, (10 + 20 * (r * 7 % 1)) * ({ sofa: .5, roof: 1.2, yard: 1.2 }[name] ?? .75), d); }
     if (!ok || laid(m)) continue; if (DOORS.some(([ax, v, a, b]) => { const [p, q] = ax === 'x' ? [c.X, c.Z] : [c.Z, c.X]; return q > a && q < b && Math.abs(p - v) < .13 + (o.long > .2 ? .05 : 0); })) continue; if (c.h && !outside(c.X, c.Z) && topAt(c.X, c.Z, -deep * .3)?.[4] !== c.h) continue; if (busy(c.x, c.y, c.z, deep * M / 2 - .1, m) || TAKEN.some(q => c.X > q[0] - .03 && c.X < q[2] + .03 && c.Z > q[1] - .03 && c.Z < q[3] + .03)) continue;
-    const turn = -c.a + (k > 0 ? PI : 0) + skew, high = (c.y - FLOOR - .03) / M; (piles[name] ??= new Toy()).add(o.o, c.X, c.Z, turn, high); if (o.glass) glass.add(o.glass, c.X, c.Z, turn, high);
+    const turn = -c.a + (k > 0 ? PI : 0) + skew, high = (c.y - FLOOR - .03) / M; (piles[name] ??= new Toy()).add(o.o, c.X, c.Z, turn, high);
   } }
   // Гирлянда вдоль обоих краёв: тонкий провод и лампочки, по ним бежит волна вперёд. Видно, куда ехать, даже там, где вокруг одни вещи. Вдоль срезок гирлянда розовая
   const wire = new Shape(), line = (from, to, tone, look, wave, dusk) => { let i = 0, old = null; for (let s = from; s < to; s += 1.5, i++) { const a = look(s); if (!a) { old = null; continue; }
-    if (old) wire.add(cyl(.06, .06, Math.hypot(a.x - old.x, a.y - old.y, a.z - old.z), 3, true), '#d8d0bc', { at: [old.x, old.y, old.z], turn: [PI / 2 - Math.atan2(a.y - old.y, Math.hypot(a.x - old.x, a.z - old.z)), Math.atan2(a.x - old.x, a.z - old.z), 0] }); old = a; if (i % 2 === 0) glow.push([a.x / M + X0, (a.y + .3 - FLOOR) / M, a.z / M + Y0, .1, tone, Math.max(.01, wave(s)), '', dusk]); } };
-  for (const k of [-1, 1]) line(1, track.length - 1, '#ffc76a', s => { const a = {}; if (!held(s, k * (EDGE + .45), a) || track.join(s, k * EDGE, 0, -.2)) return null; a.y += (laid(s) ? 1.4 : .16) + .1 * Math.sin(s * .7); return a; }, s => s, SIDES[k < 0 ? 0 : 1]);
+    if (old) wire.add(cyl(.06, .06, Math.hypot(a.x - old.x, a.y - old.y, a.z - old.z), 3, true), '#d8d0bc', { at: [old.x, old.y, old.z], turn: [PI / 2 - Math.atan2(a.y - old.y, Math.hypot(a.x - old.x, a.z - old.z)), Math.atan2(a.x - old.x, a.z - old.z), 0] }); old = a; if (i % (STEP / 1.5) === 0) glow.push([a.x / M + X0, (a.y + .3 - FLOOR) / M, a.z / M + Y0, .1, tone, Math.max(.01, wave(s)), '', dusk]); } };
+  for (const k of [-1, 1]) line(1, track.length - 1, '#ffc76a', s => { const a = {}; if (!held(s, k * (rim(s, k) + .45), a) || track.join(s, k * EDGE, 0, -.2)) return null; a.y += (laid(s) ? 1.4 : .16) + .1 * Math.sin(s * .7); return a; }, s => s, SIDES[k < 0 ? 0 : 1]);
   for (const b of track.lanes.slice(1)) for (const k of [-1, 1]) line(b.s + 1, b.s + b.len - 1, '#ff6fae', s => { const a = aside(track, s, k * (b.edge + .3), 0, {}, b.i); if (track.join(s, k * b.edge, b.i, -.2)) return null; a.y += .16; return a; }, s => s, SIDES[2]);
   return wire;
 }
@@ -245,7 +253,7 @@ const WAYS = [[0, 3, 4.2, S[0], 4.2, S[1]], [1, 3, 4.2, L[0], 4.2, L[1]], [2, 3,
 WAYS.push({ a: 5, b: 0, at: [1.85, -.06, 3.2, -.06] }, { a: 6, b: 1, at: [1.7, 11.66, 3.95, 11.66] }); // закрытые стёкла: с улицы сквозь них видно комнату, а изнутри в них нарисован город
 const cross = (p, q) => p[0] * q[1] - p[1] * q[0];
 function sight() {
-  let base = null; const eye = new T.Vector3(), back = new T.Matrix4(), view = new T.Matrix4(), cone = new T.Frustum(), box = new T.Box3(), lo = new T.Vector3(), hi = new T.Vector3(); let cam = null, frame = -1, mask = ALL;
+  let base = null; const eye = new T.Vector3(), back = new T.Matrix4(), view = new T.Matrix4(), cone = new T.Frustum(), box = new T.Box3(), lo = new T.Vector3(), hi = new T.Vector3(); let cam = null, frame = -1, mask = ALL, eyes = [];
   const shown = ([x0, z0, x1, z1], m) => cone.intersectsBox(box.set(lo.set(x0 * M - 3, 0, z0 * M - 3), hi.set(x1 * M + 3, HIGH * M, z1 * M + 3)).applyMatrix4(m));
   // a и b края взгляда (null: вокруг всё), by: через какой проём пришли
   const walk = (room, a, b, by, left, m) => { mask |= 1 << room; if (left) for (const { a: from, b: to, at } of WAYS) {
@@ -255,50 +263,53 @@ function sight() {
   } };
   const look = (gl, c) => {
     if (c === cam && gl.info.render.frame === frame) return mask; cam = c; frame = gl.info.render.frame; mask = ALL; const m = base?.matrixWorld; if (!m) return mask; eye.setFromMatrixPosition(c.matrixWorld).applyMatrix4(back.copy(m).invert()).divideScalar(M);
-    const { x, y, z } = eye; if (y > (outside(x, z) ? 3.2 : HIGH)) return mask; mask = 0; cone.setFromProjectionMatrix(view.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); walk(HOMES.indexOf(homeAt(x, z)), null, null, null, 4, m); return mask;
+    const { x, y, z } = eye; if (y > (outside(x, z) ? 3.2 : HIGH)) return mask; mask = 0; cone.setFromProjectionMatrix(view.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); walk(HOMES.indexOf(homeAt(x, z)), null, null, null, 4, m); if (eyes.length < 8) eyes.push({ x, z, mask }); return mask;
   };
   // Чего с места не видно, в первый раз рисуют одним треугольником: шейдеры дальних комнат готовы ещё за шторкой (stage.piece), и въезд в комнату не спотыкается
-  return (o, room, ground = false) => {
+  const only = (o, room, ground = false) => {
     if (ground) { base = o; return o; } const own = o.onBeforeRender; let fresh = true;
     o.onBeforeRender = (gl, scene, c, ...more) => { o.geometry.drawRange.count = look(gl, c) >> room & 1 ? Infinity : fresh ? 3 : -1; fresh = false; own?.call(o, gl, scene, c, ...more); };
     o.onAfterRender = () => { o.geometry.drawRange.count = Infinity; }; return o; // тень считается один раз и видит всё
   };
+  only.eyes = () => { const list = eyes; eyes = []; return list; }; return only; // откуда смотрели с прошлого раза и какие комнаты оттуда видно
 }
 
 function build(w) {
   const m = paints(w), off = [-X0 * M, FLOOR, -Y0 * M], place = q => { q.position.set(...off); return w.own(q); }; w.glint = (x, y, z, size, tint) => w.light(x * M + off[0], y * M + FLOOR, z * M + off[2], size, tint);
   const page = document.createElement('canvas'); [page.width, page.height] = SHEET; sheet(page.getContext('2d')); const map = new T.CanvasTexture(page); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
   const { track } = w; for (const q of [...w.group.children]) if (['cut', 'ramp', 'landing', 'cliff'].includes(q.name)) w.group.remove(q); // полотна тут нет: взлёты и посадки из домашних вещей
-  w.air.calm = w.calm; const state = show(w, theme), { only } = m, cloth = {}, lay = (k, g, room = CLOTHS[k]) => (cloth[`${k} ${room}`] ??= []).push(g), artM = w.lam({ map, alphaTest: .35 }), art = new Cards(), lit = new Toy(), main = new Toy(), glass = new Toy(), glow = [], beams = [], shown = [], piles = {}, wire = edges(w, piles, glow, glass), home = { studio: ['desk', 'bed1', 'studio'], living: ['living', 'sofa', 'table'], kitchen: ['counter', 'kitchen'], hall: ['hall'], bedroom: ['bed2'], roof: ['roof'], yard: ['yard'] }, ups = takeoffs(w, art, off), ROOM = { ...INDOORS, ...STREET };
+  w.air.calm = w.calm; const state = show(w, theme), { only } = m, cloth = {}, lay = (k, g, room = CLOTHS[k]) => (cloth[`${k} ${room}`] ??= []).push(g), artM = w.lam({ map, alphaTest: .35 }), art = new Cards(), lit = new Toy(), main = new Toy(), glass = new Toy(), glow = [], beams = [], shown = [], piles = {}, rim = rims(track), wire = edges(w, piles, glow, rim), home = { studio: ['desk', 'bed1', 'studio'], living: ['living', 'sofa', 'table'], kitchen: ['counter', 'kitchen'], hall: ['hall'], bedroom: ['bed2'], roof: ['roof'], yard: ['yard'] }, ups = takeoffs(w, art, off), ROOM = { ...INDOORS, ...STREET };
   for (const [name, own] of Object.entries(home)) { // каждая комната одна сетка вместе с вещами у дороги: что в других комнатах, не рисуется
     const o = new Toy(), r = HOMES.indexOf(name); ROOM[name]({ o, lit, main, glass, art, glow, beams, food, w, place: q => only(place(q), r), live: (q, x, y, z, tick) => { q.position.set(x * M + off[0], y * M + off[1], z * M + off[2]); return only(w.own(q, w.calm ? undefined : t => tick(t, q)), r); }, lay, m }); if (ups[name]) o.add(ups[name], 0, 0); if (r < 5) o.s.floor(1.6, .8); for (const k of own) if (piles[k]) o.add(piles[k], 0, 0); only(place(mesh(o, m.solid)), r); if (r < 5) only(place(mesh(mirror([o]), m.mirror, 'mirror')), r); // на улице плитки нет
   }
-  w.own(mesh(wire.geometry(), m.solid, 'wire'));
+  w.own(mesh(wire, m.solid, 'wire'));
   if (lit.s.i.length) place(mesh(lit, m.bright, 'light')); const bulb = new T.MeshBasicMaterial({ vertexColors: true }); place(mesh(main, bulb, 'light')); w.tick(() => bulb.color.setScalar(.05 + .95 * state.on)); // люстры гаснут вместе со светом
   if (glass.s.i.length) place(mesh(glass, m.glass, 'glass')).renderOrder = 2; if (art.i.length) place(mesh(art.geometry(), artM, 'card')); tops(w, lay);
   // что постелено: доска с табурета на столешницу, полотенце рядом, коврик на столе, дорожка на обеденном столе
-  for (const [from, to] of climbs(track)) lay('board', strip(track, from, to, { half: EDGE + .4, size: .42, off })); lay('check', patch(6.24, -.16, 6.94, .4, COUNTER + .003, .4, .42)); lay('mat', patch(.45, .93, 3.2, 2.228, DESK + .003, .62)); lay('runner', patch(.7, 7, 1.32, 9.6, TABLE + .003, .62)); lay('runner', hang(.7, 1.32, 9.6, TABLE + .003, .2, .62, 1)); lay('runner', hang(.7, 1.32, 7, TABLE + .003, .2, .62, -1));
+  for (const [from, to] of climbs(track)) lay('board', strip(track, from, to, { half: EDGE + .4, size: .42, off })); lay('check', patch(6.24, -.16, 6.94, .4, COUNTER + .003, .4, .42)); lay('mat', patch(.45, .93, 3.2, 2.228, DESK + .003, .62)); { const [x0, x1] = LANE, W = x1 - x0; lay('runner', patch(x0, 6.88, x1, 9.8, TABLE + .003, W)); lay('runner', hang(x0, x1, 9.8, TABLE + .003, .2, W, 1)); lay('runner', hang(x0, x1, 6.88, TABLE + .003, .26, W, -1)); }
   for (const [k, list] of Object.entries(cloth)) { const [name, room] = k.split(' '); only(place(mesh(join(list), m[name], 'top')), +room); } // каждая ткань одной сеткой
 
   /* пол и потолок */
-  const ROOMS = [[0, 0, 4.2, 5.4], [0, 5.4, 4.2, 11.6], [4.2, NORTH, 8, 3.23], [4.2, 3.23, NICHE, 8.5], [4.2, 8.5, 8.55, 13.15]], ground = { p: [], n: [], uv: [], c: [], i: [] }, roof = new Toy();
+  const ROOMS = [[0, 0, 4.2, 5.4], [0, 5.4, 4.2, 11.6], [4.2, NORTH, 8, 3.23], [4.2, 3.23, NICHE, 8.5], [4.2, 8.5, 8.55, 13.15]], SHARED = [4.2, 5.4, 3.23, 8.5], ground = { p: [], n: [], uv: [], c: [], i: [] }, roof = new Toy();
   ROOMS.forEach(([x0, z0, x1, z1], r) => {
-    const nx = Math.ceil((x1 - x0) / .35), nz = Math.ceil((z1 - z0) / .35), base = ground.p.length / 3, across = r === 2 || r === 3; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = mix(x0, x1, i / nx), z = mix(z0, z1, j / nz), k = .74 + .26 * smooth(Math.min(x - x0, x1 - x, z - z0, z1 - z), -.05, .45); ground.p.push(x * M, 0, z * M); ground.n.push(0, 1, 0); ground.uv.push((across ? z : x) / 1.2, -(across ? x : z) / 1.2); ground.c.push(k, k, k); if (i && j) { const a = base + j * (nx + 1) + i, b = a - nx - 1; ground.i.push(b - 1, a - 1, b, a - 1, a, b); } }
-    const g = new T.PlaneGeometry((x1 - x0) * M, (z1 - z0) * M, 8, 8), a = (x1 - x0) / 2, b = (z1 - z0) / 2; roof.put(g, (x, y) => blend('#dbd9d6', '#ffffff', smooth(Math.min(a - Math.abs(x) / M, b - Math.abs(y) / M), -.1, .8)), (x0 + x1) / 2, HIGH, (z0 + z1) / 2, [PI / 2, 0, 0]);
+    const near = v => SHARED.includes(v) ? .04 : 0, X0_ = x0 + near(x0), X1_ = x1 - near(x1), Z0_ = z0 + near(z0), Z1_ = z1 - near(z1), rows = (a, b, c, d) => { const n = Math.ceil((b - a) / .35), q = Array.from({ length: n + 1 }, (_, i) => mix(a, b, i / n)); if (c < a) q.unshift(c); if (d > b) q.push(d); return q; }, xs = rows(X0_, X1_, x0, x1), zs = rows(Z0_, Z1_, z0, z1), nx = xs.length - 1, nz = zs.length - 1; // у общей границы комнат лишний узкий ряд под стеной: свет соседней дальше него не заходит
+    const base = ground.p.length / 3, across = r === 2 || r === 3; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = xs[i], z = zs[j], k = .74 + .26 * smooth(Math.min(x - x0, x1 - x, z - z0, z1 - z), -.05, .45); ground.p.push(x * M, 0, z * M); ground.n.push(0, 1, 0); ground.uv.push((across ? z : x) / 1.2, -(across ? x : z) / 1.2); ground.c.push(k, k, k); if (i && j) { const a = base + j * (nx + 1) + i, b = a - nx - 1; ground.i.push(b - 1, a - 1, b, a - 1, a, b); } }
+    const g = new T.PlaneGeometry((X1_ - X0_) * M, (Z1_ - Z0_) * M, 8, 8), a = (X1_ - X0_) / 2, b = (Z1_ - Z0_) / 2; roof.put(g, (x, y) => blend('#dbd9d6', '#ffffff', smooth(Math.min(a - Math.abs(x) / M, b - Math.abs(y) / M), -.1, .8)), (X0_ + X1_) / 2, HIGH, (Z0_ + Z1_) / 2, [PI / 2, 0, 0]);
   });
   { const { x0, x1, z0, z1 } = PIANO, e = .015, a = ground.p.length / 3; for (const [x, z] of [[x0 - e, z0 - e], [x1 + e, z0 - e], [x0 - e, z1 + e], [x1 + e, z1 + e]]) { ground.p.push(x * M, .0032 * M, z * M); ground.n.push(0, 1, 0); ground.uv.push(0, 0); ground.c.push(1, 1, 1); } ground.i.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } // клавиши на финишной прямой: коврик поверх плитки, рисунок в AIR
   const floorG = new T.BufferGeometry(); for (const [k, q, n] of [['position', 'p', 3], ['normal', 'n', 3], ['uv', 'uv', 2], ['color', 'c', 3]]) floorG.setAttribute(k, new T.Float32BufferAttribute(ground[q], n)); floorG.setIndex(ground.i); only(place(mesh(floorG, m.floor, 'floor')), 0, true).renderOrder = -1; // от пола считаем, где камера
 
   /* стены */
   const o = new Toy(), D = 2.05, t = .06, s_ = [...S, 0, D], l_ = [...L, 0, D], b_ = [...B, 0, D], CREAM = '#f3efe7', COOL = '#f3f4f6', HALL = '#f7f4ef';
-  wall(o, 'n', t, 0, 4.2, COOL, [[.5, 3.2, .54, 2.3]]); wall(o, 'w', t, 0, 5.4, COOL); wall(o, 's', 5.4 - t, 0, 4.2, COOL); wall(o, 'e', 4.2 - t, 0, 5.4, COOL, [s_]);
-  wall(o, 'n', 5.4 + t, 0, 4.2, CREAM); wall(o, 'w', t, 5.4, 11.6, CREAM, [[7.0, 8.85, .9, 2.25]]); wall(o, 's', 11.6 - t, 0, 4.2, CREAM, [[.55, 1.55, 0, 2.22], [1.7, 3.95, .72, 2.22]]); wall(o, 'e', 4.2 - t, 5.4, 11.6, CREAM, [l_]);
-  wall(o, 'n', NORTH, 4.2, 8, COOL, [[5.15, 6.2, COUNTER, 2.2]]); wall(o, 'w', 4.2 + t, NORTH, 3.23, COOL); wall(o, 'e', 8, NORTH, 3.23, COOL);
-  wall(o, 'w', 4.2 + t, 3.23, 8.5, HALL, [s_, l_]); wall(o, 'e', NICHE, 3.23, 4.75, HALL); wall(o, 'e', EAST, 4.75, 8.5, HALL); o.box(EAST, 4.72, NICHE, 4.76, 0, HIGH, HALL); wall(o, 's', 8.5 - t, 4.2, EAST, HALL, [b_]);
-  wall(o, 'n', 8.5 + t, 4.2, 8.55, CREAM, [b_]); wall(o, 'w', 4.2 + t, 8.5, 13.15, CREAM); wall(o, 'e', 8.55 - t, 8.5, 13.15, CREAM); wall(o, 's', 13.15 - t, 4.2, 8.55, CREAM, [[5.3, 7.2, .6, 2.35]]);
+  // Концы стен спрятаны за соседними, но до границы комнаты не доходят: иначе крайние вершины поймали бы свет из-за стены, и в углу стояла бы светлая полоса
+  wall(o, 'n', t, .05, 4.15, COOL, [[.5, 3.2, .54, 2.3]]); wall(o, 'w', t, .05, 5.35, COOL); wall(o, 's', 5.4 - t, .05, 4.15, COOL); wall(o, 'e', 4.2 - t, .05, 5.35, COOL, [s_]);
+  wall(o, 'n', 5.4 + t, .05, 4.15, CREAM); wall(o, 'w', t, 5.45, 11.55, CREAM, [[7.0, 8.85, .9, 2.25]]); wall(o, 's', 11.6 - t, .05, 4.15, CREAM, [[.55, 1.55, 0, 2.22], [1.7, 3.95, .72, 2.22]]); wall(o, 'e', 4.2 - t, 5.45, 11.55, CREAM, [l_]);
+  wall(o, 'n', NORTH, 4.25, 8, COOL, [[5.15, 6.2, COUNTER, 2.2]]); wall(o, 'w', 4.2 + t, NORTH, 3.18, COOL); wall(o, 'e', 8, NORTH, 3.18, COOL);
+  wall(o, 'w', 4.2 + t, 3.28, 8.45, HALL, [s_, l_]); wall(o, 'e', NICHE, 3.28, 4.75, HALL); wall(o, 'e', EAST, 4.75, 8.45, HALL); o.box(EAST, 4.72, NICHE, 4.76, 0, HIGH, HALL); wall(o, 's', 8.5 - t, 4.25, EAST, HALL, [b_]);
+  wall(o, 'n', 8.5 + t, 4.25, 8.5, CREAM, [b_]); wall(o, 'w', 4.2 + t, 8.55, 13.1, CREAM); wall(o, 'e', 8.55 - t, 8.55, 13.1, CREAM); wall(o, 's', 13.15 - t, 4.25, 8.5, CREAM, [[5.3, 7.2, .6, 2.35]]);
   frame(o, 'z', 4.2, ...S); frame(o, 'z', 4.2, ...L); frame(o, 'x', 8.5, ...B);
   { // арка на кухню: стена с вырезом и белый обвод
-    const q = new T.Shape(), { x, y, r } = ARCH; q.moveTo(4.2 * M, 0); q.lineTo((x - r) * M, 0); q.lineTo((x - r) * M, y * M); q.absarc(x * M, y * M, r * M, PI, 0, true); q.lineTo((x + r) * M, 0); q.lineTo(8 * M, 0); q.lineTo(8 * M, HIGH * M); q.lineTo(4.2 * M, HIGH * M);
+    const q = new T.Shape(), { x, y, r } = ARCH; q.moveTo(4.25 * M, 0); q.lineTo((x - r) * M, 0); q.lineTo((x - r) * M, y * M); q.absarc(x * M, y * M, r * M, PI, 0, true); q.lineTo((x + r) * M, 0); q.lineTo(8 * M, 0); q.lineTo(8 * M, HIGH * M); q.lineTo(4.25 * M, HIGH * M);
     o.put(new T.ExtrudeGeometry(q, { depth: .12 * M, bevelEnabled: false, curveSegments: 30 }), (a, b) => blend('#b8adb4', HALL, .5 + .5 * smooth(b / M, 0, .8)), 0, 0, 3.17);
   }
   place(mesh(o, m.solid, 'wall')); place(mesh(roof, m.solid, 'wall')); shown.push(o, roof); place(mesh(mirror(shown), m.mirror, 'mirror'));
@@ -313,7 +324,7 @@ function build(w) {
   w.own(lamp, time => { const k = w.calm ? .8 : .55 + .45 * Math.exp(-3 * (time * BEAT % 1)); tone.setRGB(.5 + .5 * Math.cos(time * .35), .45 + .4 * Math.cos(time * .35 + 2.1), .75 + .25 * Math.cos(time * .35 + 4.2)).multiplyScalar(k); lamp.material.color.copy(tone); });
   place(bulbs(glow, w.air, q => q[1] < 2.55 && !outside(q[0], q[2])));
   // тёплые пятна под лампочками вдоль обоих краёв
-  { const up = climbs(track), laid = s => up.some(([a, b]) => s > a && s < b), parts = []; for (const k of [-1, 1]) { const cross = [-6, -3, -1, 0, 1.6].map(d => ({ d: k * (EDGE + d), up: s => (d > 1 ? .5 : .1) + track.shelf(s), u: k * (EDGE + d), c: new T.Color(1, 1, 1) })); if (k < 0) cross.reverse(); let from = null; for (let s = 0; s <= track.length; s += 2) { const on = s < track.length - 1 && paved(track, s) && (laid(s) || flatAt(track, s)) && !track.join(s, k * EDGE, 0, -.2); if (on && from === null) from = s; if (!on && from !== null) { if (s - from > 3) parts.push(ribbon(track, steps(from, Math.min(s - 1, track.length), 2), cross, { tile: 1, lift: .06 })); from = null; } } }
+  { const up = climbs(track), laid = s => up.some(([a, b]) => s > a && s < b), parts = []; for (const k of [-1, 1]) { const cross = [-6, -3, -1, 0, 1.6].map(d => ({ d: s => k * (rim(s, k) + d), up: s => (d > 1 ? .5 : .1) + track.shelf(s), u: k * (EDGE + d), c: new T.Color(1, 1, 1) })); if (k < 0) cross.reverse(); let from = null; for (let s = 0; s <= track.length; s += 2) { const on = s < track.length - 1 && paved(track, s) && (laid(s) || flatAt(track, s)) && !track.join(s, k * EDGE, 0, -.2); if (on && from === null) from = s; if (!on && from !== null) { if (s - from > 3) parts.push(ribbon(track, steps(from, Math.min(s - 1, track.length), 2), cross, { tile: 1, lift: .06 })); from = null; } } }
     const one = new T.BufferGeometry(), p = [], uv = [], id = []; for (const g of parts) { const base = p.length / 3; p.push(...g.attributes.position.array); uv.push(...g.attributes.uv.array); for (const i of g.index.array) id.push(base + i); } one.setAttribute('position', new T.Float32BufferAttribute(p, 3)); one.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); one.setIndex(id); w.own(pools(one, w.air, EDGE + .45)); }
   place(rays(beams, w.air));
   play(w, { solid: m.solid, only, off, place });

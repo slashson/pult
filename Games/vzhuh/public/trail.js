@@ -5,6 +5,7 @@
 // Летящие предметы тянут такой же след (Comets): посередине размазанный воздух, вокруг него две светлые нити.
 import * as T from './lib/three.js';
 import { KART } from './numbers.js';
+import { beeUp } from './things.js';
 
 const N = 30, GAP = 1 / 100, LIFE = .34, KARTS = 8, STRIPS = 3, ROW = STRIPS * 2; // отметок в ленте, как часто их ставить, сколько секунд лента живёт
 // Поперечные края каждой ленты в осях карта [x, y, z]: левая, правая и широкая между ними. На крыле ленты срываются с его концов
@@ -15,9 +16,16 @@ const SHOTS = 10, MARKS = 30, TAIL = .46, SHOT = { tomato: { ink: tone('#ff7a24'
 const CUT = { time: .15, life: .3, from: -1.25, to: 1.05, out: 3.3, wide: 1.55 }; // взмах: за сколько пронёсся, сколько тает, от какого угла сзади до какого спереди, где внешний край и ширина посередине
 const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, P = new T.Vector3(), Q = {};
 
-// Общий кусок для всего, что преломляет кадр: grab — его копия, rect — своё окно в ней, дальше края не берём
-export const GRAB = { grab: { value: null }, rect: { value: new T.Vector4(0, 0, 1, 1) }, screen: { value: new T.Vector2(1, 1) }, bend: { value: 1 } };
-export const SMEAR = `uniform sampler2D grab;uniform vec4 rect;uniform vec2 screen;uniform float bend;
+// Общий кусок для всего, что преломляет кадр: grab — его копия, rect — своё окно в ней, дальше края не берём.
+// Копия на весь кадр одна: её снимает последний проход (Finish в light.js), а шлейфы и марево рисуются уже после него. Каждая копия стоит видеокарте до двух миллисекунд, вторую брать нельзя.
+// В копии цвет ещё сырой, поэтому каждый доводит его сам: graded(c) делает с ним то же, что последний проход. near_, far_, rays: свечение; grade_: его сила, насыщенность, контраст, углы; tint_: оттенок
+export const GRAB = { grab: { value: null }, rect: { value: new T.Vector4(0, 0, 1, 1) }, screen: { value: new T.Vector2(1, 1) }, bend: { value: 1 }, near_: { value: null }, far_: { value: null }, rays: { value: null }, grade_: { value: new T.Vector4(0, 1, 0, 0) }, tint_: { value: new T.Vector3(1, 1, 1) } };
+export const TONE = `uniform sampler2D near_,far_,rays;uniform vec4 grade_;uniform vec3 tint_;
+  vec3 tone(vec3 c,vec2 v,vec2 q){vec3 g=(texture2D(near_,v).rgb*.5+texture2D(far_,v).rgb*.8)*grade_.x+texture2D(rays,v).rgb;c=1.-(1.-c)*(1.-min(g,vec3(.9)));
+    float l=dot(c,vec3(.3,.59,.11)),big=max(c.r,max(c.g,c.b)),own=(big-min(c.r,min(c.g,c.b)))/max(big,.01);c=mix(vec3(l),c,grade_.y+.14*(1.-own))*tint_;c=mix(c,c*c*(3.-2.*c),grade_.z+.17);
+    c+=(1.-l)*(1.-l)*vec3(-.004,.0,.016)+l*l*vec3(.012,.005,-.008);return c*(1.-grade_.w*smoothstep(.55,1.9,dot(q,q)));}`;
+export const SMEAR = `uniform sampler2D grab;uniform vec4 rect;uniform vec2 screen;uniform float bend;${TONE}
+  vec3 graded(vec3 c){vec2 v=gl_FragCoord.xy/screen;return tone(c,v,(v-rect.xy)/(rect.zw-rect.xy)*2.-1.);}
   float jit(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5);}
   vec3 pick(vec2 o){vec2 px=1./screen;return texture2D(grab,clamp(gl_FragCoord.xy*px+o*px,rect.xy+px,rect.zw-px)).rgb;}
   // Размазать вдоль way (в точках экрана): красное тянется дальше, синее отстаёт
@@ -37,7 +45,7 @@ const inkOf = ({ uniforms, vertexShader, calm, dye = 0 }) => new T.ShaderMateria
       // dye: лента ещё и окрашена, её видно и на светлом
       if(dye>0.){float k=dye*(d.w>.5?.3*(1.-u):body)*(1.-old*.6);air=mix(air,c,a>0.?k:1.);a=max(a,k*min(1.,p*2.4));}
       // Свет поверх того, что за лентой: светлое не выгорает
-      vec3 base=mix(vec3(0.),air,a),sum=base+light*(1.-base*.55);gl_FragColor=vec4(sum,a);}`,
+      vec3 base=mix(vec3(0.),air,a),sum=base+light*(1.-base*.55);if(bend>.5){vec3 back=pick(vec2(0.));sum=max(graded(sum+light*.12+back*(1.-a))-graded(back)*(1.-a),0.);}gl_FragColor=vec4(sum,a);}`,
   blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, stencilWrite: true, stencilRef: 255, stencilFunc: T.NotEqualStencilFunc });
 
 // Следы летящих предметов. Лента всегда лицом к камере: в каждом окне она своей ширины
@@ -57,7 +65,7 @@ class Comets {
       const how = SHOT[o.kind]; if (!how || o.kind === 'kisel' && !o.v || o.kind === 'cloud' && race.karts[o.target]?.wet > 0) continue;
       let me = this.shots.find(q => q.id === o.id); if (!me) { me = this.shots.find(q => time - q.live > TAIL); if (!me) continue; me.id = o.id; me.n = 0; me.ink = how.ink; }
       me.live = time; me.wait -= dt; if (me.n < 2 || me.wait <= 0) { me.head = (me.head + 1) % MARKS; me.n = Math.min(MARKS, me.n + 1); me.wait = TAIL / (MARKS - 2); }
-      const lane = o.lane || 0, a = (o.age || 0) * how.spin, r = this.calm ? how.r * .5 : how.r, x = Math.cos(a) * r, y = Math.sin(a) * r, up = Math.max(o.up || 0, track.ramp(o.s, lane)) + how.up; track.place(o.s, o.d, up, Q, lane);
+      const lane = o.lane || 0, a = (o.age || 0) * how.spin, r = this.calm ? how.r * .5 : how.r, x = Math.cos(a) * r, y = Math.sin(a) * r, up = Math.max(o.kind === 'bee' ? beeUp(o, race) : o.up || 0, track.ramp(o.s, lane)) + how.up; track.place(o.s, o.d, up, Q, lane);
       const cos = Math.cos(Q.a), sin = Math.sin(Q.a), h = me.head * STRIPS * 3; for (let s = 0; s < STRIPS; s++) { const k = s === 2 ? 0 : s ? -1 : 1; me.points[h + s * 3] = Q.x + cos * x * k; me.points[h + s * 3 + 1] = Q.y + y * k; me.points[h + s * 3 + 2] = Q.z + sin * x * k; } me.born[me.head] = time;
     }
     let strip = 0; const { at, way, data, ink } = this; for (const me of this.shots) {

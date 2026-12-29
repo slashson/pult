@@ -58,13 +58,13 @@ export const cupIcon = (id, color) => svg(`<path d="M18 24H4c0 26 10 38 24 40M82
 
 /* ---------- во всё окно ---------- */
 const dice = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
-// Варенье на стекле: три слоя, каждый сползает отдельно. Рисуется один раз, дальше только сдвиг
+// Варенье на стекле: три слоя, каждый сползает отдельно. Рисуется один раз в картинку, дальше только сдвиг. Поля у картинки по SPILL окна с каждой стороны: пока шлепок растёт, видно и то, что было за краем
 // Густо по бокам и сверху, а гонщик и дорога прямо перед ним чистые: CLEAN, овал в долях окна
-const SPLAT = [[[.11, .36, .165], [.8, .1, .1], [.73, .47, .055]], [[.89, .4, .165], [.2, .08, .1], [.27, .49, .055]], [[.09, .84, .12], [.91, .85, .12], [.5, .05, .1]]], CLEAN = [.5, .62, .2, .34];
+const SPLAT = [[[.11, .36, .165], [.8, .1, .1], [.73, .47, .055]], [[.89, .4, .165], [.2, .08, .1], [.27, .49, .055]], [[.09, .84, .12], [.91, .85, .12], [.5, .05, .1]]], CLEAN = [.5, .62, .2, .34], SPILL = .15;
 export function jamLayers(wide, high) { // размер окна в долях экрана
   const W = 960 * wide, H = 540 * high, M = Math.min(W * 1.15, H * 1.5), rnd = dice(77), free = (x, y, r) => Math.hypot((x - CLEAN[0] * W) / (CLEAN[2] * W + r), (y - CLEAN[1] * H) / (CLEAN[3] * H + r)) > 1;
   return SPLAT.map(list => {
-    let body = '', glow = ''; const dot = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0`;
+    let body = ''; const glow = [], dot = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0`;
     // Лужица: неровный круг, сбоку ещё две поменьше, вниз тонкие потёки, вокруг капли
     const blot = (x, y, r) => {
       const n = 12, p = Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2, q = r * (.86 + rnd() * .28); return [x + Math.cos(a) * q * 1.12, y + Math.sin(a) * q * .84]; });
@@ -75,15 +75,17 @@ export function jamLayers(wide, high) { // размер окна в долях �
       const x = fx * W, y = fy * H, r = fr * M; blot(x, y, r); for (const [side, up, size] of [[1, .7, .5], [-1, .2, .42]]) { const u = x + side * r * (.75 + rnd() * .2), v = y + r * (rnd() - up) * .8; if (free(u, v, r * size * 1.2)) blot(u, v, r * size); }
       for (const k of [-.82, -.3, .28, .8]) { const w = r * (.055 + rnd() * .05), top = y + r * .84 * Math.sqrt(1 - k * k) * .7, long = r * (.35 + rnd() * .6); body += `M${x + k * r + w * 1.8} ${top}q${-w * .8} ${long * .2} ${-w * .8} ${long * .4}v${long * .6}a${w} ${w * 1.25} 0 0 1 ${-2 * w} 0v${-long * .6}q0 ${-long * .2} ${-w * .8} ${-long * .4}Z`; }
       for (let i = 0; i < 6; i++) { const a = rnd() * 6.3, q = r * (1.45 + rnd() * .5); const u = x + Math.cos(a) * q * 1.15, v = y + Math.sin(a) * q * .8, w = r * (.04 + rnd() * .08); if (free(u, v, w)) body += dot(u, v, w); }
-      glow += `<path d="M${x - r * .72} ${y - r * .12}q${r * .1} ${-r * .42} ${r * .58} ${-r * .47}" stroke="#ffb0cf" stroke-width="${r * .1}"/><path d="M${x + r * .1} ${y - r * .6}h.1" stroke="#ffb0cf" stroke-width="${r * .1}"/>`;
-      for (let i = 0; i < 12; i++) { const a = rnd() * 6.3, q = r * (.15 + rnd() * .6), w = r * .028; glow += `<path d="M${x + Math.cos(a) * q * 1.1} ${y + Math.sin(a) * q * .8}l${w} ${w * 1.6}" stroke="#ffd98a" stroke-width="${w * 1.6}"/>`; }
+      glow.push(['#ffb0cf', r * .1, `M${x - r * .72} ${y - r * .12}q${r * .1} ${-r * .42} ${r * .58} ${-r * .47}M${x + r * .1} ${y - r * .6}h.1`]);
+      for (let i = 0; i < 12; i++) { const a = rnd() * 6.3, q = r * (.15 + rnd() * .6), w = r * .028; glow.push(['#ffd98a', w * 1.6, `M${x + Math.cos(a) * q * 1.1} ${y + Math.sin(a) * q * .8}l${w} ${w * 1.6}`]); }
     }
-    return svg(`<path d="${body}" fill="#7c0a3d" stroke="#7c0a3d" stroke-width="${M * .016}"/><path d="${body}" fill="#e0206a"/>${glow}`, 'splat', `0 0 ${W} ${H}`, 'preserveAspectRatio="xMidYMid slice"');
+    const e = document.createElement('canvas'), c = e.getContext('2d'), K = 2.5, all = new Path2D(body); e.className = 'splat'; e.width = W * (1 + SPILL * 2) * K; e.height = H * (1 + SPILL * 2) * K; c.scale(K, K); c.translate(W * SPILL, H * SPILL); c.lineJoin = c.lineCap = 'round';
+    c.fillStyle = c.strokeStyle = '#7c0a3d'; c.lineWidth = M * .016; c.fill(all); c.stroke(all); c.fillStyle = '#e0206a'; c.fill(all);
+    for (const [color, wide, d] of glow) { c.strokeStyle = color; c.lineWidth = wide; c.stroke(new Path2D(d)); } return e;
   });
 }
-// Полосы скорости: короткие клинья у самых краёв, к гонщику не подходят
+// Полосы скорости: короткие клинья у самых краёв, к гонщику не подходят. Рисуются один раз в картинку, дальше она только растёт: svg браузер при каждом росте чертил бы заново
 export function speedLines(seed) {
-  const rnd = dice(seed); let d = '';
-  for (let i = 0; i < 46; i++) { const a = (i + rnd() * .8) / 46 * Math.PI * 2, w = .014 + rnd() * .026, r = 430 + rnd() * 130, far = 900, p = (t, q) => `${(480 + Math.cos(t) * q).toFixed(0)} ${(270 + Math.sin(t) * q * .62).toFixed(0)}`; d += `M${p(a, r)}L${p(a - w, far)} ${p(a + w, far)}Z`; }
-  return svg(`<path d="${d}" fill="#fff"/>`, 'lines', '0 0 960 540', 'preserveAspectRatio="none"');
+  const rnd = dice(seed), e = document.createElement('canvas'), c = e.getContext('2d'), K = 4 / 3; e.className = 'lines'; e.width = 960 * K; e.height = 540 * K; c.scale(K, K); c.fillStyle = '#fff';
+  for (let i = 0; i < 46; i++) { const a = (i + rnd() * .8) / 46 * Math.PI * 2, w = .014 + rnd() * .026, r = 430 + rnd() * 130, far = 900, p = (t, q) => [480 + Math.cos(t) * q, 270 + Math.sin(t) * q * .62]; c.moveTo(...p(a, r)); c.lineTo(...p(a - w, far)); c.lineTo(...p(a + w, far)); c.closePath(); }
+  c.fill(); return e;
 }

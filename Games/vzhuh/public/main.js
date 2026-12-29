@@ -6,6 +6,7 @@ import { Stage } from './stage.js';
 import { cookIcon } from './kart.js';
 import { Hud } from './hud.js';
 import { Sound } from './sound.js';
+import { Pace, Box } from './pace.js';
 
 const SHOW = { cup: 15, track: 30, pick: 15, car: 18, load: .34, hold: 1.1, intro: 2.6, after: 2.4, table: 4.8, final: 6.5 }; // сколько секунд идёт каждый показ
 const LEVELS = [.15, .35, .55, .75, .95];                              // сила соперников, подстраивается под того, кто играет один
@@ -229,7 +230,7 @@ Pult.on('leave', ({ player }) => { // карт дальше ведёт комп�
 /* ---------- запуск ---------- */
 const stage = new Stage(document.getElementById('view'), { seats: n, calm, level: Math.min(3, Pult.storage.get('quality', 3) + 1) }); stage.cue = (name, o) => sound.cue(name, o); // звук из мира
 const hud = new Hud({ seats: n, calm, keys }), sound = new Sound({ seats: n, calm });
-let drawn = false, quality = stage.level, frame = 0;
+let drawn = false, quality = stage.level, frame = 0; const pace = new Pace(), box = new Box(); let paced = null; // ровный шаг кадров на быстром экране и запись о том, как шёл заезд
 Pult.loop((dt, time) => {
   if (state.phase === 'over') return;
   if (dt) {
@@ -245,7 +246,9 @@ Pult.loop((dt, time) => {
   if (state.phase !== 'wait' && !MENU.includes(state.phase)) hud.update(race, now, dt, time);
   if (stage.level !== quality) Pult.storage.set('quality', quality = stage.level);
   show();
-  if (drawn) return; drawn = true; // в проверке на кадр экрана много шагов, рисуем один раз
+  const ride = box.frame(state.phase === 'race', () => { const k = race.karts[0], L = track.length; return [Math.floor(k.s / L) + 1, (k.s % L + L) % L / L]; }, dt); if (ride) Pult.storage.set('plavno', [...Pult.storage.get('plavno', []).slice(-11), { track: track.id, seats: n, level: stage.level, half: pace.half, ...ride }]);
+  if (race !== paced) { paced = race; pace.reset(); } const due = state.phase === 'race' || pace.half ? pace.due(dt, () => stage.level > 2 && !!(stage.level = 2)) : true; // не поспевает за быстрым экраном: рисуем чуть мельче, а потом ровно через раз
+  if (drawn || !due) return; drawn = true; // в проверке на кадр экрана много шагов, рисуем один раз
   queueMicrotask(() => {
     drawn = false; if (chores) return later(); stage.draw(); if (MENU.includes(state.phase) && !(++frame % 8)) cookIcon();
   });

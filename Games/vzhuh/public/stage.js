@@ -74,7 +74,7 @@ export class Stage {
     this.time += dt;
     race.karts.forEach((k, i) => {
       const o = people[i], look = `${o.color} ${o.number}`; if (this.dress[i] !== look) { this.dress[i] = look; this.karts[i].paint(o.color, o.number); this.fx.color(i, o.color); this.trails.color(i, o.color); this.world.live.colors[i] = o.color; }
-      if (this.mode !== 'podium') this.karts[i].pose(k, this.track, dt, this.time);
+      if (this.mode !== 'podium') { this.karts[i].pose(k, this.track, dt, this.time); if (i < this.cams.length) this.karts[i].arcs(k, race.canShove(k), dt); }
     });
     this.world.update(this.time, race, beat);
     if (this.mode === 'podium') this.#stand(dt); else { this.things.update(race, dt, this.time); if (this.mode === 'race') this.cams.forEach((c, i) => this.#follow(c, race.karts[i], dt)); }
@@ -133,21 +133,22 @@ export class Stage {
   // Пьедестал на стартовой прямой: order — номера картов с первого места
   celebrate(order) {
     this.mode = 'podium'; this.podium = order.slice(0, 3); this.party = { time: 0, next: .3, side: 1 }; this.things.dispose(); this.things = { update() {}, dispose() {} };
-    const colors = ['#ffcf3f', '#cfd8e6', '#d9935a'], high = [1.5, 1, .6];
+    const colors = ['#ffcf3f', '#cfd8e6', '#d9935a'], high = [1.5, 1, .6], at = this.track.plan.podium ?? 26; // где стоит пьедестал: обычно сразу за стартом. В «Квартире» там трамплин, поэтому перед стартом
     this.karts.forEach((k, i) => { k.group.visible = this.podium.includes(i); });
     this.podium.forEach((i, n) => {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.9, high[n], 28), new THREE.MeshLambertMaterial({ color: colors[n] }));
-      const d = [0, -4.1, 4.1][n]; this.track.place(26, d, high[n] / 2, p); m.position.set(p.x, p.y, p.z); this.scene.add(m);
+      const d = [0, -4.1, 4.1][n]; this.track.place(at, d, high[n] / 2, p); m.position.set(p.x, p.y, p.z); this.scene.add(m);
     });
   }
   #stand(dt) {
+    const at = this.track.plan.podium ?? 26;
     this.podium.forEach((i, n) => {
-      const k = { s: 26, d: [0, -4.1, 4.1][n], h: Math.PI + [0, .3, -.3][n], v: 0, up: [1.5, 1, .6][n], vy: 0, steer: 0, drift: 0, charge: 0, level: 0, boost: 0, lid: 0, broom: 0, wet: 0, magnet: 0, spin: 0, safe: 0, rough: false, air: false, roulette: 0, item: null, place: n + 1, finished: 1 };
+      const k = { s: at, d: [0, -4.1, 4.1][n], h: Math.PI + [0, .3, -.3][n], v: 0, up: [1.5, 1, .6][n], vy: 0, steer: 0, drift: 0, charge: 0, level: 0, boost: 0, lid: 0, broom: 0, wet: 0, magnet: 0, spin: 0, safe: 0, rough: false, air: false, roulette: 0, item: null, place: n + 1, finished: 1 };
       this.karts[i].pose(k, this.track, dt, this.time); this.karts[i].cheer(this.time + n * .4);
     });
     // Залпы конфетти по очереди с двух сторон, первый сразу с обеих
-    const o = this.party; o.time += dt; if (dt && o.time > o.next) { const both = o.next < 1; o.next = o.time + (this.calm ? 3 : 1.15); for (const s of both ? [-1, 1] : [o.side]) { this.track.place(27, s * 7.5, .4, p); this.fx.volley(p, -s, p.a, both ? 90 : 60); } o.side *= -1; }
-    const a = this.calm ? 0 : Math.sin(this.time * .5) * .24, near = this.calm ? 0 : Math.max(0, 1 - o.time / 1.8) ** 3, far = 11 + near * 9; this.track.at(26, p);
+    const o = this.party; o.time += dt; if (dt && o.time > o.next) { const both = o.next < 1; o.next = o.time + (this.calm ? 3 : 1.15); for (const s of both ? [-1, 1] : [o.side]) { this.track.place(at + 1, s * 7.5, .4, p); this.fx.volley(p, -s, p.a, both ? 90 : 60); } o.side *= -1; }
+    const a = this.calm ? 0 : Math.sin(this.time * .5) * .24, near = this.calm ? 0 : Math.max(0, 1 - o.time / 1.8) ** 3, far = 11 + near * 9; this.track.at(at, p);
     this.film.position.set(p.x + Math.sin(-p.a + a) * -far, p.y + 3.6 + near * 3, p.z - Math.cos(-p.a + a) * far); this.film.lookAt(look.set(p.x, p.y + 2, p.z));
   }
   #size() {
@@ -181,14 +182,14 @@ export class Stage {
     const polish = (views, cams) => { if (this.level < 2 || !this.world.look) return; place([0, 0, 1, 1]); this.finish.draw(this.world.look, views, shots(cams)); }; // слабый экран обходится без свечения
     const shot = (camera, view) => { this.#shape(camera, place(view)); r.render(this.scene, camera);
     }, lines = (c) => { if (!(c.lines > .03)) return; const u = this.lines.material.uniforms; u.power.value = c.lines; u.time.value = this.time; u.wide.value = c.camera.aspect; r.autoClear = false; r.render(this.over, c.camera); r.autoClear = true; };
-    // Шлейфы и марево: копия кадра одна на все окна, поверх неё в каждом окне то, что её преломляет. Слабому экрану остаётся только свечение
+    // Шлейфы и марево: в каждом окне то, что преломляет копию кадра, снятую последним проходом. Слабому экрану остаётся только свечение
     const glass = () => { const some = this.world.glass.children.length; if (!some && !this.trails.on) return; const full = this.level >= 2; this.world.glass.visible = full; if (!full && !this.trails.on) return;
-      GRAB.bend.value = full ? 1 : 0; if (full) { place([0, 0, 1, 1]); GRAB.grab.value = this.finish.grab(); } GRAB.screen.value.set(r.domElement.width, r.domElement.height); r.autoClear = false;
+      GRAB.bend.value = full ? 1 : 0; if (full) GRAB.grab.value = this.finish.copy; GRAB.screen.value.set(r.domElement.width, r.domElement.height); r.autoClear = false;
       this.cams.forEach((c, i) => { const v = this.views[i]; place(v); GRAB.rect.value.set(v[0], 1 - v[1] - v[3], v[0] + v[2], 1 - v[1]); own(i, true); r.render(this.air, c.camera); }); r.autoClear = true; };
     const near = [2000, 1300, 700, 700][this.cams.length - 1] ?? 700; // тень картом: вблизи, дальше хватает мягкого пятна
     const own = (i, hide) => { if (hide) this.#hide(i); this.trails.own(i, this.karts); this.eye = (i < 0 ? this.film : this.cams[i].camera).position; this.karts.forEach((k, j) => k.own(i === j, this.level > 0 && k.group.position.distanceToSquared(this.eye) < near)); this.things.own?.(i); this.fx.own(i, this.karts); };
     if (this.mode === 'race') { this.scene.updateMatrixWorld(); this.#masks(w, h); this.cams.forEach((c, i) => { // чужой карт вплотную к камере закрыл бы полэкрана: в этом окне его нет
-      this.#hide(i); own(i); shot(c.camera, this.views[i]); }); glass(); polish(this.views.length, this.cams);
+      this.#hide(i); own(i); shot(c.camera, this.views[i]); }); polish(this.views.length, this.cams); glass();
       this.cams.forEach((c, i) => { place(this.views[i]); own(i); lines(c); this.#rim(c, i, h * this.views[i][3]); });
     } else { if (this.mode === 'film') this.karts.forEach(k => { k.group.visible = true; }); own(-1); shot(this.film, [0, 0, 1, 1]); polish(1, [{ camera: this.film, wide: 0 }]); }
     // экран не успевает полторы секунды подряд: картинка мельче, скорость игры прежняя
@@ -211,7 +212,10 @@ export class Stage {
       }); this.share = sum / parts; r.shadowMap.needsUpdate = false;
     }
     const now = []; for (let cost = 0; this.queue.length && cost < this.share;) { const q = this.queue.shift(); cost += q[2]; q[0].layers.mask = 1; now.push(q); }
-    r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); r.render(this.scene, this.film); r.setScissorTest(true);
+    // То, что до своего часа спрятано (предметы, щит, крыло, диско-шар), показываем здесь же, за шторкой: иначе краску для него видеокарта готовит посреди заезда, и картинка дёргается
+    const back = [], show = o => { for (let q = o; q; q = q.parent) if (!q.visible) { q.visible = true; back.push(() => { q.visible = false; }); } const g = o.geometry; if (o.frustumCulled) { o.frustumCulled = false; back.push(() => { o.frustumCulled = true; }); } if (o.isInstancedMesh && !o.count) { o.count = 1; back.push(() => { o.count = 0; }); } if (g.instanceCount === 0) { g.instanceCount = 1; back.push(() => { g.instanceCount = 0; }); } if (!g.drawRange.count) { g.setDrawRange(0, 3); back.push(() => g.setDrawRange(0, 0)); } };
+    for (const [o] of now) show(o); if (!this.queue.length) this.scene.traverse(o => { if (o.isPoints || o.isLine) show(o); }); r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); r.render(this.scene, this.film);
+    if (!this.queue.length) { GRAB.grab.value = this.finish.grab(); for (const s of [this.air, this.over, this.rim]) { s.traverse(o => { if (o.isMesh) show(o); }); r.render(s, this.film); } } for (const f of back) f(); r.setScissorTest(true);
     for (const [o, cull] of now) { o.frustumCulled = cull; o.layers.mask = 0; this.seen.push(o); }
     if (this.queue.length) return false; for (const o of this.seen) o.layers.mask = 1; this.queue = this.seen = null; r.shadowMap.needsUpdate = true; return true;
   }

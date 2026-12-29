@@ -3,6 +3,7 @@ import * as THREE from './lib/three.js';
 import { PI, clamp, mix, ball, tube, box, donut, vase, hose, hull, put, join, toy } from './drivers.js';
 import { blob } from './kart.js';
 import { hotdogShape } from './snacks.js';
+import { PUDDLE } from './numbers.js';
 
 const INK = '#1b1626', WHITE = '#fffdf6', p = put;
 const eyes = (x, y, z, r, tilt = 0) => [-1, 1].flatMap(s => [p(ball(12, 8), { at: [s * x, y, z], size: [r, r * 1.2, r * .6], paint: WHITE }), p(ball(8, 6), { at: [s * x * .9, y, z - r * .45], size: [r * .55, r * .65, r * .3], paint: INK }),
@@ -29,7 +30,7 @@ const jarSkin = () => {
 };
 // Лужа киселя: малиновая, с дрожащим краем, пузырями и косточками
 function kiselShape() {
-  const n = 40, rings = [[0, .17], [.35, .18], [.62, .16], [.8, .13], [.93, .07], [1, 0]], pos = [], col = [], idx = [], c = new THREE.Color(), edge = a => 1.42 + .16 * Math.sin(a * 3 + 1) + .11 * Math.sin(a * 5) + .05 * Math.sin(a * 9 + 2);
+  const n = 40, rings = [[0, .17], [.35, .18], [.62, .16], [.8, .13], [.93, .07], [1, 0]], pos = [], col = [], idx = [], c = new THREE.Color(), { edge } = PUDDLE;
   rings.forEach(([r, y], j) => { for (let i = 0; i < n; i++) { const a = i / n * PI * 2; pos.push(Math.cos(a) * r * edge(a), y, Math.sin(a) * r * edge(a)); c.set(j < 3 ? '#e8265f' : j < 5 ? '#f5487c' : '#b3123f'); col.push(c.r, c.g, c.b); if (j) { const k = (i + 1) % n, A = (j - 1) * n; idx.push(A + i, A + k, j * n + i, A + k, j * n + k, j * n + i); } } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
   return join([g, [[.5, .3, .17], [-.6, .1, .22], [-.1, -.7, .15], [.2, .85, .13], [.85, -.35, .12]].map(([x, z, r]) => p(ball(12, 8), { at: [x, .14, z], size: [r, r * .8, r], paint: '#ff86ab' })),
@@ -62,7 +63,13 @@ function rainShape(n = 46) {
 }
 const JAM = ['#ff3d6e', '#ff9a1f', '#8f5bff', '#39c46a'].map(c => new THREE.Color(c)), GLOW = ['#ff7f9f', '#ffc04d', '#b994ff', '#7dee9a'].map(c => new THREE.Color(c));
 const M = new THREE.Matrix4(), QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
-const MAX = { thing: 40, wet: 8 }, back = t => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2; // вылетает с перехлёстом
+const POP = .1, MAX = { thing: 40, wet: 8 }, back = t => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2; // вылетает с перехлёстом
+
+// На какой высоте рисовать Пчелу. Брошенная в полёте сперва взмывает над крылом, иначе её закрывает своя же машина, потом снижается к цели. Правила ведут её по прямой. За 11 м до цели разницы уже нет: у той сзади камера, и пчела проходит под ней
+export function beeUp(o, race) {
+  if (!o.wing || o.age > .95) return o.up || 0; const to = race.karts[o.target], far = to ? clamp((to.s - o.s - 11) / 12) : 1, t = clamp((o.age - .25) / .7);
+  return o.up + (o.from + 1.3 + 4.5 * Math.sin(clamp(o.age / .3) * Math.PI / 2) - o.up) * (1 - t * t * (3 - 2 * t)) * far;
+}
 
 export class Things {
   constructor(scene, track, { calm = false } = {}) {
@@ -70,7 +77,7 @@ export class Things {
     const wings = toy(), was = wings.onBeforeCompile; wings.onBeforeCompile = s => { was(s); s.uniforms.now = now; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float flap; uniform float now;').replace('#include <begin_vertex>', 'vec3 transformed=position; transformed.y+=abs(flap)*(abs(position.x)-.1)*sin(now*70.)*.75;'); }; wings.customProgramCacheKey = () => 'vzhuh-bee';
     const jelly = toy({}, null, 3), old = jelly.onBeforeCompile; jelly.onBeforeCompile = s => { old(s); s.uniforms.now = now; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float now;').replace('#include <begin_vertex>', 'vec3 transformed=position*vec3(1.,1.+.25*sin(now*4.+position.x*3.+position.z*2.),1.);'); }; jelly.customProgramCacheKey = () => 'vzhuh-jelly';
     const make = (g, m, count, order = 0) => { const mesh = new THREE.InstancedMesh(g, m, count); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.renderOrder = order; mesh.count = 0; mesh.visible = false; this.group.add(mesh); return mesh; };
-    this.jars = make(jarShape(), jarSkin(), n); this.kisel = make(kiselShape(), jelly, MAX.thing); this.globs = make(globShape(), jelly, MAX.wet); this.landed = new Map(); this.hotdogs = make(hotdogShape(), toy({ side: THREE.DoubleSide, emissive: '#3a1c08' }), MAX.thing); this.bees = make(beeShape(), wings, MAX.thing); this.clouds = make(cloudShape(), skin, 16); this.magnets = make(magnetShape(), skin, MAX.wet);
+    this.jars = make(jarShape(), jarSkin(), n); this.kisel = make(kiselShape(), jelly, MAX.thing); this.globs = make(globShape(), jelly, MAX.wet); this.landed = new Map(); this.lies = new Set(); this.pops = []; this.hotdogs = make(hotdogShape(), toy({ side: THREE.DoubleSide, emissive: '#3a1c08' }), MAX.thing); this.bees = make(beeShape(), wings, MAX.thing); this.clouds = make(cloudShape(), skin, 16); this.magnets = make(magnetShape(), skin, MAX.wet);
     const flat = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2); this.shadows = make(flat, new THREE.MeshBasicMaterial({ map: blob(), color: '#14122a', transparent: true, opacity: .42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), n + MAX.thing * 2, 1);
     // Сияние вокруг банки: плоскость лицом к камере, лучи медленно крутятся
     this.halos = make(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { now }, vertexShader: `varying vec2 v; varying vec3 tone;
@@ -115,16 +122,21 @@ export class Things {
     });
     this.jars.count = this.halos.count = race.boxes.length;
     if (!race.things.length) this.landed.clear();
+    // Лужи больше нет: хлопает за десятую долю секунды, и дорога чистая
+    for (const o of this.lies) if (!race.things.includes(o)) { this.lies.delete(o); this.pops.push({ o, from: time }); }
+    if (this.pops.length) this.pops = this.pops.filter(({ o, from }) => {
+      const k = (time - from) / POP; if (k >= 1 || this.kisel.count >= MAX.thing) return false; const at = this.#at(o.s, o.d, 0, p, o.lane || 0), wide = 1 + .3 * k; this.#set(this.kisel, this.kisel.count++, at, at.ramp + .01, Math.atan(at.slope), PUDDLE.turn(o.id), 0, wide, 1 - .9 * k, wide); return true;
+    });
     for (const o of race.things) {
       const at = this.#at(o.s, o.d, o.up || 0, p, o.lane || 0), grow = clamp((o.age ?? 1) / .25), k = .2 + .8 * back(grow);
       if (o.kind === 'kisel') { // брошенный вперёд летит комом, а упав, растекается с перехлёстом
         const up = at.up - at.ramp, was = this.landed.get(o.id);
         if (up > .2) { this.landed.set(o.id, { time, up }); if (this.globs.count < MAX.wet) { const tip = was && dt ? clamp((up - was.up) * .9 / dt / 14, -.8, .8) : 0, q = this.calm ? 0 : Math.sin(time * 22) * .09; this.#set(this.globs, this.globs.count++, at, at.up + .5, tip, 0, 0, 1 + q, 1 - q, 1.05); this.#dark(at, 1.7 / (1 + up * .2)); } }
-        else if (this.kisel.count < MAX.thing) { const n = was ? .15 + .85 * back(clamp((time - was.time) / .3)) : k; this.#set(this.kisel, this.kisel.count++, at, at.ramp + .01, Math.atan(at.slope), o.id * 2.1, 0, n, .4 + .6 * n, n); }
+        else if (this.kisel.count < MAX.thing) { this.lies.add(o); const n = was ? .15 + .85 * back(clamp((time - was.time) / .3)) : k; this.#set(this.kisel, this.kisel.count++, at, at.ramp + .01, Math.atan(at.slope), PUDDLE.turn(o.id), 0, n, .4 + .6 * n, n); }
       }
       // Хот-дог вертится плашмя, как бумеранг, и покачивается: видно и булку, и гору морковки
       if (o.kind === 'tomato' && this.hotdogs.count < MAX.thing) { const t = o.age ?? time; this.#set(this.hotdogs, this.hotdogs.count++, at, Math.max(at.up, at.ramp) + .8, .3, t * (this.calm ? 3 : 7) * (o.id % 2 ? 1 : -1), 0, k * 1.3); this.#dark(at, 2.4); }
-      if (o.kind === 'bee' && this.bees.count < MAX.thing) { const y = Math.max(at.up, at.ramp + 1.05) + Math.sin(time * 9 + o.id) * .12; this.#set(this.bees, this.bees.count++, at, y, -.12, 0, Math.sin(time * 6 + o.id) * .18, k * 1.1); this.#dark(at, 1.1); }
+      if (o.kind === 'bee' && this.bees.count < MAX.thing) { const y = Math.max(beeUp(o, race), at.ramp + 1.05) + Math.sin(time * 9 + o.id) * .12; this.#set(this.bees, this.bees.count++, at, y, -.12, 0, Math.sin(time * 6 + o.id) * .18, k * 1.1); this.#dark(at, 1.1); }
       if (o.kind === 'cloud' && !(race.karts[o.target]?.wet > 0) && this.clouds.count < 16) { this.#set(this.clouds, this.clouds.count++, at, Math.max(at.up, at.ramp + 3.1), -.15, 0, Math.sin(time * 5) * .06, k); this.#dark(at, 2); }
     }
     let beams = 0;

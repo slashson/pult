@@ -6,6 +6,7 @@ import { itemIcon, signIcon, cupIcon, jamLayers, speedLines } from './icons.js';
 import { driverIcon, iconReady } from './kart.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), out = t => 1 - (1 - clamp(t)) ** 3, soft = t => (t = clamp(t), t * t * (3 - 2 * t));
+const sway = (time, half) => { const t = time / half % 2; return soft(t > 1 ? 2 - t : t); }; // качается от 0 до 1 и обратно, в одну сторону за half секунд
 const make = (tag, name, ...kids) => { const el = document.createElement(tag); if (name) el.className = name; el.append(...kids); return el; };
 const text = (el, v) => { v = String(v); if (el.v !== v) el.textContent = el.v = v; };
 const show = (el, on) => { on = !!on; if (el.on !== on) { el.on = on; el.toggleAttribute('hidden', !on); } };
@@ -90,7 +91,7 @@ export class Hud {
     Object.assign(el.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` });
     for (const [name, on] of Object.entries({ solo: w === 1, left: !x, right: x + w === 1, top: !y, bottom: y + h === 1, tall: h === 1 && w < 1, flip: x && y })) el.classList.toggle(name, !!on);
     el.append(speed, jam, make('div', 'who', tag.el, lap, auto), place, fork, item, lamps, make('div', 'under', alarm, drift, draft), quest, teach, slot);
-    const view = { el, tag, lap: lap.lastChild, lapBox: lap, auto, place, digit: place.firstChild, item, reel, box, label, aims, does, lamps, shout, quest, cells, leap, hint, fork, alarm, drift, pips, draft, gust, jam, jams, speed, lines, teach };
+    const view = { el, tag, lap: lap.lastChild, lapBox: lap, auto, place, digit: place.firstChild, item, reel, box, label, aims, does, lamps, shout, quest, cells, leap, hint, fork, alarm, drift, pips, draft, gust, jams, speed, lines, teach };
     this.#fresh(view); return view;
   }
   // Телефон боком: что делает левый палец, что правый
@@ -100,7 +101,7 @@ export class Hud {
     return make('div', 'teach phone', make('div', 'half', make('div', 'slider', signIcon('arrow', 'left'), make('i'), signIcon('arrow', 'right')), make('span', '', 'Левый\u00a0— ', make('b', '', 'руль'))),
       make('div', 'half', way('hold', 'up', 'Правый: касание', 'предмет'), way('sides', 'up', 'Свайп вбок', 'толчок')));
   }
-  #fresh(v) { Object.assign(v, { was: 0, kick: 0, roll: 0, got: 0, had: null, said: '', sub: '', tone: '', till: 0, trickTill: 0, passed: -99, tip: null, tipTill: 0, tipSeen: 0, cut: null, born: -9, wrongFor: 0, words: '', threat: null, gap: 0, wiped: 3, jamEnd: -9, wind: 0, taught: false }); }
+  #fresh(v) { Object.assign(v, { was: 0, kick: 0, roll: 0, got: 0, had: null, said: '', sub: '', tone: '', till: 0, trickTill: 0, passed: -99, tip: null, tipTill: 0, tipSeen: 0, cut: null, born: -9, wrongFor: 0, words: '', threat: null, gap: 0, wiped: 3, jamEnd: -9, wind: 0, taught: false, warm: 4 }); }
 
   race({ track, index, people }) {
     this.views.forEach(v => this.#fresh(v)); this.track = track; this.lit = 0; this.goAt = null; this.first = !index; this.index = index; this.cuts = (track.lanes ?? []).slice(1); this.map.track(track);
@@ -144,7 +145,7 @@ export class Hud {
     if (type === 'shaken') { can.shaken++; can.rid[e.why] = (can.rid[e.why] ?? 0) + 1; if (can.shaken <= KNOWN) this.say(i, 'Чисто!', MINT, .7); }
     if (type === 'trick') { can.trick++; this.say(i, TRICKS[e.dir] ?? TRICKS.any, SUN, .75, e.n > 1 ? `×${e.n}` : ''); v.trickTill = v.till; }
     if (type === 'use') can.use++;
-    if (type === 'step') { const cell = v.cells[v.quest.is_lone ? 0 : e.n - 1]?.el; if (cell && !this.calm) cell.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 220, easing: 'ease-out' }); }
+    if (type === 'step') { const cell = v.cells[v.quest.is_lone ? 0 : e.n - 1]; if (cell) cell.hit = this.time; }
     if (type === 'lap' && e.lap === LAPS) this.say(i, 'Последний круг!', SUN, 2.2);
     // Вышел вперёд: только когда больше сказать нечего, и не подряд
     if (type === 'place' && e.place === 1 && e.was > 1 && race?.phase === 'race' && race.time > 4 && this.time > v.till && this.time - v.passed > 15) { v.passed = this.time; this.say(i, 'Впереди всех!', MINT, .9); }
@@ -167,12 +168,12 @@ export class Hud {
     style(v.place, 'transform', `rotate(-5deg)${v.kick && !calm ? ` translateY(${(v.kick * (v.up ? -2.4 : 1.2)).toFixed(2)}rem) scale(${(1 + v.kick * (v.up ? .45 : .2)).toFixed(3)})` : ''}`);
     // Как управлять: первый заезд, огни и начало дороги. С первым предметом, трюком или бедой уступает место им
     if (k.item || k.shake || k.leap || race.time > 6 || done) v.taught = true;
-    const teach = this.first && !v.taught && !gone; show(v.teach, teach); flag(v.el, 'teaching', teach && race.time <= 1); flag(v.teach, 'up', race.time > 1); show(v.tag.el.parentNode, !(teach && race.time > 1));
+    const teach = this.first && !v.taught && !gone; show(v.teach, teach); flag(v.el, 'teaching', teach && race.time <= 1); if (teach) style(v.teach, 'transform', `translateY(calc(var(--low) * ${(1 - out((race.time - 1) / .25)).toFixed(3)}))`); show(v.tag.el.parentNode, !(teach && race.time > 1));
     // Беда важнее всего, в полёте предмет тоже ждёт: свайпы сейчас не про него
     const shake = !done && !gone && k.shake || null, leap = !done && !gone && !shake && !!k.leap && !!k.air && !k.fly && time >= v.trickTill;
     this.#shake(v, shake, can); flag(v.leap, 'known', can.trick >= KNOWN); flag(v.el, 'busy', shake);
     this.#fork(v, k, done || gone || race.phase !== 'race', can);
-    this.#jam(v, k, shake, done);
+    this.#jam(v, k, shake, done, dt);
     // Огни стоят там же, где потом предмет, и не занимают середину: там 3-2-1 от лаунчера
     show(v.lamps, lights || this.goAt !== null && time - this.goAt < .9); if (v.lamps.on) [...v.lamps.children].forEach((l, n) => { flag(l, 'red', this.lit > n && this.lit < 4); flag(l, 'go', this.lit === 4); });
     show(v.item, !v.lamps.on && !done && !teach && !shake); this.#item(v, k, dt, !lights && !done, can);
@@ -191,7 +192,7 @@ export class Hud {
       const t = out((time - v.born) / .18), hold = done || words === 'Не туда!' ? 1 : clamp((v.till - time) * 6);
       style(v.shout, 'opacity', (t * hold).toFixed(2)); style(v.shout, 'transform', calm ? 'none' : `scale(${(1.25 - .25 * t).toFixed(3)}) rotate(-2deg)`);
     }
-    this.#low(v, k, race, i, done || lights || gone); this.#wind(v, k, dt, done);
+    this.#low(v, k, race, i, done || lights || gone); this.#wind(v, k, dt, done); if (v.warm) v.warm--; // первые кадры, ещё на огнях, варенье и полосы лежат почти невидимые: иначе видеокарта брала бы их картинки посреди заезда
   }
   // Подсказки: по одной, каждая один раз. Засчитываем, только если её успели прочесть
   #tip(v, k, race, can, dt, off, teach) {
@@ -209,16 +210,28 @@ export class Hud {
     let cut = null; if (!off && this.index < RACES && !k.lane && !k.wrong) for (const b of this.cuts) { const g = this.track.apart(b.s, k.s); if (g > -10 && g < (v.cut === b ? 200 : Math.max(k.v, 16) * FORK)) { cut = b; break; } }
     v.cut = cut; show(v.fork, cut); if (cut) { flag(v.fork, 'l', cut.from < 0); show(v.fork.lastChild, can.fork < KNOWN); }
   }
+  // Шаги дебаффа. Дышат, стучат, ходят вбок и подскакивают они от нас, а не от animation в css: на её старте и в конце браузер опаздывал с кадром
   #shake(v, shake, can) {
     show(v.quest, shake); if (!shake) return;
     const [word, tone] = TROUBLE[shake.why] ?? ['Стряхните!', SUN], { need, done } = shake; text(v.quest.firstChild, word); style(v.quest, '--tone', tone); text(v.quest.lastChild, (RID[shake.why] ?? RID.spin)[this.keys ? 1 : 0]); show(v.quest.lastChild, this.keys || (can.rid[shake.why] ?? 0) < KNOWN); flag(v.quest, 'many', need.length > 4 && shake.why !== 'rain');
     const lone = shake.why === 'jam' || shake.why === 'rain'; flag(v.quest, 'lone', lone); show(v.quest.firstChild, !lone); if (lone) show(v.quest.lastChild, false); // варенье и туча: ни слов, ни счёта, одна иконка дёргается, пока не сотрут или не разгонят
-    v.cells.forEach((c, n) => { const seen = n < (lone ? 1 : need.length); show(c.el, seen); if (!seen) return; if (c.dir !== need[n]) { const now = c.dir = need[n], on = c[now] ?? c.swipe; for (const el of [c.swipe, c.tap, c.rub]) show(el, el === on); flag(c.el, 'taps', now === 'tap'); flag(c.el, 'rubs', now === 'rub'); if (on === c.arrow) c.arrow.setAttribute('class', `sign ${now}`); } flag(c.el, 'done', !lone && n < done); flag(c.el, 'now', lone || n === done); });
+    v.cells.forEach((c, n) => {
+      const seen = n < (lone ? 1 : need.length); show(c.el, seen); if (!seen) return; if (c.dir !== need[n]) { const now = c.dir = need[n], on = c[now] ?? c.swipe; for (const el of [c.swipe, c.tap, c.rub]) show(el, el === on); if (on === c.arrow) c.arrow.setAttribute('class', `sign ${now}`); }
+      const past = !lone && n < done, now = lone || n === done, tap = c.dir === 'tap', { calm, time } = this, rub = now && !calm && c.dir === 'rub', go = half => sway(time, half); flag(c.el, 'done', past); flag(c.el, 'now', now);
+      const size = past ? .78 : !now ? 1 : calm ? 1.22 : rub ? 1.18 : lone && tap ? 1.3 - .35 * go(.2) : 1.22 - .1 * go(tap ? .2 : .4), jump = calm ? 0 : .5 * clamp(1 - (time - (c.hit ?? -9)) / .22) ** 1.7;
+      style(c.el, 'transform', `${rub ? `translateX(${(go(.28) * 1.8 - .9).toFixed(2)}rem) ` : ''}scale(${(size * (1 + jump)).toFixed(3)})`);
+    });
   }
   // Варенье: каждая треть сбитых стрелок уносит свой слой, время вышло — сползает остальное
-  #jam(v, k, shake, done) {
+  #jam(v, k, shake, done, dt) {
     const on = k.jam > 0 && !done; if (on) { v.jamEnd = this.time; if (shake?.why === 'jam') v.wiped = Math.floor(shake.done / shake.need.length * 3 + .01); else if (v.wiped === 3) v.wiped = 0; } else v.wiped = 3;
-    show(v.jam, on || this.time - v.jamEnd < .6); v.jams.forEach((l, n) => { const off = n < v.wiped; if (l.off !== off) { l.off = off; l.classList.toggle('off', off); } });
+    const seen = on || this.time - v.jamEnd < .6;
+    v.jams.forEach((l, n) => {
+      if (!seen) { l.come = l.gone = 0; style(l, 'opacity', v.warm ? '.01' : '0'); return; } // come и gone: сколько секунд слой шлёпается и сползает. Чистое стекло не прячем, а делаем прозрачным: слой остаётся у видеокарты готовым
+      if (n < v.wiped) l.gone += dt; else { if (l.gone) l.come = l.gone = 0; l.come += dt; }
+      const t = clamp(l.gone / .55), a = this.calm ? 1 - soft(l.gone / .4) : 1 - (1 - clamp(l.come / .2)) ** 1.7;
+      style(l, 'opacity', a.toFixed(2)); if (!this.calm) style(l, 'transform', `translateY(${(96 * t * t * (.8 + .2 * t ** 8)).toFixed(1)}%) scale(${(.5 + .5 * a).toFixed(3)})`);
+    });
   }
   // Снизу одно из трёх: опасность сзади, искры заноса, попутный поток
   #low(v, k, race, i, off) {
@@ -229,20 +242,21 @@ export class Hud {
       if (!THREAT[t.kind] || t.owner === i || t.kind === 'bee' && t.target !== i || t.kind === 'tomato' && ((t.lane ?? 0) !== lane || Math.abs(aside(t)) > 5)) continue;
       const far = this.track.wrap(k.s - t.s) / ((t.lane ?? 0) === lane ? rate : 1); if (far < gap) { gap = far; threat = t; }
     }
-    const same = threat && v.threat === threat; if (same && gap > v.gap + .01) v.leaving = true; else if (!same || gap < v.gap - .01) v.leaving = false; v.threat = threat; v.gap = gap; // отстаёт: уже не страшно
+    const same = threat && v.threat === threat; if (same ? gap > v.gap + .01 : v.leaving || !v.threat) v.leaving = true; else if (!same || gap < v.gap - .01) v.leaving = false; v.threat = threat; v.gap = gap; // отстаёт: уже не страшно. Новая сначала один кадр молчит: иначе та, что улетает прочь, успевала мигнуть
     if (v.leaving) threat = null;
     const kind = threat?.kind ?? (cloud ? 'cloud' : null), drift = !off && !kind && !!k.drift, draft = !off && !kind && !drift && k.draft > .12; show(v.alarm, kind); show(v.drift, drift); show(v.draft, draft);
     if (kind) {
       if (v.kind !== kind) { v.kind = kind; [...Object.keys(THREAT), 'cloud'].forEach((id, n) => show(v.alarm.children[n], id === kind)); }
-      text(v.alarm.lastChild, threat ? `${Math.max(5, Math.ceil(gap / 5) * 5)} м` : 'Туча!'); flag(v.alarm, 'close', threat && gap < 25);
+      text(v.alarm.lastChild, threat ? `${Math.max(5, Math.ceil(gap / 5) * 5)} м` : 'Туча!'); const close = !!threat && gap < 25; if (close !== v.close) { v.close = close; v.near = this.time; } flag(v.alarm, 'close', close);
+      style(v.alarm, 'transform', close && !this.calm ? `scale(${(1 + .1 * sway(this.time - v.near, .4)).toFixed(3)})` : '');
     }
     if (drift) v.pips.forEach((e, n) => { const part = clamp((k.charge - PIPS[n]) / (PIPS[n + 1] - PIPS[n])); style(e.firstChild, 'width', `${Math.round(part * 20) * 5}%`); flag(e, 'lit', k.level > n); style(e, '--c', SPARK[n + 1]); });
     if (draft) style(v.gust, 'width', `${Math.round(clamp(k.draft) * 25) * 4}%`);
   }
   // Полосы скорости: два слоя по очереди разбегаются от середины
   #wind(v, k, dt, done) {
-    if (this.calm) return; const want = done ? 0 : k.boost > 0 ? .5 : k.draft > .4 ? (k.draft - .4) * .5 : 0; v.wind += (want - v.wind) * (1 - Math.exp(-dt / .12)); if (v.wind < .02 && !want) v.wind = 0; show(v.speed, v.wind);
-    if (v.wind) v.lines.forEach((l, n) => { const t = (this.time * 1.9 + n / 2) % 1; style(l, 'opacity', (v.wind * Math.sin(t * Math.PI)).toFixed(2)); style(l, 'transform', `scale(${(1 + t * .5).toFixed(3)})`); });
+    if (this.calm) return; const want = done ? 0 : k.boost > 0 ? .5 : k.draft > .4 ? (k.draft - .4) * .5 : 0; v.wind += (want - v.wind) * (1 - Math.exp(-dt / .12)); if (v.wind < .02 && !want) v.wind = 0; show(v.speed, v.wind || v.warm);
+    if (v.wind || v.warm) v.lines.forEach((l, n) => { const t = (this.time * 1.9 + n / 2) % 1; style(l, 'opacity', v.wind ? (v.wind * Math.sin(t * Math.PI)).toFixed(2) : '.01'); style(l, 'transform', `scale(${(1 + t * .5).toFixed(3)})`); });
   }
   // Рулетка: лента иконок едет сверху вниз и встаёт на том, что выпало
   #item(v, k, dt, on, can) {

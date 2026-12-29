@@ -4,7 +4,8 @@ import { Slider, Strokes, TUNE } from './gestures.js';
 import { MARKS, big } from './marks.js';
 
 const $ = id => document.getElementById(id), stage = $('stage'), left = $('left'), right = $('right'), knob = $('slider'), said = $('said'), ink = $('ink'), c = ink.getContext('2d');
-const slider = new Slider(TUNE), fingers = new Map(); // палец → { side, strokes, path, x, y }
+const fingers = new Map(), sides = new Map(); // палец → { side, strokes, slider, path, x, y }; sides: на какой половине лежал палец, который отменили, не подняв
+let slider = new Slider(TUNE); // ползунок того пальца, который рулит: у каждого левого он свой
 let d = null, W = 0, H = 0, turned = false, color = '#ff9a3d', walker = null; // walker: какой палец рулит
 const ghosts = []; // следы поднятых пальцев гаснут
 const now = () => performance.now(); // у событий на старых iPhone своё время, ему нельзя верить
@@ -47,11 +48,12 @@ Phone.on('data', next => {
   if (!next) return;
   const old = d; d = next; color = d.color ?? color;
   if (old && old.kind !== d.kind) { drop(); hush(); }
-  if (d.fly && !old?.fly && walker !== null) slider.level(H); // fly: 1 скоро взлёт, 2 летит
+  if (d.fly && !old?.fly) for (const f of over('left')) f.slider.level(H); // fly: 1 скоро взлёт, 2 летит
   if (!old) layout(); look();
   if (old && old.go !== d.go) { told = ''; tell(true); } // отсчёт кончился, а палец уже лежит: сразу говорим, где он
 });
-addEventListener('resize', () => { if (d) drop(); layout(); if (d) look(); });
+// Полоска браузера выехала: экран чуть другой, а палец где лежал, там и рулит. Отменяем, только если телефон повернули
+addEventListener('resize', () => { const was = turned; layout(); if (d && was !== turned) drop(); if (d) look(); });
 
 /* ---------- ответ пальцу ---------- */
 let quiet = null;
@@ -78,22 +80,26 @@ function heard(m, f) {
   if ((m.t === 'tap' || m.t === 'hold' && m.on) && !f.used) { f.used = true; if (!d.need) { Phone.send({ ...state(), t: 1 }); f.lit = now(); flash(right); answer(big.tap()); Phone.vibrate(16); } }
   tell(true);
 }
-// Ведёт тот палец левой половины, который двигается. Ладонь лежит ближе к краю: если телефон засчитал и её, ползунок она у пальца не отберёт
+// Ведёт тот палец левой половины, который двигается. В полёте палец тянется вверх, и рядом ложится ладонь или основание пальца, с любой стороны.
+// Руль они не отбирают: у того, кто уже рулил (sure), его берут, только когда он замер, а другой прошёл много. И вернуть его он может сразу, своим ползунком.
+const ran = (f, ms = 300) => { const t = now() - ms; return f.path.reduce((far, p) => p[2] < t ? far : Math.max(far, Math.hypot(f.x - p[0], f.y - p[1])), 0); };
+function takes(f, gone) {
+  const w = fingers.get(walker); if (!w) return true; const still = ran(w) <= 6;
+  return w.sure ? still && ran(f) > (f.sure ? 12 : 40) : gone > (f.x > w.x ? 10 : 20) && (f.x > w.x || still);
+}
 let was = 0, brink = false; // в какую сторону шёл и упёрся ли в край: телефон вздрагивает один раз
-function lead(id, x, y) { const old = fingers.get(walker); if (old) old.from = [old.x, old.y]; walker = id; was = 0; brink = false; slider.down(x, y); if (d.fly) slider.level(H); Phone.vibrate(8); }
-function walk(x, y) {
-  slider.move(x, y);
+function lead(id) { const old = fingers.get(walker); if (old && !old.sure) old.from = [old.x, old.y]; walker = id; was = 0; brink = false; slider = fingers.get(id).slider; Phone.vibrate(8); }
+function walk() {
   const way = Math.sign(slider.v), full = Math.abs(slider.v);
   if (way && was && way !== was || full === 1 && !brink) Phone.vibrate(8);
   if (way) was = way; if (full === 1) brink = true; else if (full < .8) brink = false;
 }
-const idle = f => Math.hypot(f.x - f.from[0], f.y - f.from[1]) <= 10;
-function press(e) {
+function press(e, known) {
   const [x, y] = at(e), lying = fingers.get(walker); // левый лежит далеко, а этот лёг чуть левее середины: всё равно правый
-  const side = d.kind === 'race' && x < W / 2 && !(lying && x > W * .42 && x - lying.x > 80) ? 'left' : 'right', f = begin({ side }, x, y);
+  const side = d.kind !== 'race' ? 'right' : known ?? (x < W / 2 && !(lying && x > W * .42 && x - lying.x > 80) ? 'left' : 'right'), f = begin({ side }, x, y);
   try { stage.setPointerCapture(e.pointerId); } catch { /* палец уже ушёл */ }
-  fingers.set(e.pointerId, f);
-  if (side === 'left') { if (walker === null) lead(e.pointerId, x, y); }
+  fingers.set(e.pointerId, f); sides.delete(e.pointerId);
+  if (side === 'left') { f.slider = new Slider(TUNE); f.slider.down(x, y, now()); if (d.fly) f.slider.level(H); if (walker === null) lead(e.pointerId); }
   else {
     // Два пальца справа, и один у самого края: это ладонь. Слушаем другой
     for (const q of over('right')) if (q !== f && !q.palm && Math.max(q.x, f.x) >= W - 70) (q.x > f.x ? q : f).palm = true;
@@ -105,26 +111,27 @@ stage.addEventListener('pointerdown', e => { if (!d || e.button > 0 || d.kind ==
 stage.addEventListener('pointermove', e => {
   if (!d || d.kind === 'wait') return;
   // Палец лежал, пока экран сменился или шёл отсчёт: подхватываем его там, где он сейчас, заново прикладывать не нужно
-  const id = e.pointerId, f = fingers.get(id) ?? (e.buttons & 1 ? press(e) : null); if (!f) return;
+  const id = e.pointerId, f = fingers.get(id) ?? (e.buttons & 1 || sides.has(id) ? press(e, sides.get(id)) : null); if (!f) return; // отменённый палец остаётся на своей половине, даже если уже перешёл середину
   const list = e.getCoalescedEvents?.() ?? []; // быстрый палец: браузер склеил несколько точек в одно событие
   for (const p of list.length ? list : [e]) {
     const [x, y] = at(p), t = now(), gone = Math.hypot(x - f.from[0], y - f.from[1]); f.x = x; f.y = y; f.path.push([x, y, t]);
     if (f.strokes) f.strokes.move(x, y, t);
-    else if (id === walker) {
+    else {
       if (f.from[0] < 40 && !f.awake && gone < 24) continue; // ладонь у края перекатилась: это ещё не руль
-      f.awake = true; walk(x, y);
-    } else if (gone > 10 && (x > (fingers.get(walker)?.x ?? 0) || f.from[0] > 40 && gone > 20 && idle(fingers.get(walker)))) { lead(id, ...f.from); walk(x, y); } // от края и не ладонь: лишний палец просто лежит, ведёт этот
+      f.awake = true; f.slider.move(x, y, t); if (id !== walker) { if (!takes(f, gone)) continue; lead(id); }
+      f.sure ||= gone > 40; walk();
+    }
   }
   while (f.path.length > 2 && now() - f.path[0][2] > 420) f.path.shift();
   tell();
 });
 function lift(e) {
-  const id = e.pointerId, f = fingers.get(id); if (!f) return; fingers.delete(id);
-  const real = e.type === 'pointerup', [x, y] = real ? at(e) : [f.x, f.y];
+  const id = e.pointerId, f = fingers.get(id); sides.delete(id); if (!f) return; fingers.delete(id);
+  const real = e.type === 'pointerup', [x, y] = real ? at(e) : [f.x, f.y]; if (!real) sides.set(id, f.side);
   if (f.strokes) { if (real) f.strokes.up(x, y, now()); else f.strokes.cancel(); f.gone = now(); ghosts.push(f); }
   else if (id === walker) {
-    walker = null; slider.up();
-    const rest = [...fingers].filter(([, q]) => q.side === 'left').sort((a, b) => b[1].x - a[1].x)[0]; if (rest) { begin(rest[1], rest[1].x, rest[1].y); rest[1].awake = false; lead(rest[0], rest[1].x, rest[1].y); }
+    walker = null; slider = new Slider(TUNE);
+    const rest = [...fingers].filter(([, q]) => q.side === 'left').sort((a, b) => !!b[1].sure - !!a[1].sure || b[1].x - a[1].x)[0]; if (rest) { const [i, q] = rest; if (!q.sure) { begin(q, q.x, q.y); q.awake = false; q.slider.down(q.x, q.y, now()); if (d?.fly) q.slider.level(H); } lead(i); }
   }
   if (d) look(); tell(true);
 }
@@ -132,7 +139,9 @@ for (const name of ['pointerup', 'pointercancel']) stage.addEventListener(name, 
 function drop() { for (const id of [...fingers.keys()]) lift({ pointerId: id, type: 'pointercancel' }); }
 document.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); // иначе iPhone включает лупу, двойной тап и «назад» у края
 // Палец, про который браузер забыл сказать «поднят»: на экране пусто, а он ещё числится
-let touching = 0; for (const name of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(name, e => { touching = e.touches.length; if (!touching) setTimeout(() => { if (!touching) drop(); }, 60); }, { passive: true, capture: true });
+let touching = 0; for (const name of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(name, e => { touching = e.touches.length;
+  if (name === 'touchstart' && touching < fingers.size) { const real = [...e.touches].map(at); for (const [id, f] of [...fingers]) if (!real.some(([x, y]) => Math.hypot(x - f.x, y - f.y) < 90)) lift({ pointerId: id, type: 'pointercancel' }); } // числится, а на стекле его нет: руль он не держит
+  if (!touching) setTimeout(() => { if (!touching) { drop(); sides.clear(); } }, 60); }, { passive: true, capture: true });
 for (const name of ['gesturestart', 'dblclick', 'selectstart']) document.addEventListener(name, e => e.preventDefault());
 
 /* ---------- что уходит на телевизор ---------- */

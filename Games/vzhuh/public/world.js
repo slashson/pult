@@ -253,7 +253,8 @@ export function buildWorld(real, { calm = false, cue = null } = {}) {
   for (const t of turns) for (const back of [40, 24]) { const s = t.s - back; if (!paved(track, s - 2) || !paved(track, s + 12) || forked(s) || track.skies.some(q => track.wrap(s + 8 - q.s - q.len + DECK) < (landing.long ?? LANDING) + 8)) continue; if (track.ramps.some(r => r.ledge ? track.wrap(s + 15 - r.s - r.len) < 40 : track.wrap(s + 10 - r.s) < 24)) continue; for (const d of [-half * .5, half * .5]) arrow(s, d - t.k * 1.2, t.k); }
   ink = cutLook.edge; for (const b of cuts) for (const back of [50, 36, 22, 8]) { const k = sides.get(b)[0], s = b.s - back; if (paved(track, s - 2) && !track.ramps.some(r => track.wrap(s + 8 - r.s) < r.len + 8)) arrow(s, k * half * .62 - k * 1.2, k); } ink = null;
   const span = (p, more) => steps(p.d - p.wide / 2 - more, p.d + p.wide / 2 + more, track.tube(p.s) ? .8 : 9); // в трубе площадка гнётся по стенке
-  const padFrame = track.pads.map(p => ribbon(track, steps(p.s - .3, p.s + p.len + .3, 1), span(p, .3).map(d => ({ d, c: theme.pad.rim })), { lift: .035 })); padFrame.forEach(merge);
+  const onTop = s => track.shelf(s); // у края стола линия дороги уже спустилась, а стрелка лежит на столе
+  const padFrame = track.pads.map(p => ribbon(track, steps(p.s - .3, p.s + p.len + .3, 1), span(p, .3).map(d => ({ d, up: onTop, c: theme.pad.rim })), { lift: .035 })); padFrame.forEach(merge);
   mesh(paint.geometry(), lam({ vertexColors: true, ...OFFSET }), 'paint');
 
   /* ---------- зоны: лёд и бегущая лента во всю ширину полотна. Цвета: theme.ice, theme.belt = [тёмный, светлый] ---------- */
@@ -304,7 +305,7 @@ export function buildWorld(real, { calm = false, cue = null } = {}) {
     for (const y of [-H, 0, H]) { c.beginPath(); c.moveTo(-20, y + H * .98); c.lineTo(W / 2, y + H * .32); c.lineTo(W + 20, y + H * .98); c.stroke(); }
   }, true);
   const padParts = new Shape(), padUv = [];
-  for (const p of track.pads) { const g = ribbon(track, steps(p.s, p.s + p.len, 1), span(p, 0).map(d => ({ d, u: (d - p.d) / p.wide + .5 })), { lift: .06 }), base = padParts.p.length / 3, v = g.attributes.uv;
+  for (const p of track.pads) { const g = ribbon(track, steps(p.s, p.s + p.len, 1), span(p, 0).map(d => ({ d, up: onTop, u: (d - p.d) / p.wide + .5 })), { lift: .06 }), base = padParts.p.length / 3, v = g.attributes.uv;
     for (const k of ['position', 'normal', 'color']) padParts[k[0]].push(...g.attributes[k].array); for (const q of g.index.array) padParts.i.push(base + q); for (let i = 0; i < v.count; i++) padUv.push(v.getX(i), (v.getY(i) - p.s) / 3.5); }
   const padG = padParts.geometry(); padG.setAttribute('uv', new T.Float32BufferAttribute(padUv, 2));
   mesh(padG, steady(new T.MeshBasicMaterial({ map: chevron, ...OFFSET, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), .4), 'pad'); if (!calm) ticks.push(t => { chevron.offset.y = -(t * 1.1 % 1); });
@@ -529,7 +530,7 @@ export function buildWorld(real, { calm = false, cue = null } = {}) {
   function blotM() { return blotMat ??= new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, ...OFFSET }); }
   const run = (time, race) => runners.forEach((o, i) => {
     const { reach, period, round } = o.m, live = race?.movers?.[i], turnAt = time / period, d = live ? live.d / K : o.m.still ?? (round ? reach * (2 * (turnAt - Math.floor(turnAt)) - 1) : reach * Math.sin(TAU * turnAt)), s = live ? live.s / K : o.m.s; let step = o.d === null ? 0 : d - o.d; if (round && Math.abs(step) > reach) step -= Math.sign(step) * 2 * reach;
-    if (Math.abs(step) > 1e-5) o.way = Math.sign(step); o.d = d; const p = track.place(s, d); o.g.position.set(p.x, p.y, p.z); o.g.rotation.set(0, -p.a, p.roll, 'YXZ');
+    if (Math.abs(step) > 1e-5) o.way = Math.sign(step); o.d = d; const p = track.place(s, d); o.g.position.set(p.x, p.y + track.shelf(s), p.z); o.g.rotation.set(0, -p.a, p.roll, 'YXZ'); // и вещь на дороге тоже стоит на столе
     // Стоячую вещь задели: она качнётся. Кто задел, тот крутится рядом
     if (o.m.still !== undefined && race && time - o.hit > 2) { const k = race.karts.find(k => k.spin > 0 && !k.lane && Math.abs(real.apart(k.s, live.s)) < 3 && Math.abs(k.d - live.d) < 4); if (k) { o.hit = time; o.way = Math.sign(live.d - k.d) || 1; } }
     o.v.pose(d, o.m.still !== undefined ? o.way : o.way * (round ? 1 : Math.sqrt(Math.max(0, 1 - (d / reach) ** 2))), time, time - o.hit);

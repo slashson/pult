@@ -11,7 +11,7 @@ const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
 // Во сколько раз поднять каждый звук, чтобы его было слышно поверх музыки. Подобрано по замерам.
 const GEARS = [0, .2, .42, .66, .9, 9];                          // передачи: доля полной скорости, на которой включается следующая
 const LOUD = { launch: 1.7, jump: .62, spring: 1, 'boost drift': 1.9, 'boost pad': 2, 'boost magnet': 1.4, item: 1.25, 'use pepper': 1.3, 'use kisel': 1.35, 'use tomato': 1.2, 'use cloud': 1.6,
-  'use broom': 1.4, trick: 1.5, step: 1.3, shake: 2.6, shaken: 1.3, shove: 1.5, shoved: 1.3, draft: 1.3, jam: 1.3, 'use jam': 1.3, 'boost trick': 1.4, go: 1.25, box: .9, bump: 1.4, rain: .7, end: 1.3, place: 2, glide: 1.5, touchdown: 1.15, ring: 1.35, fork: 1.6 };
+  'use broom': 1.4, trick: 1.5, step: 1.3, shake: 2.6, shaken: 1.3, shove: 1.5, shoved: 1.3, draft: 1.3, jam: 1.3, 'use jam': 1.3, 'boost trick': 1.4, go: 1.25, box: .9, bump: 1.4, rain: .7, end: 1.3, place: 2, glide: 1.5, touchdown: 1.15, ring: 1.35, fork: 1.6, wipe: .7 };
 
 export class Sound {
   constructor({ seats = 1, calm = false } = {}) {
@@ -248,6 +248,7 @@ export class Sound {
       'use magnet': () => { tone('sawtooth', 150, 300, .85, .13, { cut: 1500, wob: [8, 700], hold: .7 }); tone('sine', 600, 1100, .8, .1, { wob: [8, 500], hold: .6 }); },
       'use broom': () => { for (let j = 0; j < 6; j++) rush('bandpass', j % 2 ? 3000 : 1700, j % 2 ? 1500 : 3400, .15, .4, { at: j * .13, attack: .05, q: .8 }); for (const [j, n] of [67, 71, 74, 79].entries()) tone('square', hz(n), hz(n), .12, .06, { at: j * .09, cut: 2500 }); },
       'hit kisel': () => { splat(0); splat(.12); dizzy(.15); },
+      wipe: () => splat(0), // стёр лужу и поехал дальше
       'hit tomato': () => { splat(0); rush('bandpass', 1500, 500, .2, .45); for (let j = 0; j < 6; j++) { rush('bandpass', 3600 - j * 260, 2200, .035, .5, { at: .05 + j * .045, q: 2 }); tone('square', 1500 - j * 90, 700, .02, .07, { at: .05 + j * .045 }); } dizzy(.1); }, // шлепок соуса и хруст морковки
       'hit bee': () => { tone('sawtooth', 520, 190, .35, .16, { cut: 2600, wob: [32, 200] }); tone('square', 900, 1700, .1, .1, { at: .05 }); tone('sine', 150, 60, .2, .4); dizzy(.15); },
       'hit mover': () => { tone('triangle', 660, 290, .13, .34); tone('sine', 170, 60, .22, .5); rush('bandpass', 900, 400, .12, .35); tone('triangle', 440, 200, .12, .2, { at: .13 }); dizzy(.18); },

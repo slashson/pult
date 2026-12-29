@@ -5,6 +5,7 @@ import * as THREE from './lib/three.js';
 import { PI, clamp, mix, put, join } from './drivers.js';
 import { SLIP, EXHAUST, WHEELS, slip } from './kart.js';
 import { KART, ITEMS } from './numbers.js';
+import { beeUp } from './things.js';
 import { CARROT as STRIPS, SAUCE } from './snacks.js';
 
 const POOL = 3000, MARKS = 1000, NONE = -1e6, R = Math.random, wide = () => Math.random() - .5;
@@ -66,7 +67,7 @@ export class Fx {
       const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; this.group.add(mesh); return { mesh, data, size, at: 0, fresh: 0 };
     };
     this.bits = strips(POOL, ['p0', 'p1', 'p2', 'p3', 'p4', 'p5'], particles(this.now)); this.bits.mesh.renderOrder = 6; this.trace = strips(MARKS, ['m0', 'm1', 'm2', 'm3'], marks(this.now)); this.trace.mesh.renderOrder = 1.1;
-    this.flames = new THREE.InstancedMesh(flameShape(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .94, depthWrite: false, side: THREE.DoubleSide }), 32); this.flames.frustumCulled = false; this.flames.renderOrder = 5; this.flames.count = 0; this.flames.visible = false; this.group.add(this.flames);
+    this.flames = new THREE.InstancedMesh(flameShape(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .94, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), 32); this.flames.frustumCulled = false; this.flames.renderOrder = 5; this.flames.count = 0; this.flames.visible = false; this.group.add(this.flames);
     // Чей огонь: у карта, спрятанного в этом окне, спрятан и огонь
     this.whose = new THREE.InstancedBufferAttribute(new Float32Array(32), 1); this.flames.geometry.setAttribute('whose', this.whose); this.shown = { value: new Float32Array(16).fill(1) };
     this.flames.material.onBeforeCompile = s => { s.uniforms.shown = this.shown; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float whose; uniform float shown[16];').replace('#include <begin_vertex>', 'vec3 transformed=position*shown[int(whose+.5)];along=clamp(position.z,0.,1.);').replace('attribute float whose;', 'varying float along; attribute float whose;');
@@ -182,12 +183,12 @@ export class Fx {
     for (const o of race.things) {
       const lane = o.lane || 0, ramp = track.ramp(o.s, lane), up = (o.up || 0) - ramp, was = this.flying.get(o.id); if (o.kind === 'kisel' && up <= .2 && was) { this.flying.delete(o.id); this.#rest(track.place(o.s, o.d, ramp, this.p, lane)); this.#splat(); }
       const tint = o.kind === 'kisel' ? up > .2 && KISEL : { tomato: CARROT, bee: BEE }[o.kind]; if (!tint) continue; if (o.kind === 'kisel') this.flying.set(o.id, true);
-      const n = many(o.kind === 'bee' ? 10 : 18); if (n) { this.#rest(track.place(o.s, o.d, o.up || 0, this.p, lane)); this.floor -= up; for (let i = 0; i < n; i++) if (o.kind === 'tomato') this.bit(LEAF, wide(), wide(), .6 + wide() * .4, wide() * 4, wide() * 4, 1.4 + R() * 2, 0, .55, .026, tint[R() * 4 | 0], 0, 12, 1, 0, 9, 8); else this.bit(PUFF, wide() * .6, wide() * .6, .4 + wide() * .5, wide() * 3, wide() * 3, 1 + R() * 1.6, 0, .45, .07, tint[R() * 2 | 0], 0, 12); }
+      const n = many(o.kind === 'bee' ? 10 : 18); if (n) { this.#rest(track.place(o.s, o.d, o.kind === 'bee' ? beeUp(o, race) : o.up || 0, this.p, lane)); this.floor -= up; for (let i = 0; i < n; i++) if (o.kind === 'tomato') this.bit(LEAF, wide(), wide(), .6 + wide() * .4, wide() * 4, wide() * 4, 1.4 + R() * 2, 0, .55, .026, tint[R() * 4 | 0], 0, 12, 1, 0, 9, 8); else this.bit(PUFF, wide() * .6, wide() * .6, .4 + wide() * .5, wide() * 3, wide() * 3, 1 + R() * 1.6, 0, .45, .07, tint[R() * 2 | 0], 0, 12); }
     }
   }
   #splat() {
     this.#burst(26, PUFF, KISEL, { up: .3, speed: 7, rise: 5, size: .15, life: .65, fall: 16 }); this.#ring(KISEL[0], .6, 3.4, .35, .25, .1, .1);
-    for (let i = 0; i < 6; i++) { const a = i * 2.4, k = 1.7 + R() * 1.1; this.bit(RING, Math.cos(a) * k, Math.sin(a) * k, .03, 0, 0, 0, 0, 1.8, .15 + R() * .2, KISEL[i % 2], 0, 0, 0, .1, 0, 1); }
+    for (let i = 0; i < 6; i++) { const a = i * 2.4, k = 1.7 + R() * 1.1; this.bit(RING, Math.cos(a) * k, Math.sin(a) * k, .03, 0, 0, 0, 0, .9, .15 + R() * .2, KISEL[i % 2], 0, 0, 0, .1, 0, 1); }
   }
   // Следы двух задних колёс, пока занос, обочина или закрутило, а за рывком человека горящие
   #trace(me, c, track, ground, now) {
@@ -251,6 +252,7 @@ export class Fx {
       case 'fork': if (!c.human || !e.lane) break; for (const s of [-1, 1]) for (let i = 0; i < 10; i++) this.bit(STREAK, s * (1.6 + R() * 1.6), -2 - R() * 9, .2 + R() * .8, 0, 0, .4, .35, .4, .055, i % 2 ? GOLD : WHITE, .7, 0, 0, 0, 0, .06); this.#ring(GOLD, .6, 3.2, .4, .16, .5, .1, .9); break;
       case 'box': this.#burst(16, LEAF, JAR, { up: .95, back: -.8, speed: 5.5, rise: 4.5, carry: .75, size: .11, life: .65, long: 1.1 }); this.#burst(8, STAR, [GOLD, WHITE], { up: 1, back: -.8, speed: 5, rise: 3, carry: .85, size: .15, life: .5, glow: .2, fall: 7 }); this.#ring(JAR[1], .4, 1.8, .3, .2, .6, .4, .9); break;
       case 'hit': this.#hit(e.why); break;
+      case 'wipe': this.#wipe(e, track); break;
       case 'block': this.#burst(20, LEAF, GLASS, { up: 1, speed: 6, rise: 4, carry: .8, size: .12, life: .7, long: 1.2, spread: 1.2 }); this.#burst(9, STAR, [GLASS[2], WHITE], { up: 1.2, speed: 6, rise: 3, carry: .9, size: .15, glow: .3, fall: 5, life: .5, spread: 1 }); this.#ring(GLASS[2], 1, 3, .45, .16, .5, .4, 1); break;
       case 'wall': { const s = Math.sign(c.d) || 1, k = clamp(e.power ?? .5, .15, 1); for (let i = 0; i < 6 + 14 * k; i++) this.bit(STREAK, s * .9, wide() * 1.4, .4, -s * R() * (3 + 2 * k), wide() * 5, 1 + R() * 3, .6, .35, .045, HOT[i % 2], .7, 14, 1, 0, 0, .04); this.#burst(3 + 6 * k, STAR, [GOLD, WHITE], { up: .6, speed: 3.5, rise: 2.4, carry: .6, size: .14, life: .45, spread: .9 });
         this.bit(SOFT, s, 0, .5, 0, 0, 0, .5, .14, .6 * k + .3, HOT[0], .6); break; }
@@ -263,10 +265,12 @@ export class Fx {
   #hit(why) {
     const juice = { kisel: KISEL, tomato: HOTDOG, bee: BEE }[why];
     if (why === 'tomato') this.#burst(34, LEAF, CARROT, { up: 1.1, speed: 7.5, rise: 6.5, carry: .6, size: .024, life: 1.1, fall: 13, turn: 10, long: 9, spread: .6 }); // морковка во все стороны
-    if (juice) { this.#burst(why === 'bee' ? 14 : 26, PUFF, juice, { up: .5, speed: 6.5, rise: 4.6, carry: .45, size: .15, life: .75, fall: 15, spread: .7 }); if (why !== 'bee') { for (let i = 0; i < 7; i++) { const a = i * 2.4, r = .5 + i * .22; this.bit(RING, Math.cos(a) * r, Math.sin(a) * r, .05 - this.high, 0, 0, 0, 0, 2.2, .3 + R() * .25, juice[i % 2], 0, 0, 0, .1, 0, 1); } this.#ring(juice[0], .5, 3, .4, .3, .1); } }
+    if (juice) { this.#burst(why === 'bee' ? 14 : 26, PUFF, juice, { up: .5, speed: 6.5, rise: 4.6, carry: .45, size: .15, life: .75, fall: 15, spread: .7 }); if (why !== 'bee') { for (let i = 0; i < 7; i++) { const a = i * 2.4, r = .5 + i * .22; this.bit(RING, Math.cos(a) * r, Math.sin(a) * r, .05 - this.high, 0, 0, 0, 0, why === 'kisel' ? .45 : 2.2, .3 + R() * .25, juice[i % 2], 0, 0, 0, .1, 0, 1); } this.#ring(juice[0], .5, 3, .4, .3, .1); } }
     else this.#burst(10, PUFF, [SMOKE, DUST], { up: .4, speed: 5, rise: 1.4, size: .16, grow: .2, fall: 0, life: .5, spread: .8 });
     this.#burst(12, STAR, [GOLD, WHITE, BEE[0]], { up: 1, speed: 7, rise: 3.4, carry: .5, size: .2, life: .65, glow: .15, fall: 9, spread: .9 });
   }
+  // Лужу стёрли без удара (неуязвимый, крученый, доехавший): брызги там, где она лежала, летят вслед за картом
+  #wipe({ s, d, lane }, track) { const { V } = this, v = [...V]; this.#rest(track.place(s, d, track.ramp(s, lane), this.p, lane)); v.forEach((a, i) => { V[i] = a; }); this.#burst(20, PUFF, KISEL, { up: .3, speed: 6, rise: 4.5, carry: .35, size: .15, life: .55, fall: 16 }); this.#ring(KISEL[0], .6, 3, .3, .25, .1, .1, .2); }
   // Варенье: от хозяина к жертве летят капли дугой и там шлёпаются
   #jam(c, from, track) {
     const time = .42, fall = 16, near = from && Math.abs(from.s - c.s) < 90; this.late.push({ i: c.i, at: this.now.value + (near ? time : 0) }); if (!near) return;

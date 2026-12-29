@@ -12,12 +12,12 @@ const f = v => Number(v).toFixed(4), pick = (...names) => Object.fromEntries(nam
 // Сетка у колец без света, поэтому тени и блики в самих цветах. Внутри пусто до 2.75
 export const wreath = (() => {
   const o = new Shape(), R = 3.4, up = new T.Vector3(0, 1, 0), d = new T.Vector3(), q = new T.Quaternion(), e = new T.Euler(), rnd = i => Math.abs(Math.sin(i * 12.9898) * 43758.5) % 1;
-  o.add(ring(R, .42, 6, 34), (x, y, z) => blend('#07301c', '#1d7440', clamp(.5 + z * 1.1)));
-  for (let i = 0; i < 96; i++) { const a = i / 96 * TAU + rnd(i) * .05, b = (i * 2.4) % TAU, out = Math.cos(b); if (out < -.45) continue; d.set(Math.cos(a) * out - Math.sin(a) * .55, Math.sin(a) * out + Math.cos(a) * .55, Math.sin(b)).normalize(); e.setFromQuaternion(q.setFromUnitVectors(up, d), 'YXZ'); o.add(cyl(.2, .01, .8 + rnd(i + 7) * .35, 4, true), ['#0f5530', i % 3 ? '#4fc06a' : '#8fe08a'], { at: [Math.cos(a) * (R + out * .2), Math.sin(a) * (R + out * .2), Math.sin(b) * .22], turn: [e.x, e.y, e.z] }); }
-  for (let i = 0; i < 9; i++) { const a = (i + .5) / 9 * TAU, [low, high] = [['#7a0c1c', '#ff5a64'], ['#8a5206', '#ffe07a'], ['#5a1470', '#f08aff']][i % 3]; for (const s of [-1, 1]) o.add(ball(.36, 9, 6), (x, y, z) => blend(low, high, clamp(.45 + (y * .7 + x * -.4 + z * s * .8) * 1.1)), { at: [Math.cos(a) * (R + .04), Math.sin(a) * (R + .04), s * .42] }); }
-  for (let i = 0; i < 18; i++) { const a = i / 18 * TAU, s = i % 2 ? 1 : -1; o.add(ball(.13, 6, 4), i % 3 ? '#fff3b0' : '#ffffff', { at: [Math.cos(a) * (R + .3), Math.sin(a) * (R + .3), s * .5] }); }
-  for (const s of [-1, 1]) for (const k of [-1, 1]) o.add(ball(.5, 10, 6), (x, y, z) => blend('#a01028', '#ff4a5e', clamp(.5 + y * 1.2)), { at: [k * .52, R + .5, s * .3], turn: [0, 0, k * .45], size: [1.25, .72, .5] }).add(cyl(.12, .3, 1, 4), ['#c81c34', '#8a0c20'], { at: [k * .15, R + .4, s * .36], turn: [0, 0, PI - k * .5], size: [1, 1, .4] });
-  return o.add(ball(.24, 8, 6), '#ff7a86', { at: [0, R + .5, 0], size: [1, 1, 2.2] });
+  o.add(ring(R, .42, 5, 28), (x, y, z) => blend('#07301c', '#1d7440', clamp(.5 + z * 1.1)));
+  for (let i = 0; i < 72; i++) { const a = i / 72 * TAU + rnd(i) * .05, b = (i * 2.4) % TAU, out = Math.cos(b); if (out < -.45) continue; d.set(Math.cos(a) * out - Math.sin(a) * .55, Math.sin(a) * out + Math.cos(a) * .55, Math.sin(b)).normalize(); e.setFromQuaternion(q.setFromUnitVectors(up, d), 'YXZ'); o.add(cyl(.24, .01, .85 + rnd(i + 7) * .35, 3, true), ['#0f5530', i % 3 ? '#4fc06a' : '#8fe08a'], { at: [Math.cos(a) * (R + out * .2), Math.sin(a) * (R + out * .2), Math.sin(b) * .22], turn: [e.x, e.y, e.z] }); }
+  for (let i = 0; i < 9; i++) { const a = (i + .5) / 9 * TAU, [low, high] = [['#7a0c1c', '#ff5a64'], ['#8a5206', '#ffe07a'], ['#5a1470', '#f08aff']][i % 3]; for (const s of [-1, 1]) o.add(ball(.37, 6, 4), (x, y, z) => blend(low, high, clamp(.45 + (y * .7 + x * -.4 + z * s * .8) * 1.1)), { at: [Math.cos(a) * (R + .04), Math.sin(a) * (R + .04), s * .42] }); }
+  for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, s = i % 2 ? 1 : -1; o.add(ball(.15, 5, 3), i % 3 ? '#fff3b0' : '#ffffff', { at: [Math.cos(a) * (R + .3), Math.sin(a) * (R + .3), s * .5] }); }
+  for (const s of [-1, 1]) for (const k of [-1, 1]) o.add(ball(.5, 8, 5), (x, y, z) => blend('#a01028', '#ff4a5e', clamp(.5 + y * 1.2)), { at: [k * .52, R + .5, s * .3], turn: [0, 0, k * .45], size: [1.25, .72, .5] }).add(cyl(.12, .3, 1, 4), ['#c81c34', '#8a0c20'], { at: [k * .15, R + .4, s * .36], turn: [0, 0, PI - k * .5], size: [1, 1, .4] });
+  return o.add(ball(.24, 7, 5), '#ff7a86', { at: [0, R + .5, 0], size: [1, 1, 2.2] });
 })();
 
 /* ---------- батут ---------- */
@@ -52,18 +52,21 @@ function balls(w, off) {
 
 /* ---------- воздух ---------- */
 // Волна от колонки: прозрачный пузырь расходится от динамика и гнёт картинку у своего края. Каждая сетка держит два пузыря, они бьют по очереди через такт
-function thump(w, only, off, [x, y, z], wide, tone, room) {
+function thump(w, only, off, [x, y, z], wide, tone, room, lenses) {
   const one = new T.SphereGeometry(1, 40, 26), n = one.attributes.position.count, g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([...one.attributes.position.array, ...one.attributes.position.array], 3)); g.setAttribute('way', new T.Float32BufferAttribute(Array.from({ length: n * 2 }, (_, i) => i < n ? 0 : 1), 1)); g.setIndex([...one.index.array, ...Array.from(one.index.array, i => i + n)]);
   const c = C(tone).getRGB({ r: 0, g: 0, b: 0 }, T.SRGBColorSpace), u = { ...GRAB, age: { value: new T.Vector2(9, 9) }, force: { value: .5 }, tint: { value: new T.Vector3(c.r, c.g, c.b) } };
   const o = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u, vertexShader: `attribute float way;uniform vec2 age;uniform float force;varying vec3 n,e;varying float k;void main(){float a=(way<.5?age.x:age.y)/1.15,g=1.-a;k=a<1.?pow(max(g,0.),1.6)*smoothstep(0.,.06,a)*force:0.;vec4 q=modelViewMatrix*vec4(position*${f(M)}*mix(${f(wide)},.09,max(g,0.)*max(g,0.)),1.);n=normalMatrix*position;e=-q.xyz;gl_Position=k>0.?projectionMatrix*q:vec4(2.,2.,2.,1.);}`,
-    fragmentShader: `varying vec3 n,e;varying float k;uniform vec3 tint;${SMEAR}void main(){vec3 N=normalize(n);float q=1.-abs(dot(N,normalize(e))),a=smoothstep(.42,.86,q)*smoothstep(1.,.95,q)*k*smoothstep(2.,7.,length(e));if(a<.012)discard;vec3 c=smear(-normalize(N.xy+.0001)*a*70.*screen.y/1080.,.8);c+=tint*a*a*.55;gl_FragColor=vec4(c,min(1.,a*5.));}` }));
-  o.name = 'lens'; o.userData.lens = true; o.renderOrder = 2; o.position.set(x * M + off[0], y * M + off[1], z * M + off[2]); o.frustumCulled = false; w.own(only(o, room)); return u;
+    fragmentShader: `varying vec3 n,e;varying float k;uniform vec3 tint;${SMEAR}void main(){vec3 N=normalize(n);float q=1.-abs(dot(N,normalize(e))),a=smoothstep(.42,.86,q)*smoothstep(1.,.95,q)*k*smoothstep(2.,7.,length(e));if(a<.012)discard;vec3 c=smear(-normalize(N.xy+.0001)*a*70.*screen.y/1080.,.8);c+=tint*a*a*.55;gl_FragColor=vec4(graded(c),min(1.,a*5.));}` }));
+  o.name = 'lens'; o.userData.lens = true; o.renderOrder = 2; o.position.set(x * M + off[0], y * M + off[1], z * M + off[2]); o.frustumCulled = false; w.own(only(o, room)); lenses.push([o, x, z, room]); return u;
 }
 function air(w, { only, off }) {
-  const veil = (x, y, z, wide, high, turn, room, more) => { const o = lens(new T.PlaneGeometry(wide * M, high * M, 1, 1), w.air, more); o.position.set(x * M + off[0], (y + high / 2) * M + off[1], z * M + off[2]); o.rotation.y = turn; w.own(only(o, room)); };
+  const lenses = [], veil = (x, y, z, wide, high, turn, room, more) => { const o = lens(new T.PlaneGeometry(wide * M, high * M, 1, 1), w.air, more); o.position.set(x * M + off[0], (y + high / 2) * M + off[1], z * M + off[2]); o.rotation.y = turn; w.own(only(o, room)); lenses.push([o, x, z, room]); };
   veil(4.82, COUNTER + .004, 1.13, .86, .36, .12, 2, { power: .011, chroma: .5, scale: 2.6, speed: 1.5, tint: '#ffc79a', glow: .035, edge: .3 }); // над конфорками
   veil(5.2, OVEN + .01, 2.5, .6, .42, PI / 2 - .5, 2, { power: .014, chroma: .6, scale: 2.4, speed: 1.7, tint: '#ff9a52', glow: .06, edge: .3 }); // из духовки
-  if (w.calm) return; const waves = [thump(w, only, off, [.38, DESK + .165, .88], .62, '#58b8ff', 0), thump(w, only, off, [2.83, DESK + .165, .8], .62, '#ff5ad0', 0), thump(w, only, off, [SONY[0] + .14, SONY[1], SONY[2]], .85, '#9a6aff', 1)]; const born = [-9, -9]; let was = 0, last = -9, turn = 0;
+  // Чтобы гнуть картинку, нужна копия всего кадра, а она дорогая. Поэтому марево и волны есть в мире, только пока кто-то рядом и их видит
+  const home = lenses[0][0].parent; home.addEventListener('removed', () => { for (const [o] of lenses) { o.geometry.dispose(); o.material.dispose(); } });
+  w.tick((time, { race }) => { const eyes = only.eyes(); if (race && eyes.length) for (const [o, x, z, room] of lenses) { const near = eyes.some(e => e.mask >> room & 1 && Math.hypot(e.x - x, e.z - z) < 2); if (near && !o.parent) home.add(o); if (!near && o.parent) home.remove(o); } });
+  if (w.calm) return; const waves = [thump(w, only, off, [.38, DESK + .165, .88], .62, '#58b8ff', 0, lenses), thump(w, only, off, [2.83, DESK + .165, .8], .62, '#ff5ad0', 0, lenses), thump(w, only, off, [SONY[0] + .14, SONY[1], SONY[2]], .85, '#9a6aff', 1, lenses)]; const born = [-9, -9]; let was = 0, last = -9, turn = 0;
   w.tick((time, { beat }) => { const { party = 0, night = 0 } = w.show ?? {}, on = (beat > .55 && was <= .55 && time - last > .55) || time - last > 1.6; was = beat; if (on) born[turn ^= 1] = last = time; for (const u of waves) { u.age.value.set(time - born[0], time - born[1]); u.force.value = .55 + .45 * Math.max(party, night); } });
 }
 /* ---------- звук из мира ---------- */

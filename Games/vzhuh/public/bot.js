@@ -104,7 +104,7 @@ export class Driver {
     const same = o => (o.lane ?? 0) === lane, add = (d, wide, cost) => list.push([d, wide, cost]);
     this.#careful = false;
     if (k.finished === null) {
-      for (const t of race.things) if (t.kind === 'kisel' && same(t)) { const g = gap(t.s); if (g < sight) add(t.d, 2.7, 9 * care); }
+      for (const t of race.things) if (t.kind === 'kisel' && same(t)) { const g = gap(t.s); if (g < sight) add(t.d, 3, 9 * care); }
       if (!lane) race.movers.forEach((m, n) => { const g = gap(m.s); if (m.still !== undefined) { if (g < 140) { add(m.still, m.r + 1.9, (12 + 9 * skill) * (g < 62 ? 1 : .35)); this.#careful ||= g < 90; } } else if (g < sight + 8) add(race.moverAt(n, race.time + g / v), 4, 9 * care); }); // то, что стоит, видно издалека
       if (!k.item && !k.roulette) for (const b of race.boxes) if (same(b)) { const g = gap(b.s); if (g < 95 && (b.ready || g > 75)) add(b.d, 1.7, -3.2); }
       for (const p of track.pads) if (same(p)) { const g = gap(p.s); if (g < 90) add(p.d, 2.8, -4 * (.3 + skill)); }

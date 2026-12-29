@@ -11,7 +11,7 @@ import { coarse, sunk, studio } from './polish.js';
 
 const { HIT, KART, DRIVERS, CARS, ITEMS } = NUM, TRICK_TIME = NUM.TRICK?.time ?? .45;
 
-export const SLIP = .66;                                       // на сколько кузов развёрнут в заносе, радианы
+export const SLIP = NUM.KART.slip;                             // на сколько кузов развёрнут в заносе, радианы
 export const EXHAUST = { side: .33, up: .5, back: 1.16 };      // откуда бьёт огонь
 export const WHEELS = [[-.6, -.6, .27], [.6, -.6, .27], [-.63, .62, .33], [.63, .62, .33]]; // вправо, назад, радиус
 const wheelsOf = car => car?.axles ?? WHEELS.map(([x, z, r], i) => [x, z, car?.radius?.[i >> 1] ?? r]);
@@ -126,8 +126,19 @@ const lying = options => { const m = new THREE.MeshBasicMaterial({ transparent: 
 const shining = glow => { const m = lying({ map: common().blob }), was = m.onBeforeCompile; m.onBeforeCompile = s => { was(s); s.uniforms.glow = glow; s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow; ${HUE}`)
   .replace('#include <map_fragment>', `vec2 q=(vMapUv-.5)*vec2(2.,-2.); float far=length(q*vec2(1.,.92)),edge=smoothstep(.4,.62,length(max(abs(q)-vec2(.2,.3),0.))+.36); diffuseColor.rgb=mix(vec3(.007,.006,.023),hue(atan(q.x*3.1,q.y*3.7)/6.28318-glow),edge); diffuseColor.a*=smoothstep(1.,.45,far)*mix(1.,1.5,edge);`); };
   m.customProgramCacheKey = () => 'vzhuh-shining'; return m; };
+// Кружок толчка: тонкий, вокруг кружка игрока. Толкнул боком: погас и заполняется по кругу от носа по часовой, полный значит можно снова. Тихий нарочно: без свечения, стрелок и вспышек
+// load: сколько набралось. lit: можно толкать, чуть светлее
+const HOOP = 4.6; // ширина листа с кружком, м
+const hoop = u => { const m = lying(), was = m.onBeforeCompile; m.onBeforeCompile = s => { was(s); Object.assign(s.uniforms, u);
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 spot;').replace('vec3 transformed=position;', `vec3 transformed=position; spot=position.xz*${HOOP.toFixed(1)};`);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 spot; uniform float load,lit;')
+    .replace('#include <map_fragment>', `float r=length(spot/vec2(1.41,1.63)),px=fwidth(r),off=abs(r-1.27),thin=max(.019,px*.75);
+      float line=1.-smoothstep(thin-px*.5,thin+px*.7,off),edge=1.-smoothstep(thin+px*.5,thin+.03+px*1.5,off);
+      float full=lit>.5||fract(atan(spot.x,-spot.y)/6.28318+1.)<load?1.:0.;
+      diffuseColor=vec4(mix(vec3(.012,.01,.035),vec3(1.),line*full),max(edge*mix(.22,.34,full),line*full*mix(.48,.64,lit))*opacity);`); };
+  m.customProgramCacheKey = () => 'vzhuh-hoop'; return m; };
 const paintCoat = (geometry, color) => { const c = new THREE.Color(color), to = geometry.attributes.color, coat = geometry.attributes.coat.array; for (let i = 0; i < coat.length; i++) if (coat[i] > 0) to.setXYZ(i, Math.min(1, c.r * coat[i]), Math.min(1, c.g * coat[i]), Math.min(1, c.b * coat[i])); to.needsUpdate = true; };
-const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), MID = new THREE.Vector3(0, .8, 0);
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), MID = new THREE.Vector3(0, .8, 0), D_ = new THREE.Vector3();
 
 // Табличка: номер на светлом, рамка цвета игрока
 function digits(color, number) {
@@ -166,6 +177,7 @@ export class KartView {
     for (const o of this.snacks) { o.visible = false; o.frustumCulled = false; this.hull.add(o); } this.sip = this.mess = 99;
     // Пятно цвета игрока на дороге, только в его окне
     this.ring = new THREE.Mesh(all.flat, lying()); this.ring.visible = false; this.ring.renderOrder = 1.2; this.group.add(this.ring);
+    this.dash = { load: { value: 1 }, lit: { value: 0 } }; this.hoop = new THREE.Mesh(all.flat, hoop(this.dash)); this.hoop.visible = false; this.hoop.renderOrder = 1.25; this.hoop.material.opacity = 0; this.group.add(this.hoop); this.lift = this.shown = 0; this.met = false;
     // Карты рисуются после мира и метят свои точки в трафарете
     for (const m of [this.skin, this.plain, this.sail, this.plume, this.crumb]) Object.assign(m, { stencilWrite: true, stencilRef: index + 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
     for (const o of [this.body, this.wheels, this.extra, this.broom, this.wing, ...this.snacks]) o.renderOrder = 3;
@@ -199,7 +211,17 @@ export class KartView {
     this.ring.material.map?.dispose(); const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; this.ring.material.map = map; this.ring.material.needsUpdate = true;
   }
   // Сейчас рисуется окно хозяина этого карта или чужое
-  own(yes, shade = true) { for (const o of this.cast) o.visible = shade && this.floor.deep_.value > .02; this.ring.visible = yes && this.ring.material.opacity > .02; }
+  own(yes, shade = true) { for (const o of this.cast) o.visible = shade && this.floor.deep_.value > .02; this.ring.visible = yes && this.ring.material.opacity > .02; this.hoop.visible = yes && this.hoop.material.opacity > .02; }
+  // Кружок толчка: после pose, только своим картам. can: правила говорят, что толкнуть можно
+  arcs(kart, can, dt) {
+    const { load, lit } = this.dash, soft = k => 1 - Math.exp(-dt * k), wait = kart.shoveIn || 0;
+    load.value = wait ? 1 - wait / NUM.SHOVE.every : can ? 1 : 0;
+    lit.value = can ? Math.min(1, lit.value + dt * 12) : wait ? 0 : Math.max(0, lit.value - dt * 8);
+    // На дороге лежат вместе с кружком. В полёте кружок остался внизу, а толкаться можно, поэтому этот летит под картом, чуть наклонившись к камере. В прыжке свайп вбок это трюк, до финиша и после него толкать нельзя: его нет
+    const { hoop: o, ring } = this, hide = !(this.met ||= can) || kart.leap || kart.finished !== null; this.lift += ((kart.fly ? 1 : 0) - this.lift) * soft(8); const q = this.lift; this.shown += ((hide ? 0 : 1) - this.shown) * soft(12);
+    o.quaternion.copy(ring.quaternion); o.position.copy(ring.position).multiplyScalar(1 - q).addScaledVector(D_.set(0, 1, 0).applyQuaternion(ring.quaternion), .1 * (1 - q)); if (q > .01) o.quaternion.multiply(qb.setFromAxisAngle(X, q * .4)); const wide = ring.scale.x / 3.7 * (1 - q) + q; o.scale.set(HOOP * wide, 1, HOOP * wide); o.material.bend.value = ring.material.bend.value * (o.scale.x / ring.scale.x) ** 2 * (1 - q);
+    o.material.opacity = this.shown * (ring.material.opacity / .85 * (1 - q) + q);
+  }
 
   pose(kart, track, dt, time) {
     const at = track.place(kart.s, kart.d, kart.up || 0, this.at, kart.lane || 0), ramp = track.ramp(kart.s, kart.lane || 0), fly = !!kart.fly, roll = at.roll || 0, high = Math.max(0, (kart.up || 0) - ramp), h = kart.h || 0, ease = k => 1 - Math.exp(-dt * k);
@@ -292,12 +314,12 @@ export class KartView {
     const t = time * 1.5 + this.seed, k = Math.abs(Math.sin(t * PI)), hop = this.calm ? 0 : k * .32, land = this.calm ? 0 : Math.max(0, 1 - k * 5) * .13, dt = clamp(time - (this.cheered ?? time), 0, .1); this.cheered = time;
     this.turn.quaternion.setFromAxisAngle(Y, Math.sin(t * PI) * .16); this.shadow.quaternion.identity(); this.sy = 1 - land + hop * .15; this.trick = 1; this.flip.quaternion.identity(); this.flip.position.set(0, 0, 0); this.squash.position.x = this.squash.rotation.z = 0; this.squash.scale.set(1 + land * .5, this.sy, 1 + land * .5); this.squash.position.y = hop;
     this.hull.position.y = 0; this.hull.rotation.set(0, 0, Math.cos(t * PI) * .05); this.shadow.position.y = .035; this.shadow.scale.set(this.glow ? 3.1 : 2.35, 1, this.glow ? 3.7 : 2.9); this.shadow.material.opacity = .45; this.floor.deep_.value = 0;
-    for (const m of this.coats) { m.color.setRGB(1, 1, 1); m.emissive.setRGB(0, 0, 0); } this.lid.visible = this.broom.visible = this.wing.visible = this.ring.visible = this.can.visible = this.feathers.visible = this.mop.visible = false; this.sip = this.mess = 99; this.wingOn = this.wingV = this.bank = 0; this.wheels.visible = this.shadow.visible = true;
+    for (const m of this.coats) { m.color.setRGB(1, 1, 1); m.emissive.setRGB(0, 0, 0); } this.lid.visible = this.broom.visible = this.wing.visible = this.ring.visible = this.hoop.visible = this.can.visible = this.feathers.visible = this.mop.visible = false; this.sip = this.mess = 99; this.wingOn = this.wingV = this.bank = 0; this.wheels.visible = this.shadow.visible = true;
     this.slip = this.nose = this.wet = this.lidOn = this.broomOn = 0; this.raise = this.calm ? 1 : .75 + .25 * Math.sin(t * PI * 2); this.steer = Math.sin(t * 2) * .35; this.#wheels(); this.#life(dt, time, Math.sin(t * PI) * .8);
   }
   dispose() {
     this.group.removeFromParent(); this.geometry.dispose(); this.wing.geometry.dispose(); this.ring.material.map?.dispose(); this.wheels.dispose(); this.extra.dispose(); this.plate.material.map?.dispose();
-    for (const o of this.cast) o.geometry.dispose(); for (const m of [...this.coats, ...this.masks, ...this.cast.map(o => o.material), this.sail, this.plume, this.crumb, this.ring.material, this.plate.material, this.lid.material, this.shadow.material]) m.dispose();
+    for (const o of this.cast) o.geometry.dispose(); for (const m of [...this.coats, ...this.masks, ...this.cast.map(o => o.material), this.sail, this.plume, this.crumb, this.ring.material, this.hoop.material, this.plate.material, this.lid.material, this.shadow.material]) m.dispose();
   }
 }
 

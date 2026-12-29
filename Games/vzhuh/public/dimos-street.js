@@ -3,7 +3,7 @@
 // Всё в метрах квартиры, как в dimos-rooms.js.
 import { T, PI, TAU, blend, mix, smooth, noise, paved, ribbon, cyl, ring } from './world-kit.js';
 import { jets } from './light.js';
-import { M, X0, Y0, FLOOR, HIGH, EDGE, ROOF, YARD, WHITE, INK, MATT, CLOTH, GLOSS, METAL, outside, toy, shady, wall, gift, gnome } from './dimos-kit.js';
+import { M, X0, Y0, FLOOR, HIGH, EDGE, ROOF, YARD, WHITE, INK, MATT, CLOTH, GLOSS, METAL, outside, toy, shady, wall, gift, gnome, food } from './dimos-kit.js';
 import { casement, wreath } from './dimos-rooms.js';
 
 const rnd = i => { const v = Math.sin(i * 91.7 + 5.3) * 43758.5; return v - Math.floor(v); };
@@ -67,7 +67,7 @@ const pole = (o, x, z, low, high) => o.of(MATT).cyl(x, z, .026, low, high, ['#4a
 // Кирпичный парапет с пухлой снежной шапкой, вдоль x или вдоль z
 function parapet(o, x0, z0, x1, z1, low, high) {
   const along = x1 - x0 > z1 - z0, long = along ? x1 - x0 : z1 - z0, t = .07, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; o.of(MATT); along ? o.box(x0, mz - t, x1, mz + t, low - .3, high, ['#6d5f58', STONE]) : o.box(mx - t, z0, mx + t, z1, low - .3, high, ['#6d5f58', STONE]);
-  o.of(CLOTH); const n = Math.round(long / .34); for (let i = 0; i < n; i++) { const q = (i + .5) / n, l = long / n; o.ball(along ? mix(x0, x1, q) : mx, high + .008, along ? mz : mix(z0, z1, q), .12, SNOW, along ? [l / .12 * .72, .48 + .22 * rnd(i + long), 1] : [1, .48 + .22 * rnd(i + long), l / .12 * .72], 10); }
+  o.of(CLOTH); const n = Math.round(long / .34); for (let i = 0; i < n; i++) { const q = (i + .5) / n, l = long / n; o.ball(along ? mix(x0, x1, q) : mx, high + .008, along ? mz : mix(z0, z1, q), .12, SNOW, along ? [l / .12 * .72, .48 + .22 * rnd(i + long), 1] : [1, .48 + .22 * rnd(i + long), l / .12 * .72], 8); }
 }
 // Фонарь со свечой
 const lantern = (s = 1) => toy(o => { const h = .24 * s, r = .062 * s; o.of(METAL).box(-r, -r, r, r, 0, .02 * s, IRON).box(-r, -r, r, r, h, h + .014 * s, IRON).put(cyl(r * 1.25 * M, .012 * s * M, .07 * s * M, 4), IRON, 0, h + .012 * s, 0, [0, PI / 4, 0]).put(ring(.026 * s * M, .005 * s * M, 5, 14), IRON, 0, h + .1 * s, 0); for (const x of [-1, 1]) for (const z of [-1, 1]) o.box(x * r - .006, z * r - .006, x * r + .006, z * r + .006, .02 * s, h, IRON); o.of(MATT).cyl(0, 0, .026 * s, .02 * s, .13 * s, ['#e8d8b8', '#fff8e4'], .025 * s, 12); });
@@ -82,7 +82,7 @@ const snowman = (scarf, hat = ['#101016', '#34343e']) => toy(o => {
 // Батарея салюта: коробка с трубками, из середины бьёт фонтан искр
 const battery = c => toy(o => { o.of(MATT).box(-.1, -.1, .1, .1, 0, .15, shady(c)).box(-.101, -.101, .101, .101, .05, .062, '#ffd76a').box(-.101, -.101, .101, .101, .1, .108, '#ffd76a'); for (let i = 0; i < 9; i++) o.cyl((i % 3 - 1) * .062, ((i / 3 | 0) - 1) * .062, .026, .14, .172, ['#4a4038', '#c8b49a'], .026, 10).cyl((i % 3 - 1) * .062, ((i / 3 | 0) - 1) * .062, .019, .1722, .173, '#0c0a0c', .019, 10); });
 const fountains = (place, w, list) => place(jets(list.map(([x, y, z]) => ({ at: [x * M, y * M, z * M], dir: [0, 25, 0], spread: 3.6, n: 260, wide: .35 })), w.air, { fall: 20, life: 2.1, size: [.8, .3], colors: ['#ffeaa6', '#ff6a14'], add: true, power: 1, far: 520 }));
-export const bubbly = toy(o => o.of(GLOSS).spin([[0, 0], [.036, 0], [.04, .012], [.04, .13], [.03, .19], [.0145, .225], [.0145, .25]], 0, 0, 0, ['#0c2a18', '#2f7a44'], 18).of(METAL).spin([[.0155, .212], [.0168, .25], [.018, .285], [.014, .3], [0, .302]], 0, 0, 0, ['#a8741c', '#ffdf86'], 16).of(MATT).cyl(0, 0, .0405, .035, .11, '#f4ead2', .0405, 18).cyl(0, 0, .0409, .062, .084, '#b8862c', .0409, 18)); // шампанское
+export const bubbly = food('bubbly').solid; // шампанское
 
 /* ---------- крыша ---------- */
 // Цифры года: неоновые трубки на раме, по ним бегут огоньки
@@ -131,9 +131,9 @@ export function yard({ o, lit, glass, glow, beams, w, place, lay }) {
   const posts = [[-.7, 16.05], [2.7, 16.05], [5.6, 16.05], [8.1, 16.05]]; for (const [x, z] of posts) pole(o, x, z, Y - .05, 2.0); for (const [a, b] of [[[-.4, 2.66, 11.86], 0], [[2.6, 2.66, 11.86], 1], [[4.5, 2.66, 13.4], 2], [[7.9, 2.66, 13.4], 3]]) string(o, lit, glow, a, [posts[b][0], 1.95, posts[b][1]], .42); string(o, lit, glow, [2.7, 1.95, 16.05], [5.6, 1.95, 16.05]); string(o, lit, glow, [5.6, 1.95, 16.05], [8.1, 1.95, 16.05]);
   // большая ёлка прямо напротив двери: лапы в снегу, шары, огни, звезда
   { const X = .5, Z = 15.35, H = 2.25, wide = q => .74 * (1 - q) ** .9 + .03; o.of(MATT).cyl(X, Z, .07, Y - .1, Y + .3, WOOD, .055, 10).of(CLOTH); for (let i = 0; i < 8; i++) { const t = i / 8; o.cyl(X, Z, wide(t) * .72, Y + .16 + t * H, Y + .16 + Math.min(1.02, t + .2) * H, ['#0d2418', '#1c4430'], wide(Math.min(.98, t + .14)) * .3, 14); }
-    for (let i = 0; i < 1250; i++) { const tier = Math.floor((1 - (1 - (i + .5) / 1250) ** .62) * 13), q = (tier + .5 + (rnd(i * 3) - .5) * .4) / 13, a = i * 2.39996 + rnd(i), l = (.31 - q * .19) * (.75 + rnd(i * 7) * .45), e = PI / 2 + mix(.36, -.4, q) + (rnd(i * 5) - .5) * .3, r = Math.max(.01, wide(q) * (.86 + rnd(i * 11) * .2) - l * Math.sin(e)), w = .05 * M * (1 - q * .45), snowy = i % 3 ? .95 : .2, green = ['#1f5236', '#2f6b47', '#163c29'][i % 3];
-      o.put(cyl(w, w * .12, l * M, 5, true), (x, y) => blend(blend('#0e2a1c', green, y / (l * M) * 1.4), '#f1f6ff', smooth(-x / w, -.1, .75) * snowy), X + Math.cos(a) * r, Y + .2 + q * H, Z + Math.sin(a) * r, [0, -a, -e], [.62, 1, 1.2]); } // лапа: снизу зелёная, сверху снег
-    for (let i = 0; i < 80; i++) { const q = 1 - Math.sqrt(1 - (i + .5) / 80 * .97), r = wide(q) + .03, a = i * 2.4 + .4, s = (.045 + rnd(i) * .02) * (1 - q * .3); o.of(i % 2 ? GLOSS : METAL).ball(X + Math.cos(a) * r, Y + .15 + q * H, Z + Math.sin(a) * r, s, [['#7a0c18', '#ff5a5e'], ['#8a5e14', '#ffdf86'], ['#0c2a7a', '#6aa0ff']][i % 3], 1, 12); }
+    for (let i = 0; i < 1050; i++) { const tier = Math.floor((1 - (1 - (i + .5) / 1050) ** .62) * 13), q = (tier + .5 + (rnd(i * 3) - .5) * .4) / 13, a = i * 2.39996 + rnd(i), l = (.31 - q * .19) * (.75 + rnd(i * 7) * .45), e = PI / 2 + mix(.36, -.4, q) + (rnd(i * 5) - .5) * .3, r = Math.max(.01, wide(q) * (.86 + rnd(i * 11) * .2) - l * Math.sin(e)), w = .055 * M * (1 - q * .45), snowy = i % 3 ? .95 : .2, green = ['#1f5236', '#2f6b47', '#163c29'][i % 3];
+      o.put(cyl(w, w * .12, l * M, 4, true), (x, y) => blend(blend('#0e2a1c', green, y / (l * M) * 1.4), '#f1f6ff', smooth(-x / w, -.1, .75) * snowy), X + Math.cos(a) * r, Y + .2 + q * H, Z + Math.sin(a) * r, [0, -a, -e], [.62, 1, 1.2]); } // лапа: снизу зелёная, сверху снег
+    for (let i = 0; i < 80; i++) { const q = 1 - Math.sqrt(1 - (i + .5) / 80 * .97), r = wide(q) + .03, a = i * 2.4 + .4, s = (.045 + rnd(i) * .02) * (1 - q * .3); o.of(i % 2 ? GLOSS : METAL).ball(X + Math.cos(a) * r, Y + .15 + q * H, Z + Math.sin(a) * r, s, [['#7a0c18', '#ff5a5e'], ['#8a5e14', '#ffdf86'], ['#0c2a7a', '#6aa0ff']][i % 3], 1, 8); }
     for (let i = 0; i < 300; i++) { const q = 1 - Math.sqrt(1 - (i + .5) / 300 * .99), r = wide(q) * (.9 + rnd(i) * .2), a = i * 2.39996; glow.push([X + Math.cos(a) * r, Y + .18 + q * H, Z + Math.sin(a) * r, .2, ['#ffd48a', '#ffe9b8', '#ff7a5a', '#8ac4ff'][i % 9 > 6 ? 2 + i % 2 : i % 2], 1 + i * 2]); }
     lit.flat(Array.from({ length: 10 }, (_, i) => { const a = i / 10 * TAU, r = i % 2 ? .065 : .155; return [Math.sin(a) * r, Math.cos(a) * r]; }), .03, '#ffe28a', X, Y + .3 + H, Z - .015); glow.push([X, Y + .3 + H, Z, 1.3, '#ffcf6a']);
     for (const [x, z, s, c, d, a] of [[1.12, 14.98, .24, '#8f1f26', '#e9dcc0', .3], [.86, 14.68, .17, '#efe3cc', '#b5282e', -.3], [.2, 14.62, .2, '#2a5a48', '#e8c87a', .6], [-.16, 14.92, .26, '#c8303c', '#fff2da', .1], [1.24, 15.36, .16, '#3a4ac0', '#ffe28a', .8]]) o.add(gift(s, c, d), x, z, a, Y).of(CLOTH).ball(x, Y + s * .92, z, s * .5, SNOW, [1, .22, 1], 9); }

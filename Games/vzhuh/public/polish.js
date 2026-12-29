@@ -72,7 +72,7 @@ export const CLOUDS = `if(d.y>.015){vec2 u=d.xz/(d.y+.16)*vec2(.55,.9)+vec2(time
 // plane: точка и нормаль полотна под картом. Метка 128 в трафарете: одна точка темнеет один раз, как бы детали ни перекрывались
 export const SUNK = { way: { value: new T.Vector3(-.4, .75, -.5) }, dark: { value: C('#14122a') } };
 export function sunk(make, floor) {
-  const m = make({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -40, side: T.DoubleSide, stencilWrite: true, stencilRef: 128, stencilFuncMask: 128, stencilWriteMask: 128, stencilFunc: T.NotEqualStencilFunc, stencilZPass: T.ReplaceStencilOp }), was = m.onBeforeCompile, key = m.customProgramCacheKey();
+  const m = make({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -40, side: T.DoubleSide, forceSinglePass: true, stencilWrite: true, stencilRef: 128, stencilFuncMask: 128, stencilWriteMask: 128, stencilFunc: T.NotEqualStencilFunc, stencilZPass: T.ReplaceStencilOp }), was = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = s => { was(s); Object.assign(s.uniforms, SUNK, floor); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 way,spot,face_;varying float far_;')
     .replace('#include <project_vertex>', `vec4 g_=vec4(transformed,1.);
       #ifdef USE_INSTANCING

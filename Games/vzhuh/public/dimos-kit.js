@@ -38,8 +38,23 @@ export const toy = f => { const o = new Toy(); f(o); return o; };
 // Сетка из вещи: четвёртое число цвета говорит, из чего она
 export const mesh = (o, m, name = 'thing') => {
   let g = o; if (!o.isBufferGeometry) { g = (o.s ?? o).geometry(); const c = g.attributes.color.array, n = c.length / 3, out = new Float32Array(n * 4); for (let i = 0; i < n; i++) { out[i * 4] = c[i * 3]; out[i * 4 + 1] = c[i * 3 + 1]; out[i * 4 + 2] = c[i * 3 + 2]; out[i * 4 + 3] = o.kinds?.[i] ?? 1; } g.setAttribute('color', new T.BufferAttribute(out, 4)); if (o.bend) { const b = new Float32Array(n); o.bend.forEach((v, i) => { b[i] = v; }); g.setAttribute('sway', new T.BufferAttribute(b, 1)); } }
-  const q = new T.Mesh(g, m); q.name = name; return q;
+  if (BROAD[name]) g = split(g, BROAD[name] * M); const q = new T.Mesh(g, m); q.name = name; return q;
 };
+// Свет ламп считается в вершинах (GLOW в dimos-light.js), поэтому крупные грани режем, пока все рёбра не короче long (в метрах квартиры, у отражения грубее). Ребро решает само за себя, и у соседних граней разрезы сходятся без щелей
+const BROAD = { thing: .42, wall: .34, mirror: .8 };
+function split(g, long) {
+  const list = Object.values(g.attributes).map(a => ({ v: a.array, n: a.itemSize, more: [] })), at = Object.keys(g.attributes).indexOf('position'), base = g.attributes.position.count, id = [], mids = new Map(); let next = base;
+  const get = (a, i, c) => i < base ? a.v[i * a.n + c] : a.more[(i - base) * a.n + c], far = (a, b) => { const p = list[at], x = get(p, a, 0) - get(p, b, 0), y = get(p, a, 1) - get(p, b, 1), z = get(p, a, 2) - get(p, b, 2); return x * x + y * y + z * z; };
+  const mid = (a, b) => { const key = a < b ? a * 4194304 + b : b * 4194304 + a; let m = mids.get(key); if (m === undefined) { mids.set(key, m = next++); for (const q of list) for (let c = 0; c < q.n; c++) q.more.push((get(q, a, c) + get(q, b, c)) / 2); } return m; };
+  const cut = (a, b, c) => {
+    const x = far(a, b) > long * long, y = far(b, c) > long * long, z = far(c, a) > long * long, n = x + y + z; if (!n) { id.push(a, b, c); return; }
+    if (n === 1) { if (y) return cut(b, c, a); if (z) return cut(c, a, b); const m = mid(a, b); cut(a, m, c); cut(m, b, c); return; }
+    if (n === 2) { if (!x) return cut(b, c, a); if (!y) return cut(c, a, b); const m = mid(a, b), q = mid(b, c); cut(m, b, q); if (far(a, q) < far(m, c)) { cut(a, m, q); cut(a, q, c); } else { cut(a, m, c); cut(m, q, c); } return; }
+    const m = mid(a, b), q = mid(b, c), r = mid(c, a); cut(a, m, r); cut(m, b, q); cut(r, q, c); cut(m, q, r);
+  };
+  const old = g.index.array; for (let i = 0; i < old.length; i += 3) cut(old[i], old[i + 1], old[i + 2]); if (next === base) return g;
+  Object.keys(g.attributes).forEach((k, i) => { const q = list[i], all = new Float32Array(next * q.n); all.set(q.v); all.set(q.more, q.v.length); g.setAttribute(k, new T.BufferAttribute(all, q.n)); }); g.setIndex(id); return g;
+}
 // Пухлая коробка: диванная подушка, матрас, пуф
 export function puff(w, h, d, r = .08, b = .03, n = 7) {
   const g = new T.BoxGeometry(1, 1, 1, n, Math.max(3, n - 3), n), p = g.attributes.position, q = g.attributes.normal, half = [w / 2, h / 2, d / 2], v = [0, 0, 0], o = [0, 0, 0]; r = Math.min(r, w / 2.05, h / 2.05, d / 2.05);
@@ -185,9 +200,9 @@ export const gnome = (hat, { h = .4, body = '#cfc6ba', beard = '#ffffff', legs =
 });
 // Пуансеттия: слои острых листьев
 export const poinsettia = (leafs, size = 1, pot = ['#8a6238', '#c79a5e'], wide = .32, tip = '#ffffff') => toy(o => {
-  o.of(CLOTH); o.spin([[.055, 0], [.08, .02], [.1, .1], [.095, .16], [.085, .16], [.08, .1], [0, .1]].map(([a, b]) => [a * size, b * size]), 0, 0, 0, pot, 16); if (Array.isArray(pot)) for (let i = 0; i < 5; i++) o.put(ring((.083 + i * .004) * size * M, .008 * size * M, 5, 18), i % 2 ? pot[0] : pot[1], 0, (.03 + i * .028) * size, 0, [PI / 2, 0, 0]);
-  const leaf = (long, w, c, x, y, z, turn, up) => { const g = new T.BufferGeometry(), p = [], id = []; for (let i = 0; i <= 4; i++) { const t = i / 4, q = w * Math.sin(PI * Math.pow(t, .8)) * .5 + .0005; for (const k of [-1, 0, 1]) p.push(k * q * M, (up * t - .35 * long * t * t + Math.abs(k) * q * .35) * M, t * long * M); if (i) for (const k of [0, 1]) { const a = (i - 1) * 3 + k; id.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, a, a + 1, a + 3, a + 1, a + 4, a + 3); } } g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(id); g.computeVertexNormals(); const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); o.put(g, c, x, y, z, [0, turn, 0]); };
-  for (let i = 0; i < 30; i++) { const a = i * 2.4, r = wide * size * Math.sqrt((i + .5) / 30) * .7, y = (.42 - (r / size) ** 2 * 1.6 + i % 3 * .012) * size, green = i > 22; for (let k = 0; k < 5; k++) leaf((green ? .11 : .1) * size, (green ? .06 : .05) * size, green ? ['#2c5c34', '#5a9a50'] : [blend(leafs, '#3a0818', .34), blend(leafs, tip, .05 + k % 2 * .12)], Math.cos(a) * r, y - (green ? .1 * size : 0), Math.sin(a) * r, a + k * TAU / 5, .035 * size); if (!green && i % 2 === 0) for (let k = 0; k < 3; k++) o.ball(Math.cos(a) * r + Math.cos(k * 2.1) * .008, y + .012 * size, Math.sin(a) * r + Math.sin(k * 2.1) * .008, .007 * size, k ? '#d8c23a' : '#9aa83a', 1, 5); }
+  o.of(CLOTH); o.spin([[.055, 0], [.08, .02], [.1, .1], [.095, .16], [.085, .16], [.08, .1], [0, .1]].map(([a, b]) => [a * size, b * size]), 0, 0, 0, pot, 16); if (Array.isArray(pot)) for (let i = 0; i < 5; i++) o.put(ring((.083 + i * .004) * size * M, .008 * size * M, 4, 14), i % 2 ? pot[0] : pot[1], 0, (.03 + i * .028) * size, 0, [PI / 2, 0, 0]);
+  const leaf = (long, w, c, x, y, z, turn, up) => { const g = new T.BufferGeometry(), p = [], id = []; for (let i = 0; i <= 3; i++) { const t = i / 3, q = w * Math.sin(PI * Math.pow(t, .8)) * .5 + .0005; for (const k of [-1, 0, 1]) p.push(k * q * M, (up * t - .35 * long * t * t + Math.abs(k) * q * .35) * M, t * long * M); if (i) for (const k of [0, 1]) { const a = (i - 1) * 3 + k; id.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, a, a + 1, a + 3, a + 1, a + 4, a + 3); } } g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(id); g.computeVertexNormals(); const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); o.put(g, c, x, y, z, [0, turn, 0]); };
+  for (let i = 0; i < 25; i++) { const a = i * 2.4, r = wide * size * Math.sqrt((i + .5) / 25) * .7, y = (.42 - (r / size) ** 2 * 1.6 + i % 3 * .012) * size, green = i > 18; for (let k = 0; k < 5; k++) leaf((green ? .11 : .1) * size, (green ? .06 : .05) * size, green ? ['#2c5c34', '#5a9a50'] : [blend(leafs, '#3a0818', .34), blend(leafs, tip, .05 + k % 2 * .12)], Math.cos(a) * r, y - (green ? .1 * size : 0), Math.sin(a) * r, a + k * TAU / 5, .035 * size); if (!green && i % 2 === 0) for (let k = 0; k < 3; k++) o.ball(Math.cos(a) * r + Math.cos(k * 2.1) * .008, y + .012 * size, Math.sin(a) * r + Math.sin(k * 2.1) * .008, .007 * size, k ? '#d8c23a' : '#9aa83a', 1, 5); }
   for (let i = 0; i < 6; i++) o.rod([0, .1 * size, 0], [Math.cos(i * 1.05) * .1 * size, .36 * size, Math.sin(i * 1.05) * .1 * size], .005 * size, '#4a7a3a', 4);
 });
 export const gift = (s, c, d, h = .9) => toy(o => { o.of(GLOSS).box(-s / 2, -s / 2, s / 2, s / 2, 0, s * h, c).of(CLOTH).box(-.018, -s / 2 - .004, .018, s / 2 + .004, 0, s * h + .004, d).box(-s / 2 - .004, -.018, s / 2 + .004, .018, 0, s * h + .004, d); for (const k of [-1, 1]) o.put(ring(.042 * M, .011 * M, 5, 12), d, k * .04, s * h + .03, 0, [0, 0, 0], [1, .7, 1]); o.ball(0, s * h + .015, 0, .018, d, .8, 7); });
@@ -220,6 +235,7 @@ export const plushie = (c, { pale = null, ears = 'round', bow = null } = {}) => 
 });
 
 /* ---------- еда: та же и на столе вокруг, и на дороге ---------- */
+const CANDLES = Array.from({ length: 5 }, (_, i) => [Math.cos(i / 5 * TAU) * .034, Math.sin(i / 5 * TAU) * .034]);
 const FOOD = {
   wine: () => ({
     solid: toy(o => o.of(GLOSS).spin([[0, .102], [.03, .115], [.043, .15], [.041, .168], [0, .168]], 0, 0, 0, ['#4a0618', '#b01a3c'], 20)),
@@ -231,9 +247,13 @@ const FOOD = {
     glass: toy(o => o.spin([[0, .001], [.042, .001], [.042, .2], [.036, .23], [.015, .255], [.015, .31], [0, .31]], 0, 0, 0, '#c8ecf4', 20)) }),
   green: () => ({ solid: toy(o => o.of(GLOSS).spin([[0, 0], [.036, 0], [.037, .15], [.03, .19], [.014, .225], [.0135, .3], [0, .3]], 0, 0, 0, ['#1a2a12', '#5a6a28'], 18).of(MATT).cyl(0, 0, .0378, .04, .12, ['#d8d0b8', '#f4eedc'], .0378, 18).cyl(0, 0, .0148, .245, .302, '#20262a', .0148, 12)) }),
   mandarin: () => ({ solid: toy(o => { o.of(CLOTH); for (const [x, z, r] of [[-.045, .01, .045], [.045, .015, .042], [0, -.05, .044]]) o.ball(x, r * .9, z, r, ['#d8580f', '#ff9a2c'], .9, 14).cyl(x, z, .006, r * 1.65, r * 1.8, '#4d8a3a', .006, 5); o.ball(0, .105, -.005, .042, ['#e06414', '#ffa83c'], .9, 14).ball(.02, .15, -.005, .024, '#4d9a3f', .25, 8); }) }),
-  cake: () => ({
-    solid: toy(o => { o.of(GLOSS).cyl(0, 0, .086, 0, .008, '#ffffff', .096, 26).of(CLOTH).cyl(0, 0, .069, .008, .045, '#7a4426', .069, 26).cyl(0, 0, .0705, .045, .057, '#fff1e0', .0705, 26).cyl(0, 0, .069, .057, .09, '#7a4426', .069, 26).of(GLOSS).cyl(0, 0, .0715, .088, .11, ['#e8809e', '#ffc4d4'], .069, 26); for (let i = 0; i < 7; i++) o.ball(Math.cos(i * .9) * .05, .119, Math.sin(i * .9) * .05, .013, ['#a8142a', '#ff4a5e'], 1, 8); for (let i = 0; i < 9; i++) o.ball(Math.cos(i * .7) * .07, .1 - i % 3 * .006, Math.sin(i * .7) * .07, .011, '#ffb4c8', 1.5, 6); o.of(MATT).cyl(0, 0, .0055, .108, .165, '#e8d8b0', .0055, 7); }),
-    lit: toy(o => o.ball(0, .177, 0, .01, '#ffd860', 1.7, 8)) }),
+  bubbly: () => ({ solid: toy(o => o.of(GLOSS).spin([[0, 0], [.036, 0], [.04, .012], [.04, .13], [.03, .19], [.0145, .225], [.0145, .25]], 0, 0, 0, ['#0c2a18', '#2f7a44'], 18).of(METAL).spin([[.0155, .212], [.0168, .25], [.018, .285], [.014, .3], [0, .302]], 0, 0, 0, ['#a8741c', '#ffdf86'], 16).of(MATT).cyl(0, 0, .0405, .035, .11, '#f4ead2', .0405, 18).cyl(0, 0, .0409, .062, .084, '#b8862c', .0409, 18)) }), // шампанское
+  cake: () => ({ // два яруса, розовая глазурь потёками, вишни и пять свечей: издалека видно, что тут не проехать
+    solid: toy(o => {
+      o.of(GLOSS).cyl(0, 0, .092, 0, .008, ['#d8d8e0', '#ffffff'], .104, 30); const layer = (r, y, h) => { o.of(CLOTH).cyl(0, 0, r, y, y + h * .42, '#7a4426', r, 30).cyl(0, 0, r + .0015, y + h * .42, y + h * .56, '#fff1e0', r + .0015, 30).cyl(0, 0, r, y + h * .56, y + h, '#7a4426', r, 30).of(GLOSS).cyl(0, 0, r + .0025, y + h * .97, y + h + .02, ['#e8809e', '#ffd0dc'], r - .002, 30); for (let i = 0; i < 13; i++) { const a = i / 13 * TAU, long = .012 + .016 * Math.abs(Math.sin(i * 2.3)); o.ball(Math.cos(a) * r, y + h - long * .4, Math.sin(a) * r, .0115, ['#e8809e', '#ffbccd'], 1 + long * 60, 7); } };
+      layer(.083, .008, .078); layer(.054, .106, .064); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + .2; o.ball(Math.cos(a) * .069, .112, Math.sin(a) * .069, .0125, ['#a8142a', '#ff4a5e'], 1, 9); }
+      o.of(MATT); CANDLES.forEach(([x, z], i) => o.cyl(x, z, .0052, .185, .235 + i % 2 * .012, ['#e8502e', '#ffd23f', '#3a9cff', '#4fc06a', '#ff6fae'][i], .0052, 8)); }),
+    lit: toy(o => CANDLES.forEach(([x, z], i) => o.ball(x, .25 + i % 2 * .012, z, .0095, '#ffd860', 1.8, 8))) }),
   salad: () => ({ solid: toy(o => { o.of(GLOSS).spin([[0, 0], [.04, 0], [.072, .03], [.094, .076], [.089, .079], [.06, .035], [0, .03]], 0, 0, 0, ['#c4ccd8', '#ffffff'], 26).of(MATT).cyl(0, 0, .076, .05, .064, '#ead9a4', .084, 20); for (let i = 0; i < 34; i++) { const a = i * 2.4, r = .076 * Math.sqrt((i + .5) / 34); o.ball(Math.cos(a) * r, .066 + (.076 - r) * .38 + i % 3 * .004, Math.sin(a) * r, .0135, ['#f2e8c4', '#e88a2e', '#6fae42', '#e08a92', '#fff8e4'][i % 5], 1, 6); } }) }),
 };
 const made = {};
