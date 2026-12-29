@@ -1,4 +1,4 @@
-// Зрители за спинами бойцов: у каждой арены свои люди. Болеют за оба цвета, снимают драку на телефон и подпрыгивают от сильных ударов.
+// Зрители за спинами бойцов: у палубы, склада и налоговой свои люди, на остальных аренах никого. Болеют за оба цвета, снимают драку на телефон и подпрыгивают от сильных ударов.
 import {T,pi,smooth,add,lit,texture} from './model.js'
 import {seed,join} from './kit.js'
 
@@ -10,7 +10,7 @@ const looks=[
   {x:3.1,z:-3.75,rows:2,wear:[0xffc400,0xffc400,0xd40511,0xffc400,0x2a2d38],under:[0xd40511,0x2a2d38],legs:[0x22242e,0x2c3040],phones:2,caps:.45,cap:[0xffc400,0xd40511,0x24262f],vest:true},
   {x:3.3,z:-4.85,rows:1,wear:[0xe9edf2,0xbfd2e8,0x3b4660,0xf2e6dc,0x59463e],under:[0xf4f1ea],legs:[0x23283a,0x4a4038],phones:2,ties:[0xa3202c,0x1f5b46,0x274b8a,0xc18a22],hats:[0xe0a92c,0xb3202e,0x2c6fb0,0x7c3fa0],glasses:.6},
   null,
-  {x:3.15,z:-5.3,rows:1,many:9,wear:[0xe0a81c,0x1f4a9a,0xb3302c,0x2f7550,0x5a6276],under:[0xe8e6e0,0x2a2d38],legs:[0x23304c,0x2a2b33],rain:[0x1b56c4,0xe2242c,0xffd21a,0x2f9a5a,0xf0f2f5],bags:true,phones:1},
+  null,
   null,
   null
 ]
@@ -47,18 +47,18 @@ const body={
   glasses:()=>join([new T.TorusGeometry(.062,.012,6,16),-.085,.03,.222],[new T.TorusGeometry(.062,.012,6,16),.085,.03,.222],[new T.BoxGeometry(.05,.012,.012),0,.035,.23]),
   phone:()=>join([new T.BoxGeometry(.12,.22,.018),0,-.44,.2,1.2]),
   stripe:()=>join([new T.CylinderGeometry(.207,.207,.05,18,1,true),0,-.08,0,0,0,0,1.02,1,.75]),
-  stick:()=>join([new T.CapsuleGeometry(.032,.36,3,8),0,-.44,.34,pi/2-.2]),
-  bag:()=>join([new T.BoxGeometry(.3,.32,.13),0,-.66,.12],[new T.TorusGeometry(.09,.012,5,12,pi),0,-.5,.12])
+  stick:()=>join([new T.CapsuleGeometry(.032,.36,3,8),0,-.44,.34,pi/2-.2])
 }
 const forms={},form=k=>forms[k]??=body[k]()
 
 export function crowd(root,stage,colors){
-  const look=looks[stage],{x:wide,z,rows,wear,under,legs,y:lift=0,many=11,rain}=look,rnd=seed(7+stage*31),people=[],pick=a=>a[Math.floor(rnd()*a.length)]
+  const look=looks[stage];if(!look)return null
+  const {x:wide,z,rows,wear,under,legs,y:lift=0}=look,rnd=seed(7+stage*31),people=[],pick=a=>a[Math.floor(rnd()*a.length)]
   for(let r=0;r<rows;r++){
-    const n=many-r
+    const n=11-r
     for(let i=0;i<n;i++){
       const x=((i+.5)/n*2-1)*wide+(rnd()-.5)*.16;if(look.thin&&r&&Math.abs(x-.2)<look.thin)continue
-      const capped=!rain&&rnd()<(look.caps??0)
+      const capped=rnd()<(look.caps??0)
       people.push({x,z:z-r*.62+rnd()*.2,h:.93+rnd()*.14+r*.08,phase:rnd()*7,speed:5+rnd()*2,main:rnd()<.5?0:1,wild:.5+rnd()*.6,turn:-x*.11+(rnd()-.5)*.3,skin:pick(flesh),top:pick(wear),tee:pick(under),pants:pick(legs),dye:pick(shades),hair:capped?'cap':pick(['short','short','long','bun','long']),clap:rnd()<.45,glass:rnd()<(look.glasses??.16)})
     }
   }
@@ -78,11 +78,8 @@ export function crowd(root,stage,colors){
   on('glasses','head',all.filter(p=>p.glass),dark);if(look.ties)on('tie','core',all,cloth,()=>pick(look.ties));if(look.hats)on('cone','head',all.filter(p=>p.hair!=='bun'),cloth,()=>pick(look.hats))
   const shooters=all.filter(p=>p.film);on('phone','arm1',shooters,dark)
   if(look.sticks)for(const c of [0,1])for(const s of [0,1])on('stick','arm'+s,all.filter(p=>!p.film&&p.main===s&&(p.phase*10&1)===c),lit(colors[c]))
-  if(look.bags)on('bag','bag',all.filter((p,i)=>i%2),cloth,(p,i)=>i%2?0x0050aa:0xffe000)
-  // Под дождём каждый второй с зонтом.
-  let tops,poles;if(rain){all.forEach((p,i)=>p.dry=!(i%2)&&!p.film);const dome=new T.SphereGeometry(.68,8,4,0,2*pi,0,pi*.36);dome.scale(1,.74,1);forms.dome??=dome;forms.pole??=new T.CylinderGeometry(.014,.014,.8,6);const own=all.filter(p=>p.dry);tops=on('dome','dome',own,new T.MeshStandardMaterial({roughness:.6,flatShading:true,side:T.DoubleSide}),(p,i)=>rain[i%rain.length]);poles=on('pole','pole',own,cloth,()=>0x9aa3b0)}
   let mood=0,loud=0
-  const slots=people.map(()=>({low:new T.Matrix4(),core:new T.Matrix4(),head:new T.Matrix4(),face0:new T.Matrix4(),face1:new T.Matrix4(),arm0:new T.Matrix4(),arm1:new T.Matrix4(),bag:new T.Matrix4(),dome:new T.Matrix4(),pole:new T.Matrix4()}))
+  const slots=people.map(()=>({low:new T.Matrix4(),core:new T.Matrix4(),head:new T.Matrix4(),face0:new T.Matrix4(),face1:new T.Matrix4(),arm0:new T.Matrix4(),arm1:new T.Matrix4()}))
   people.forEach((p,i)=>p.i=i)
   return {
     cheer(v){mood=Math.min(1.5,Math.max(mood,v))},
@@ -98,14 +95,11 @@ export function crowd(root,stage,colors){
         for(const s of [0,1]){
           const d=s?1:-1;let out=.16+.05*sway*d,fore=-.25-.1*j
           if(p.film){out=.12;fore=-1.75+.05*beat;if(!s){out=.2;fore=-.5}}
-          else if(p.dry&&s===p.main){out=.1;fore=-1.25}
           else if(mood>.18){const up=raise*(s===p.main?1:mood>.45?1:.25);out+=2.35*up+.22*j*up;fore*=1-up*.6}
           else if(p.clap){out=-.3-.1*beat;fore=-1.05}
           else if(look.sticks&&s===p.main){out=.5+.35*beat;fore=-1.35}
           set(o['arm'+s],d*.235,.52,0,fore,0,d*out)
         }
-        set(o.bag,p.main?-.3:.3,.5,.05,.06*sway)
-        if(p.dry){const d=p.main?1:-1;set(o.dome,d*.2+sway*.02,1.12,.22,.12,p.phase,-d*.12);set(o.pole,d*.22,.92,.3,.12,0,-d*.1)}
       })
       for(const {m,owners,at} of sets){owners.forEach((p,i)=>m.setMatrixAt(i,slots[p.i][at]));m.instanceMatrix.needsUpdate=true}
     }

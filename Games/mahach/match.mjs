@@ -37,8 +37,9 @@ function start(stop='arena',{people=2,disk={},calm=false,extras=false,sounds={}}
   const pult={players,settings:{calm},ready:noop,on:(ev,cb)=>events[ev]=cb,loop:cb=>tick=cb,finish:r=>{count++;final=r;scores=r.scores?.map(s=>s.score)},
     storage:{get:(k,d)=>disk[k]??d,set:(k,v)=>{disk[k]=v}}}
   const kit={Pult:pult,sceneOf,finale:noop,cutFinale:noop,render:noop,prepare:noop,tone:noop,bell:noop,impact:noop,bump:noop,ending:noop,whoosh:noop,clang:noop,roar:noop,beat:noop,rainfall:noop,rustle:noop,oink:noop,shatter:noop,foley:noop,riser:noop,neverFake:noop,loadTrack:noop,loadTapes:noop,TAP,...sounds,...rules,...extras?{}:{drops:{...rules.drops,from:1e9},clash:{...rules.clash,after:1e9}},moves,reacts,pairUp,think,levels,lobby,lab,announce,warm}
-  const game=Function(...Object.keys(kit),code+';return game')(...Object.values(kit))
-  const [one,two]=game.fighters,say=(i,data)=>events.message({player:players[i],data})
+  const [game,turns]=Function(...Object.keys(kit),code+';return [game,turns]')(...Object.values(kit))
+  // Просьбы о супере игра копит до начала кадра. Здесь разбираем их сразу, а send оставляет ждать кадра, как в жизни.
+  const [one,two]=game.fighters,send=(i,data)=>events.message({player:players[i],data}),say=(i,data)=>{send(i,data);turns()}
   // Пальцы: v — ползунок, r — правый палец (0 поднят, 1 лежит, 2 держит блок). Пока лежат, телефон повторяет это раз в 0,3 секунды.
   const hand=(i,h)=>say(i,Object.assign(players[i].hand,h))
   const run=(t,each)=>{for(let k=0;k<Math.round(60*t);k++){if(++beat%18===0)players.forEach((p,i)=>{if(p.hand.v||p.hand.r)say(i,p.hand)});tick(1/60,game.time);each?.()}}
@@ -69,7 +70,7 @@ function start(stop='arena',{people=2,disk={},calm=false,extras=false,sounds={}}
   const take=(i,last)=>{until('fight');const w=game.fighters[i],l=game.fighters[1-i];if(last){w.wins=bout.wins-1;l.wins=0}const own=players[i];if(players[1-i])free(1-i);if(own)chase(i);while(game.phase==='fight'||game.phase==='clash'){l.hp=1;l.guard=l.palm=0;l.held=l.cover=false;w.hp=Math.max(w.hp,50);if(own)swipe(i,'up');run(.1)}if(own)free(i);assert.equal(game.phase,'knock');assert.equal(game.victor,w)}
   // Оба соглашаются на бойцов, которые сейчас на экране.
   const agree=()=>{press(0,'ok');press(1,'ok');assert.equal(game.phase,'select');run(.4)}
-  return {agree,take,outcome,ended:()=>count,disk,game,one,two,players,run,play,press,swipe,tap,power,dash,say,hand,block,free,chase,score,events,until,tick,fight,draw,gap:()=>two.x-one.x,look:i=>{const {type,data,title,text}=players[i].p;return type==='page'?data:{kind:'wait',right:{title,text}}}}
+  return {send,agree,take,outcome,ended:()=>count,disk,game,one,two,players,run,play,press,swipe,tap,power,dash,say,hand,block,free,chase,score,events,until,tick,fight,draw,gap:()=>two.x-one.x,look:i=>{const {type,data,title,text}=players[i].p;return type==='page'?data:{kind:'wait',right:{title,text}}}}
 }
 const done=what=>console.log('OK: '+what)
 
@@ -402,8 +403,6 @@ m=start();m.fight();m.chase(1,-1);m.run(1);m.free(1);m.one.energy=100;m.swipe(0,
 m=start();m.fight();m.one.energy=100;m.one.dazed=m.game.time+.6;m.power(0);assert.equal(m.one.energy,100);m.run(3.4);assert.equal(m.two.hp,82)
 // Попросили между двумя ударами чужой серии: телефон уже написал «Супер!», значит, супер будет.
 m=start();m.fight();m.chase(1);m.one.energy=100;for(const d of ['left','up','right']){m.swipe(1,d);m.run(.11)}while(m.one.hp>96)m.run(1/60);m.one.dazed=m.game.time+.6;m.power(0);assert.equal(m.one.energy,100);while(m.one.hp>91)m.run(1/60);m.run(4);assert(m.two.hp<=82,'сильный удар стёр супер')
-// Два супера почти сразу: выходит один, а сорванному сила возвращается.
-for(const pause of [.15,.4,.7]){m=start();m.fight();m.one.energy=m.two.energy=100;m.power(0);m.run(pause);m.power(1);m.run(4);const [won,lost]=m.one.hp<m.two.hp?[m.two,m.one]:[m.one,m.two];assert(lost.energy>=30,`сила сгорела: ${lost.energy}, пауза ${pause}`);assert(won.hp>lost.hp)}
 // Щит против супера каждого героя: держали заранее, закрылись на крупном плане, просто положили палец. Снимает 6, не роняет, не добивает.
 for(const hero of heroes)for(const how of ['заранее','на крупном плане','палец'])for(const hp of [100,4]){
   m=start();m.one.hero=hero.id;m.fight();m.one.energy=100;m.two.hp=hp;m.two.injury='Кисть';m.two.rage=true;if(how==='заранее')m.block(1);m.power(0)
@@ -459,39 +458,9 @@ for(const hero of heroes)for(const side of [0,1])for(const far of [0,1]){
 m.run(5,()=>{for(const e of m.game.events.splice(0))if(e.type==='hit')hits.push(m.game.real)});assert.deepEqual(music.map(x=>x.on),[true,false]);assert.equal(hits.length,3)
 hits.forEach((at,k)=>{const off=at-music[0].at-.48*(k+2);assert(Math.abs(off)<.04,`удар ${k+1} мимо доли на ${off.toFixed(3)} с`)})
 music.length=0;m.one.energy=100;m.power(0);m.run(2.2);m.one.move=null;m.run(1/30);assert.deepEqual(music.map(x=>x.on),[true,false],'сорванный супер глушит трек')}
-// Соперник отвечает Ире главным супером в любой миг. Пока её удары впереди, крупного плана ему нет, поэтому бас не сбивается. После них трек гаснет, и он играет свой супер как обычно.
-for(const foe of heroes)for(const side of [0,1])for(let wait=.1;wait<3.4;wait+=.15){
-  const log=[],hits=[],m=start('pick',{sounds:{riser:()=>log.push(['тише',m.game.real]),neverFake:on=>log.push([on?'трек':'стоп',m.game.real])}}),f=m.game.fighters[side],b=m.game.fighters[1-side],name=`Ира против ${foe.id}, ответ через ${wait.toFixed(2)} с`
-  f.hero='ira';b.hero=foe.id;m.agree();m.fight();f.energy=b.energy=100;const from=m.game.real;m.power(side);const gather=()=>{for(const e of m.game.events.splice(0))if(e.type==='hit'&&e.by===side&&e.name==='ira')hits.push(m.game.real)}
-  while(m.game.real-from<wait)m.run(1/60,gather)
-  const early=hits.length<3;m.power(1-side);assert.equal(m.game.cine?.id,b.move?.name===foe.id&&!b.move.late?1-side:side,name);m.run(9,gather)
-  const on=log.find(x=>x[0]==='трек')[1];assert.equal(hits.length,3,name);hits.forEach((at,k)=>assert(Math.abs(at-on-.48*(k+2))<.045,`${name}: удар ${k+1} мимо доли на ${(at-on-.48*(k+2)).toFixed(3)} с`))
-  assert.equal(b.hp,82,name);assert.equal(log.at(-1)[0],'стоп',name);if(early&&foe.id==='ira')assert(log.filter(x=>x[0]==='тише').length<=2,name)
-}
-// Ира против Иры: вторая закрылась от первого баса, отпустила щит и ответила. Она собьёт первую, поэтому трек теперь её, и её удары стоят на его долях.
-{let won=0;for(const side of [0,1])for(let wait=2;wait<3.6;wait+=.05){
-  const log=[],hits=[],m=start('pick',{sounds:{neverFake:on=>{if(on!==(log.at(-1)?.[0]==='трек'))log.push([on?'трек':'стоп',m.game.real])}}}),f=m.game.fighters[side],b=m.game.fighters[1-side],name=`Ира после блока, ответ через ${wait.toFixed(2)} с`
-  f.hero=b.hero='ira';m.agree();m.fight();f.energy=b.energy=100;const from=m.game.real;m.power(side);m.run(.4);m.block(1-side);const gather=()=>{for(const e of m.game.events.splice(0))if(e.type==='hit'&&e.by===1-side&&e.name==='ira')hits.push(m.game.real)}
-  while(m.game.real-from<wait)m.run(1/60);m.free(1-side);m.power(1-side);m.run(9,gather);if(!hits.length)continue
-  won++;assert.equal(hits.length,3,name);const on=log.findLast(x=>x[0]==='трек')[1];hits.forEach((at,k)=>assert(Math.abs(at-on-.48*(k+2))<.045,`${name}: удар ${k+1} мимо доли на ${(at-on-.48*(k+2)).toFixed(3)} с`))
-  assert.equal(f.hp,82,name);assert.equal(log.at(-1)[0],'стоп',name)
-}assert(won>20,'вторая Ира отвечает после блока')}
-// Ира ответила второй, и её сбили раньше, чем начался трек: музыка боя всё равно возвращается.
-for(const foe of heroes)if(foe.id!=='ira')for(let wait=.05;wait<2.4;wait+=.05){
-  const log=[],m=start('pick',{sounds:{riser:()=>log.push('тише'),neverFake:on=>log.push(on?'трек':'стоп')}});m.one.hero=foe.id;m.two.hero='ira';m.agree();m.fight();m.one.energy=m.two.energy=100;const from=m.game.real
-  m.power(0);while(m.game.real-from<wait)m.run(1/60);m.power(1);m.run(9);if(log.length)assert.equal(log.at(-1),'стоп',`${foe.id} первый, Ира через ${wait.toFixed(2)} с`)
-}
 // Паша над забором уходит от обычного удара.
 m=start('pick');m.agree();m.fight();m.one.energy=100;m.power(0);while(m.game.time-m.one.move.at<.2)m.run(1/60);m.swipe(1,'left');m.run(2.4);assert.equal(m.one.hp,100);assert.equal(m.two.hp,82)
-// Кто начал супер первым, тот и попал, хотя Паша лезет дольше всех. Сорванному сила возвращается, если удар не успел дойти.
-for(const foe of heroes)for(const side of [0,1])for(let wait=.05;wait<1;wait+=.05)for(const first of [true,false]){
-  m=start('pick');const f=m.game.fighters[side],b=m.game.fighters[1-side];f.hero='pasha';b.hero=foe.id;m.agree();m.fight();f.energy=b.energy=100
-  const [one,two]=first?[side,1-side]:[1-side,side],lead=m.game.fighters[one];m.power(one);const blows=lead.pending.length;while(m.game.time-lead.move.at<wait)m.run(1/60)
-  const due=lead.pending[0]?.at??0;m.power(two);const late=lead.pending.length<blows // уже попал: оглушённый пропускает супер целиком и отвечает своим из очереди
-  m.run(late?6:4);const name=`Паша ${first?'первый':'второй'} против ${foe.id}, через ${wait.toFixed(2)} с`
-  assert.deepEqual([lead.hp,m.game.fighters[two].hp],[late?82:100,82],name);assert(late||due)
-}
-done('суперудары всех героев с обеих сторон, уклонение Паши, супер против супера: выигрывает начавший первым')
+done('суперудары всех героев с обеих сторон, Never Fake на долях трека, уклонение Паши')
 /* ---------- мини-суперы ---------- */
 // Одна секция силы: 7 урона с любого расстояния, у каждого героя и с обеих сторон. Шкала после него пуста.
 const SMALL=7,{chip}=rules
@@ -518,8 +487,6 @@ for(const hero of heroes){
 }
 // Телефон говорит про мини, пока шкала не полна, и про главный супер, когда полна.
 m=start();m.fight();m.one.energy=50;m.run(.1);assert.deepEqual([m.look(0).mini,m.look(0).super],[true,false]);assert(m.look(0).right.text.includes('вниз'));m.one.energy=100;m.run(.1);assert(m.look(0).super);assert(m.look(0).right.text.includes('вверх'))
-// Чужой главный супер мини не сбивает.
-m=start();m.fight();m.one.energy=100;m.two.energy=70;m.power(0);m.say(1,{u:-1});m.play(2.6);assert.equal(m.two.hp,82);assert(m.one.hp>=100-SMALL)
 // Компьютер тратит секции и сам закрывается от мини.
 {const used=[0,0,0];let shut=0;for(const level of [0,1,2])for(let k=0;k<20;k++){m=start('menu',{people:1,disk:{level}});m.press(0,'ok');m.run(.4);m.press(0,'ok');m.run(.4);m.press(0,'ok');m.run(.4);m.press(0,'ok');m.until('fight');m.run(25,()=>{m.one.hp=m.two.hp=90;m.two.energy=Math.max(m.two.energy,40);if(m.one.energy<40&&m.game.time%24<12)m.one.energy=40;if(m.one.energy>=33&&m.game.time>m.one.ready+.8)m.say(0,{u:-1});for(const e of m.game.events.splice(0)){if(['mini','mid'].includes(e.type)&&e.by===1)used[level]++;if(e.type==='block'&&e.to===1&&/Mi(ni|d)$/.test(e.name))shut++}})}
 assert(Math.min(...used)>3,'компьютер почти не тратит секции: '+used);assert(shut>10,'компьютер не закрывается от мини: '+shut)}
@@ -533,9 +500,6 @@ for(const hero of heroes)for(const [energy,name] of [[40,'Mini'],[70,'Mid']]){
   // Вещи и позы идут по часам картинки: без рывков назад и ровно к удару.
   let was=-9;for(let t=0;t<def.prep+def.dur;t+=.01){const a=moment(def,t);assert(a>=was-1e-9,hero.id+name);was=a}
   assert(Math.abs(moment(def,def.prep+def.hits[0][0])-def.hits[0][0])<1e-9)
-  // Ира уже поставила удары на бас: чужой мини или средний идёт без паузы и трек не сбивает.
-  m=start('pick');m.one.hero='ira';m.two.hero=hero.id;m.agree();m.fight();m.one.energy=100;m.power(0);m.two.energy=energy;m.run(.4);const {tune,cine}=m.game;assert(tune);m.say(1,{u:-1})
-  assert.equal(m.game.cine,cine);assert.equal(m.game.tune,tune);assert(m.two.move.late);m.run(5);assert.equal(m.two.hp,82,hero.id+name)
 }
 done('мини-суперы: секции силы, все герои, щит, рывок, добивание, крупный план, компьютер')
 /* ---------- три ступени силы ---------- */
@@ -565,6 +529,51 @@ for(const hero of heroes)for(const side of [0,1])for(const far of [0,1]){
 {const seen={mini:0,mid:0,super:0};for(const id of heroes.map(h=>h.id))for(let k=0;k<14;k++){m=start('menu',{people:1,disk:{level:1}});m.press(0,'ok');m.run(.4);m.press(0,'ok');m.run(.4);m.press(0,'ok');m.run(.4);m.two.hero=id;m.press(0,'ok');m.until('fight');m.run(30,()=>{m.one.hp=m.two.hp=90;for(const e of m.game.events.splice(0))if(e.by===1&&e.type in seen)seen[e.type]++})}
 assert(Math.min(...Object.values(seen))>3,'компьютер забывает ступень: '+JSON.stringify(seen))}
 done('три ступени силы: мини, средний и главный, любой обнуляет шкалу')
+
+/* ---------- умения по очереди ---------- */
+// Пока одно умение на сцене, второе не начинается: ни ударов, ни крупного плана, ни звука. Сила у второго цела, и он бьёт сразу после.
+const LEVELS=[[40,-1,'Mini',SMALL],[70,-1,'Mid',MIDDLE],[100,1,'',18]],flies=f=>f.pending.some(p=>p.power||p.mini)
+// Смотрит каждый кадр: две сцены сразу и чужой оборванный крупный план — ошибка.
+const referee=m=>{const {game}=m;let cine=null;return name=>{
+  const on=game.fighters.filter(f=>f.move?.skill&&(flies(f)||game.time-f.move.at<moves[f.move.name].dur));assert(on.length<2,name+': обе сцены сразу')
+  if(game.cine===cine)return;assert(!cine||!game.cine||game.real>=cine.until||game.fighters[cine.id].move!==cine.move,name+': чужой крупный план оборван');cine=game.cine
+}}
+// Все пары бойцов и ступеней, второй просит через 0–2,8 секунды после первого, а потом ещё раз, когда можно.
+{let k=0;for(const a of heroes)for(const b of heroes)for(const [energy,u,level,damage] of LEVELS)for(const [energy2,u2,level2,damage2] of LEVELS){
+  const side=k%2,wait=k++%9*.35,m=start('pick'),f=m.game.fighters[side],s=m.game.fighters[1-side],name=`${a.id+level}, через ${wait.toFixed(2)} с ${b.id+level2}`,look=referee(m),go=t=>m.run(t,()=>look(name))
+  f.hero=a.id;s.hero=b.id;m.agree();m.fight();m.game.left=30;f.energy=energy;s.energy=energy2;m.say(side,{u});go(wait)
+  if(flies(f)){
+    m.say(1-side,{u:u2});go(1/60);assert(!s.move?.skill&&!s.queue.length&&s.energy>=energy2,name+': второй не должен начать')
+    const d=m.look(1-side);assert(d.barred&&!m.look(side).barred);assert.deepEqual([d.right.title,d.right.state],['Подожди',undefined]);assert(d.no>0)
+    while(flies(f))go(1/60);assert.equal(s.hp,100-damage,name);go(1/60);assert(!m.look(1-side).barred,'снова можно')
+  }
+  if(!s.move?.skill){m.say(1-side,{u:u2});assert(s.move?.skill||s.queue.length===1,name+': просьбу забыли')}
+  let late=0;while(!s.move?.skill){go(1/60);late+=1/60;assert(late<3,name+': супер так и не вышел')}
+  assert.equal(s.move.name,b.id+level2);while(flies(s))go(1/60);assert.equal(f.hp,100-damage2,name);go(2)
+}}
+// Нажали в один кадр: кто первый, решает жребий. Второй ничего не тратит.
+for(const [energy,u] of LEVELS){const won=[0,0];for(let k=0;k<60;k++){
+  m=start();m.fight();m.one.energy=m.two.energy=energy;m.send(0,{u});m.send(1,{u});m.run(1/60);const {id}=m.game.cine,l=m.game.fighters[1-id];won[id]++;assert(!l.move&&l.energy===energy);assert(l.denied===m.game.fighters[1-id].denied&&l.denied>0)
+}assert(Math.min(...won)>15,'поровну: '+won)}
+// Оба просили оглушёнными и очнулись в один миг: первым выходит тот, кто раньше попросил, а при равенстве решает жребий. Второй сразу следом.
+{const won=[0,0];for(let k=0;k<60;k++){m=start();m.fight();m.one.energy=m.two.energy=100;m.one.dazed=m.two.dazed=m.game.time+.5;m.send(0,{u:1});m.send(1,{u:1});m.run(.6);won[m.game.cine.id]++}assert(Math.min(...won)>15,'поровну: '+won)}
+for(const i of [0,1]){m=start();m.fight();m.one.energy=m.two.energy=100;m.one.dazed=m.two.dazed=m.game.time+.5;const look=referee(m);m.power(i);m.run(.1);m.power(1-i);m.run(.5);assert.equal(m.game.cine.id,i);m.run(9,()=>look('оба оглушены'));assert.deepEqual([m.one.hp,m.two.hp],[82,82],'обещанный супер не вышел')}
+// Просил оглушённым, а соперник успел раньше: супер выйдет, когда чужая сцена кончится.
+for(const [energy,u,level,damage] of LEVELS){m=start();m.fight();const look=referee(m);m.one.energy=100;m.two.energy=energy;m.one.dazed=m.game.time+.5;m.power(0);m.run(.1);m.say(1,{u});assert(m.two.move.skill);m.run(9,()=>look('обещанный'));assert.deepEqual([m.one.hp,m.two.hp],[100-damage,82],level)}
+for(const hero of heroes)for(const [energy,u,level,damage] of LEVELS){
+  const go=()=>{const m=start('pick');m.one.hero=hero.id;m.agree();m.fight();m.game.left=30;m.one.energy=energy;m.two.energy=100;return m},name=hero.id+level
+  // Жест «оба вверх» начинается апперкотом. Супер не вышел: апперкота тоже нет, и щит успевает.
+  let m=go();m.say(0,{u});m.swipe(1,'up');m.run(.05);m.power(1);assert(!m.two.pending.length&&!m.two.move);m.block(1);while(m.one.pending.length)m.run(1/60);assert.deepEqual([m.one.hp,m.two.hp],[100,100-(level?chip[level.toLowerCase()]:6)],name+': отказ мешает закрыться')
+  // Закрылся и сразу просит свой: он выходит, как только первый доиграл.
+  const end=m.one.move.at+moves[name].dur,look=referee(m);m.free(1);m.power(1);const from=m.game.time;while(!m.two.move?.skill){m.run(1/60,()=>look(name));assert(m.game.time<Math.max(end,from+.3)+.05,name+': ответ опоздал')}m.run(6,()=>look(name));assert.equal(m.one.hp,82,name)
+  // Обычные удары чужое умение не запрещает.
+  if(!moves[name].air){m=go();m.say(0,{u});m.swipe(1,'left');while(m.one.pending.length)m.run(1/60);assert.equal(m.one.hp,98,name+': обычный удар не прошёл')}
+}
+// Мини сорвали посреди крупного плана: план сразу кончается, и соперник может бить своим.
+m=start();m.fight();m.one.energy=40;m.two.energy=100;Object.assign(m.two,{chain:2,last:m.game.time,dir:'left'});m.swipe(1,'up');while(m.two.pending[0].at-m.game.time>.02)m.run(1/60);m.say(0,{u:-1});assert(m.game.cine);while(m.one.move)m.run(1/60);m.run(1/60);assert(!m.game.cine,'крупный план без приёма');m.power(1);assert(m.two.move.skill);m.run(5);assert(m.one.hp<=100-5-18)
+// Отказали Ире: её трек не трогает музыку боя.
+{const log=[];m=start('pick',{sounds:{riser:()=>log.push('тише'),neverFake:on=>on&&log.push('трек')}});m.two.hero='ira';m.agree();m.fight();m.one.energy=m.two.energy=100;m.power(0);m.run(.3);m.power(1);while(m.one.pending.length)m.run(1/60);assert.deepEqual(log,[]);m.power(1);m.run(8);assert(log.includes('трек'));assert.equal(m.one.hp,82)}
+done('умения по очереди: все пары, один кадр по жребию, сила цела, щит после отказа, ответ сразу после чужой сцены')
 // Выбор на двух телефонах.
 m=start('pick');assert.deepEqual([m.one.hero,m.two.hero],['pasha','voviko']);m.press(0,'ok');m.press(0,'right');assert.equal(m.one.hero,'pasha')
 m.press(0,'ok');assert(m.one.locked,'двойное касание не отменяет выбор');m.run(.4);assert.equal(m.look(0).right.title,'Готово');m.press(0,'ok');assert(!m.one.locked);m.press(0,'right');m.run(.4);m.press(0,'ok');m.press(1,'ok')
@@ -689,7 +698,14 @@ for(const phase of ['menu','pick','select','intro','fight','knock','trace','resu
 }
 // Супер человека компьютер тоже иногда встречает щитом.
 const kept=[0,1,2].map(level=>{let n=0;for(let k=0;k<60;k++){m=alone(level);m.enter();m.run(.3+k%20*.1);m.one.hp=m.two.hp=m.one.energy=100;m.two.energy=0;m.game.left=9;m.power(0);let cut=false;m.run(3,()=>{const h=m.two.hp;cut||=m.one.supers===1&&h===94});n+=cut}return n});assert(kept[1]>3&&kept[2]>3,'щит компьютера против супера: '+kept)
-done('соло: супер и щит от него, стрелки, фаталити, выход в любой момент')
+// Умения с компьютером тоже по очереди. Просят в один кадр: жребий. Он ждёт конца чужой сцены и отвечает своим, а не просит впустую.
+for(const level of [0,1,2]){const won=[0,0];let answers=0
+  for(let k=0;k<40;k++){m=alone(level);m.enter();m.run(.3);Object.assign(m.two.ai,{fire:m.game.time,small:Infinity});for(const f of m.game.fighters)Object.assign(f,{energy:100,x:f.id?1.5:-1.5,dazed:0,move:null,pending:[]});m.run(1/60);m.send(0,{u:1});m.run(1/60);won[m.game.cine.id]++}
+  assert(Math.min(...won)>8,'компьютер и человек поровну: '+won)
+  for(let k=0;k<20;k++){m=alone(level);m.enter();m.run(.3+k*.07);const look=referee(m);m.one.energy=m.two.energy=100;m.two.ai.fire=Infinity;m.power(0);m.two.ai.fire=m.game.time;m.run(9,()=>{m.game.left=9;m.one.hp=m.two.hp=90;look('против компьютера');for(const e of m.game.events.splice(0))if(e.type==='super'&&e.by===1)answers++});assert(m.two.denied<0,'компьютер просит, когда нельзя')}
+  assert(answers>12,'компьютер не отвечает своим супером: '+answers)
+}
+done('соло: супер и щит от него, стрелки, фаталити, выход в любой момент, умения по очереди')
 
 /* ---------- диктор ---------- */
 const later=()=>new Promise(setImmediate) // фразы подряд ждут друг друга
@@ -710,7 +726,7 @@ done('диктор: каждое событие названо, новое об�
 // Любые касания, любая частота кадров, все герои, арены и уровни.
 let played=0
 for(let n=0;n<120;n++){
-  const people=n%3?1:2,m=start('menu',{people,calm:n%5===0,disk:{level:n%3,last:n%4?undefined:{heroes:['voviko','pasha'],stage:Math.floor(n/4)%stages.length,opening:'keys'}}}),rnd=k=>Math.floor(Math.random()*k);let t=0,life=0
+  const people=n%3?1:2,m=start('menu',{people,calm:n%5===0,disk:{level:n%3,last:n%4?undefined:{heroes:['voviko','pasha'],stage:Math.floor(n/4)%stages.length,opening:'keys'}}}),rnd=k=>Math.floor(Math.random()*k),look=referee(m);let t=0,life=0
   while(!m.ended()&&t<600){
     const dt=[1/120,1/60,1/30,.05][rnd(4)];m.tick(dt,m.game.time);t+=dt;life+=dt;if(life>.3){life=0;m.players.forEach((p,i)=>m.say(i,p.hand))}
     // Забрели в тест-меню: две минуты балуемся и там, потом выходим и доигрываем матч.
@@ -724,7 +740,7 @@ for(let n=0;n<120;n++){
       assert(Number.isFinite(f.hp)&&f.hp>=0&&f.hp<=100);assert(Number.isInteger(f.energy)&&f.energy>=0&&f.energy<=100);assert(Math.abs(f.x)<=ring.edge+.01);assert(f.stamina>=0&&f.stamina<=1);assert(f.queue.length<=2)
       if(f.move)assert(moves[f.move.name],f.move.name);if(f.react)assert(f.react.name)
     }
-    assert(m.gap()>=ring.near-.02,'прошли друг сквозь друга: '+m.gap());m.game.events.length=0
+    look('случайный матч');assert(m.gap()>=ring.near-.02,'прошли друг сквозь друга: '+m.gap());m.game.events.length=0
   }
   assert(t<600,'матч не кончился');m.outcome();assert(m.one.wins+m.two.wins<=bout.rounds&&Math.max(m.one.wins,m.two.wins)<=bout.wins);played++
 }

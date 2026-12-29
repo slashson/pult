@@ -194,7 +194,7 @@ Object.assign(moves,{
     {t:1.0,e:'out',x:-.02,h:.02,yaw:-.7,lean:.08,look:-.45,nod:.08,R:[-.86,.72,.62],L:[.92,.44,.66],hold:.22}]},
   // Альбине приспичило: огляделась, присела в кусты, а оттуда кабаны. prep — столько секунд картинки проходит, пока бой стоит на крупном плане,
   // поэтому кадры ниже считаются с этой прибавкой. far — кабаны добегают через всю арену, сама она к сопернику не идёт.
-  albina:{hits:[[.42,9],[.6,5],[.78,4]],wait:1.11,dur:1.5,prep:1.15,trail:'',big:true,far:true,keys:[
+  albina:{hits:[[.42,9],[.6,5],[.78,4]],wait:1.05,dur:1.5,prep:1.15,trail:'',big:true,far:true,keys:[
     {t:.08,e:'out',y:.08,h:.02,look:-.5,nod:.1,R:[.3,.5,.66],L:[.5,.5,-.5]},
     {t:.26,y:0,h:-.06,yaw:.1,lean:-.05,look:-1.3,R:[.2,.1,.6],L:[.3,.1,-.6]},
     {t:.44,h:-.06,yaw:-.1,lean:-.05,look:.25,R:[.2,.1,.6],L:[.3,.1,-.6]},
@@ -360,7 +360,7 @@ Object.assign(moves,{
     {t:1.1,e:'in',x:.36,yaw:.85,lean:-.22,R:[1.12,1.14,.24],L:[-.1,.5,-.6],lf:[.56,0,-.22],hold:.16},
     {t:1.44,x:.05,yaw:0,lean:.02,R:[.5,.7,.46],L:[.5,.9,-.3],lf:null}]},
   // Альбина снимает с верёвки трусики и закидывает ими соперника.
-  albinaMid:{hits:[[.48,4],[.72,4],[1,5]],wait:1.52,stun:.6,dur:1.4,trail:'',big:true,keys:[
+  albinaMid:{hits:[[.48,4],[.72,4],[1,5]],wait:1.36,stun:.6,dur:1.4,trail:'',big:true,keys:[
     {t:.33,e:'in',x:.26,yaw:.7,lean:-.16,R:[1.1,1.06,.24],L:[-.1,.8,-.6],lf:[.5,0,-.24]},
     {t:.43,e:'out',x:-.06,yaw:.5,lean:.08,look:-.3,R:[.5,.7,.5],L:[-.6,1.66,-.6]},
     {t:.49,x:.0,yaw:.6,lean:.14,R:[.5,.7,.5],L:[-.3,1.5,-.6]},
@@ -709,7 +709,6 @@ export function sample(def,age,put){
 // Сколько картинка супера ушла вперёд от часов боя: пока держится крупный план, бой стоит, а герой уже двигается.
 export function headstart(def,g,i){
   if(!def?.prep)return 0
-  const {cine}=g,own=g.fighters[i].move
-  if(own?.late)return def.prep*Math.min(1,(g.time-own.at)/.25) // начал без крупного плана: подготовка мелькает на ходу
+  const {cine}=g
   return def.prep*(cine?.id===i&&g.real<cine.until?Math.min(1,(g.real-cine.at)/(cine.until-cine.at-.04)):1)
 }

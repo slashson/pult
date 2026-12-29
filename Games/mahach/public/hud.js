@@ -23,7 +23,8 @@ function face(x,y,size,color,img,flash,ready){
 const POP=1.235 // портрет снят с запасом по краям: во столько раз картинка больше рамки
 function player(f,g,view,dt){
   const {name,color}=f.player,i=f.id,mir=(x,w=0)=>i?1920-x-w:x,side=i?'right':'left',calm=Pult.settings.calm
-  const flash=clamp(1-(g.real-(f.flash??-9))/.3),full=f.energy===100
+  // barred — соперник бьёт умением, своё пока нельзя: шкала тусклая. Попросил всё равно: шкала коротко мотает головой.
+  const flash=clamp(1-(g.real-(f.flash??-9))/.3),full=f.energy===100,barred=f.barred&&sections(f)>0,no=clamp(1-(g.real-f.denied)/.45)
   // Здоровье: тёмный жёлоб в металлической рамке, краска с объёмом, яркий край там, где здоровье кончается.
   ghosts[i]=g.phase==='intro'?100:ghosts[i]>f.hp&&g.real-(f.flash??-9)>.42?Math.max(f.hp,ghosts[i]-dt*46):Math.max(ghosts[i],f.hp)
   c.save();if(i){c.translate(1920,0);c.scale(-1,1)}
@@ -36,20 +37,23 @@ function player(f,g,view,dt){
   if(low)slab(231,130,570,42,'rgba(255,60,44,'+.16*low+')')
   if(['fight','knock','intro','clash'].includes(g.phase)){
     const n=full?3:sections(f),l=lit[i];if(n!==l.n){if(n>l.n)l.at=now;l.n=n}
-    slab(228,182,396,28,'#05050cc8');slab(231,185,390,22,column(185,22,[0,'#3a3752'],[1,'#12101c']))
+    c.save();if(no&&!calm)c.translate(Math.sin(no*22)*11*no,0)
+    slab(228,182,396,28,no?red:'#05050cc8');slab(231,185,390,22,column(185,22,[0,'#3a3752'],[1,'#12101c']))
     // Три секции: заполненная горит золотом, та, что копится, бледнее. Набралась новая — вспыхивает.
     for(let k=0;k<3;k++){
       const u=clamp((f.energy-k*33)/(k===2?34:33)),x=235+k*131.7,fresh=k===n-1?clamp(1-(now-l.at)/.4):0
       slab(x,188,116.6,16,'#07060e');if(u)plate(x,188,116.6*u,16,u===1?gold:'#a9742f',.32,u===1?.55:.25)
-      if(full)slab(x,188,116.6,16,'rgba(255,255,255,'+(.16+.16*Math.sin(now*7-k*.9))+')')
+      if(full&&!barred)slab(x,188,116.6,16,'rgba(255,255,255,'+(.16+.16*Math.sin(now*7-k*.9))+')')
       if(fresh)slab(x-4*fresh,188-4*fresh,116.6+8*fresh,16+8*fresh,'rgba(255,255,255,'+fresh+')')
     }
-    if(full)glint(235,188,380,16,.32,1.5,i*.4,.9)
+    if(full&&!barred)glint(235,188,380,16,.32,1.5,i*.4,.9)
+    if(barred)slab(235,188,380,16,'rgba(8,6,18,.5)')
     // Разделители выше самой шкалы: сколько секций набрано, видно с дивана и на пустой, и на полной.
     for(const k of [1,2]){slab(215+k*131.7,179,19,34,'#0a0a14');slab(221.6+k*131.7,181,7,30,column(181,30,[0,'#ffffff'],[1,'#cfc6b4']))}
+    c.restore()
   }
   c.restore()
-  face(mir(96,122),126+(flash&&!calm?Math.sin(now*60)*5*flash:0),122,color,view.faces[i+f.hero],flash,full&&g.phase==='fight')
+  face(mir(96,122),126+(flash&&!calm?Math.sin(now*60)*5*flash:0),122,color,view.faces[i+f.hero],flash,full&&!barred&&g.phase==='fight')
   badge(f.player,mir(236,56),64)
   text(name,mir(308),92,fit(name,38,258),white,258,side,false,8)
   text(f.hp,mir(806),93,42+6*flash,f.rage||flash>.4?red:white,110,i?'left':'right',false,8)
@@ -60,9 +64,9 @@ function player(f,g,view,dt){
   }
   if(g.phase!=='fight'||g.cine&&g.real<g.cine.until)return
   const ready=full,mini=!ready&&sections(f),label=ready?'СУПЕР':mini?(mini>1?'СРЕДНИЙ':'МИНИ'):'СИЛА '+f.energy+'%'
-  text(label,mir(640),197,label==='СРЕДНИЙ'?24:28,ready||mini?gold:white,180,side,false,7)
+  text(label,mir(640),197,label==='СРЕДНИЙ'?24:28,barred?gray:ready||mini?gold:white,180,side,false,7)
   // Две стрелки: вверх главный супер, вниз мини или средний. Так и надо провести двумя пальцами.
-  if(ready||mini){
+  if((ready||mini)&&!barred){
     const w=c.measureText(label).width,up=Math.abs(Math.sin(now*6))*5
     for(const k of [0,1])arrow(mir(640+w+30+k*32),197-(ready?up:-up),ready?'up':'down',32,gold,4)
   }

@@ -139,7 +139,7 @@ const tints={voviko:0x6fb0ff,pashaMini:0xd98a2b,vovikoMini:0x8fd0ff,dimosMini:0x
 // Куда вытянута вспышка: прямой, хук сбоку, апперкот, удар вниз.
 const ways={right:s=>[s,.06],left:s=>[s*.9,.42],up:s=>[s*.32,1],down:s=>[s*.7,-.75]}
 const gust={at:new T.Vector3(),age:9,force:0} // от сильного удара по кадру расходится сдвинутый воздух
-let kick=0,twist=0,jolt=0,streaks=0,landing=null // landing — когда и где приземлится ларёк Янчика, Субару или стойка DiMos и где пробьёт пол забор Паши. live — считаем по часам картинки: бой стоит на крупном плане
+let kick=0,twist=0,jolt=0,streaks=0,landing=null // landing — когда и где приземлится ларёк Янчика, Субару или стойка DiMos и где пробьёт пол забор Паши. Время по часам картинки: бой на крупном плане стоит
 const slammed=[-9,-9],slid=[0,0] // когда боец влетел спиной в край и насколько край сейчас держит его тело
 const at=new T.Vector3(),tip=new T.Vector3()
 function react(g,e,rigs){
@@ -244,11 +244,11 @@ function react(g,e,rigs){
   if(e.type==='parted'){at.set((home[0]+home[1])/2,2.05,.5);fx.burst(at,2,{force:1,span:.24});fx.wave(at,4.4,0xffb23c,.4);fx.shower(at,dir,30,0xffb23c,1.3);kick=1;twist=dir;jolt=.9;if(to)g.fighters[e.to].flash=g.real;set?.people?.cheer(1.3)}
   if(e.type==='section')fx.wave(by.spots.feet(),2,0xffd25d,.4,true)
   if(e.type==='mini'||e.type==='mid'){fx.wave(by.spots.feet(),2.6,colors[e.by],.45,true);set?.people?.cheer(.4)}
-  if(e.type==='mid'&&g.fighters[e.by].hero==='yanchik')landing=e.late?{at:g.time+.17,x:parkingOf(home[e.by],dir),z:-1}:{at:g.real+.17*moves.yanchikMid.prep/moves.yanchikMid.cut,x:parkingOf(home[e.by],dir),z:-1,live:true}
-  if(e.type==='mid'&&g.fighters[e.by].hero==='dimos')landing=e.late?{at:g.time+.42,x:home[e.by]+dir*1.2,z:1}:{at:g.real+.42*moves.dimosMid.prep/moves.dimosMid.cut,x:home[e.by]+dir*1.2,z:1,live:true}
-  if(e.type==='super'&&!e.late&&g.fighters[e.by].hero==='pasha')landing={at:g.real+.27,x:home[e.by]-dir*.4,z:.5,live:true} // забор Паши пробил пол
-  if(e.type==='super'&&!e.late&&g.fighters[e.by].hero==='ira')landing={at:g.real+.42,x:home[e.by]-dir*.78,z:.5,live:true}
-  if(e.type==='super'&&!e.late&&g.fighters[e.by].hero==='dimos')landing={at:g.real+.32,x:home[e.by],z:.7,live:true}
+  if(e.type==='mid'&&g.fighters[e.by].hero==='yanchik')landing={at:g.real+.17*moves.yanchikMid.prep/moves.yanchikMid.cut,x:parkingOf(home[e.by],dir),z:-1}
+  if(e.type==='mid'&&g.fighters[e.by].hero==='dimos')landing={at:g.real+.42*moves.dimosMid.prep/moves.dimosMid.cut,x:home[e.by]+dir*1.2,z:1}
+  if(e.type==='super'&&g.fighters[e.by].hero==='pasha')landing={at:g.real+.27,x:home[e.by]-dir*.4,z:.5} // забор Паши пробил пол
+  if(e.type==='super'&&g.fighters[e.by].hero==='ira')landing={at:g.real+.42,x:home[e.by]-dir*.78,z:.5}
+  if(e.type==='super'&&g.fighters[e.by].hero==='dimos')landing={at:g.real+.32,x:home[e.by],z:.7}
   if(e.type==='super'){fx.wave(by.spots.feet(),4,colors[e.by],.6,true);set?.people?.cheer(1)}
   if(e.type==='charged'){fx.wave(by.spots.chest(),2.8,0xffd25d,.5);fx.wave(by.spots.feet(),2.6,0xffd25d,.5,true)}
   if(e.type==='locked'){fx.wave(by.spots.feet(),3.4,colors[e.by],.5,true);fx.wave(by.spots.chest(),3,0xffffff,.35);fx.puff(by.spots.feet().x,.2,10,1)}
@@ -281,7 +281,7 @@ function direct(g,rigs,dr){
     const air=Math.max(...rigs.map(r=>r.lift));wantEye.z+=air*1.1;wantLook.y+=air*.26
     if(phase==='intro'&&!calm){const u=smooth(since/1.5);wantEye.set(x+4.4*(1-u),5.2-3.3*u,14.5-5.4*u);speed=30}
     // Мини и средний: сперва крупно герой с вещью, потом оба бойца теснее, потом чуть ближе к тому, кому досталось.
-    const own=g.fighters.findIndex(f=>f.move&&!f.move.late&&moves[f.move.name]?.cam&&g.time-f.move.at<moves[f.move.name].hits.at(-1)[0]+(moves[f.move.name].cam.linger??.5)),close=g.cine&&g.real<g.cine.until&&g.cine.id===own
+    const own=g.fighters.findIndex(f=>f.move&&moves[f.move.name]?.cam&&g.time-f.move.at<moves[f.move.name].hits.at(-1)[0]+(moves[f.move.name].cam.linger??.5)),close=g.cine&&g.real<g.cine.until&&g.cine.id===own
     if(own>=0&&!calm&&phase==='fight'){
       const s=own?-1:1,m=g.fighters[own].move,def=moves[m.name],hx=home[own],foe=home[1-own],{cam}=def,done=smooth((g.time-m.at-def.hits.at(-1)[0]+.06)/.22)
       if(close){const u=smooth((g.real-g.cine.at)/def.prep);wantEye.set(hx+s*((cam.x??1.1)-.25*u),cam.y??2.2,(cam.z??7.2)-.45*u);wantLook.set(hx+s*(cam.at??.45),(cam.look??0)+(cam.follow?rigs[own].spots.chest().y+.3:rigs[own].hip+.8),0);speed=10;lens=31;name='show'+own}
@@ -377,7 +377,7 @@ function place(stage){
     // Всё прозрачное, что стоит далеко (небо, луна, холмы, деревья, вывеска), рисуем первым: иначе оно закрашивает дым, пыль и стекло перед собой. Между собой порядок прежний.
     s.scene.traverse(o=>{if(o.material?.transparent&&o.getWorldPosition(at).z<-15)o.renderOrder-=20})
     s.scene.environment=surroundings(stage,[[0xff6f7c,0x5a2638,0xff7a3c,0x5fd0ff,0xffd9c0],[0x7f9cc4,0x3a4250,0xffc257,0x7fdcff,0xeaf6ff],[0xffd59a,0x5b4636,0xffb45e,0x8fd8ff,0xfff2d8],[0xb5b6d7,0x354fff,0x7291ff,0xffbf93,0xe3fff9],[0x4a5f94,0x2a2c38,0xff9440,0xffcf8a,0xdcebff],[0x8a96a8,0x2c2d33,0xcfdcf0,0xf2e6d2,0xe8eef8],[0x2c3a66,0x1c1c20,0x9fb8ff,0xffd9a0,0xc4d4ff]][stage])
-    if(![3,5,6].includes(stage))s.people=crowd(s.scene,stage,colors)
+    s.people=crowd(s.scene,stage,colors)
   }
   return sets[stage]
 }
@@ -518,7 +518,7 @@ export function render(g){
       if(a>=land&&a-dg<land){fx.puff(spots.chest().x,.1,20,1.6);jolt=Math.max(jolt,.6);set.jolt?.(.5,g.round)}
     }
   })
-  if(landing&&(landing.live?g.real:g.time)>=landing.at){fx.puff(landing.x,landing.z,22,1.6);jolt=Math.max(jolt,.8);set.jolt?.(.6,g.round);landing=null}
+  if(landing&&g.real>=landing.at){fx.puff(landing.x,landing.z,22,1.6);jolt=Math.max(jolt,.8);set.jolt?.(.6,g.round);landing=null}
   // Ноутбук Вовико дымится.
   for(const [i,f] of g.fighters.entries())if(phase==='fight'&&f.move?.name==='voviko'&&dg>0&&g.time-f.move.at>.36&&Math.random()<dg*70){
     const q=rigs[i].spots.L();fx.dust.spawn(q.x+(i?-1:1)*(.2+Math.random()*.3),q.y+.75,q.z+.05,(i?-1:1)*(.15+Math.random()*.4),1.5+Math.random(),-.4,0x4a4e5a,.14+Math.random()*.14,.75,{drag:.8,alpha:.6,grow:1.8})

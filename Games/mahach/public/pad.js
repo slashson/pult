@@ -6,7 +6,7 @@ import { MARKS, big, step } from './marks.js';
 const $ = id => document.getElementById(id), stage = $('stage'), left = $('left'), right = $('right'), knob = $('slider'), said = $('said'), ink = $('ink'), c = ink.getContext('2d');
 for (const el of [left, right]) el.children[3].innerHTML = step('down') + '<span>Мини</span>';
 const slider = new Slider(TUNE), fingers = new Map(); // палец → { side, strokes, path, x, y }
-let d = null, W = 0, H = 0, turned = false, color = '#ff9a3d';
+let d = null, W = 0, H = 0, turned = false, color = '#ff9a3d', asked = null; // asked — какой отказ в супере телефон уже показал
 let walker = null, pen = null; // какой палец ведёт бойца и какой рисует
 const begin = (f, x, y) => Object.assign(f, { x, y, from: [x, y], path: [[x, y, now()]], box: [x, y, x, y], size: 0, sent: 0, late: 0 });
 
@@ -47,9 +47,11 @@ Phone.on('data', next => {
   else if (d && d.go !== next.go) { pen = null; for (const f of fingers.values()) begin(f, f.x, f.y); } // была пауза: нарисованное в отсчёт 3-2-1 не считается, линия начинается заново
   d = next; color = d.color ?? color; stage.classList.toggle('whole', d.kind !== 'fight');
   if (fresh) layout(); stage.style.setProperty('--c', color);
+  if (d.barred && !fresh && d.no !== asked) answer(big.no(), 'Подожди'); // телевизор отказал: соперник уже бьёт умением
+  asked = d.no;
   card(left, d.left); card(right, d.right);
-  // Секция силы полна: на обеих половинах горит знак «вниз». Его видно и под пальцем.
-  const small = d.kind === 'fight' && d.mini && !d.super;
+  // Секция силы полна: на обеих половинах горит знак «вниз». Его видно и под пальцем. Пока соперник бьёт умением, знака нет.
+  const small = d.kind === 'fight' && d.mini && !d.super && !d.barred;
   for (const el of [left, right]) { const tag = el.children[3].lastChild, word = d.mid ? 'Средний' : 'Мини', grew = tag.textContent !== word; tag.textContent = word; if (small && (grew || !el.classList.contains('mini'))) el.children[3].animate([{ scale: .6 }, { scale: 1.25, offset: .5 }, { scale: 1 }], { duration: 420, easing: 'ease-out' }); el.classList.toggle('mini', small); }
 });
 addEventListener('resize', () => { if (d) drop(); layout(); });
@@ -73,11 +75,13 @@ let leftDown = -1e9, rightDown = -1e9, spent = -1e9;
 const SYNC = 320, DOWNS = 240; // DOWNS — вниз пальцы идут вместе. Ходьба с ударом ногой так точно не совпадает
 function low() {
   if (!d.mini || Math.abs(leftDown - rightDown) > DOWNS || now() - spent < 700) return;
-  spent = now(); leftDown = rightDown = leftUp = rightUp = -1e9; say({ u: -1 }); answer(big.down(), d.super ? 'Супер!' : d.mid ? 'Средний!' : 'Мини!'); Phone.vibrate(d.super ? [30, 40, 90] : [20, 30, 40]);
+  spent = now(); leftDown = rightDown = leftUp = rightUp = -1e9; say({ u: -1 }); if (d.barred) return; // сейчас нельзя: ответит телевизор
+  answer(big.down(), d.super ? 'Супер!' : d.mid ? 'Средний!' : 'Мини!'); Phone.vibrate(d.super ? [30, 40, 90] : [20, 30, 40]);
 }
 function both() {
   if (!d.super || Math.abs(leftUp - rightUp) > SYNC || now() - spent < 700) return;
-  spent = now(); leftUp = rightUp = -1e9; say({ u: 1 }); answer(big.up(), 'Супер!'); Phone.vibrate([30, 40, 90]);
+  spent = now(); leftUp = rightUp = -1e9; say({ u: 1 }); if (d.barred) return;
+  answer(big.up(), 'Супер!'); Phone.vibrate([30, 40, 90]);
 }
 function heard(m, f) {
   const fight = d.kind === 'fight';

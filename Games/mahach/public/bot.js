@@ -65,14 +65,13 @@ function guard(f,t,act){
 function brace(f,o,s,t){
   const ai=f.ai,list=o.pending.filter(p=>p.power)
   if(!list.length||o.move===ai.braced)return
-  ai.fire=Math.max(ai.fire,list[0].at) // свой супер под забором Паши пролетит мимо: ждём
   // Паша лезет почти секунду. Решаем тогда же, когда и на быстрый супер: заранее закрываться нечестно.
   if(list[0].at-t>.56)return
   ai.braced=ai.seen=o.move
   if(!chance(s.cover))return
   if(winding(f)){f.move=null;ai.left=0}
   ai.cover=Math.max(t,list[0].at-.1);ai.till=list.at(-1).at+.08
-  if(list.length===1||chance(.2))ai.next=Math.max(ai.next,list[0].at) // иногда не лезет со своим ударом, иначе щит не поднимется. У Янчика удар один, второй половины уже не спасти: под ним не лезет никогда
+  if(chance(list.length===1?.75:.2))ai.next=Math.max(ai.next,list[0].at) // иногда не лезет со своим ударом, иначе щит не поднимется. У Янчика удар один, второй половины уже не спасти: под ним лезет редко
 }
 function swipes(f,o,s,t,dt,act){
   const ai=f.ai,gap=between(f,o)
@@ -157,13 +156,15 @@ export function think(g,f,dt,act){
   if(g.phase==='clash'){if(chance(dt*s.tug))act.tug(f);return}
   const ai=f.ai
   feet(g,f,o,s,t,dt,act)
+  // Соперник ещё показывает своё умение: ждёт конца и берёт паузу, а не бьёт в первый же кадр.
+  const clear=act.clear(f)
   if(f.energy<100)ai.fire=0
   else{
-    ai.fire||=t+rnd(s.hold)
+    ai.fire||=t+rnd(s.hold);if(!clear)ai.fire=Math.max(ai.fire,t+s.hold[0])
     if(t>=ai.fire&&!winding(f)&&t>=f.dazed&&between(f,o)<4.8)return act.power(f)
   }
   // Секция полна: иногда тратит её сразу, иногда копит дальше. Любой супер обнуляет шкалу, поэтому первую секцию он чаще бережёт.
-  if(sections(f)&&ai.small<=t&&!winding(f)&&t>=f.dazed&&!f.pending.length&&!o.pending.some(p=>p.power)){
+  if(sections(f)&&ai.small<=t&&!winding(f)&&t>=f.dazed&&!f.pending.length&&clear){
     ai.small=t+rnd([3,8]);if(f.energy<100&&chance(s.small*(sections(f)<2?.35:1)))return act.power(f,true)
   }
   brace(f,o,s,t)

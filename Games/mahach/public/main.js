@@ -32,10 +32,11 @@ const freeze=seconds=>{game.stop=Math.max(game.stop,game.real+seconds)}
 const slow=(seconds,rate)=>{game.slow=game.real+seconds;game.rate=rate}
 function pace(){
   if(game.act&&game.act.f.move!==game.act.move){game.act.hush?.();game.act=null} // сорвали: приём замолкает
+  if(game.cine&&fighters[game.cine.id].move!==game.cine.move)game.cine=null // и крупного плана больше нет
   if(game.cine&&game.real<game.cine.until)return .05
   if(game.real<game.stop)return 0
   const a=game.act // мини и средний до последнего удара идут чуть медленнее: видно, что летит
-  if(a&&!game.tune&&a.f.move===a.move&&game.time<a.till)return a.rate
+  if(a&&a.f.move===a.move&&game.time<a.till)return a.rate
   return game.real<game.slow?game.rate:1
 }
 const tell=(type,data)=>{game.events.push({type,...data});if(game.events.length>60)game.events.shift();announce(game,type,data)}
@@ -67,11 +68,13 @@ function view(f){
   }
   if(phase==='clash')return {kind:'fight',mash:true,left:{mark:'tap',title:'Стучи!',text:'Можно двумя пальцами',state:'ready'},right:{mark:'tap',title:'Стучи!',text:'Быстро-быстро, кто кого',state:'ready'},face:ahead(f),super:false,mini:false,shield:false}
   if(phase!=='intro'&&phase!=='fight')return resting('wait','Смотри на экран')
-  const sides=f.injury==='Кисть',ready=full(f)
+  // Соперник бьёт умением: своё подождёт. Половина телефона гаснет, а когда снова можно, загорается: это заметно краем глаза.
+  const {barred}=f,sides=f.injury==='Кисть',ready=full(f)&&!barred
   const right=f.injury?{mark:'swipe',title:'Удары',text:sides?'Вбок слабее':'Вверх и вниз слабее',dim:sides?['left','right']:['up','down']}:
     {mark:'swipe',title:'Удары',text:'Касание: быстрый удар. Держи: блок'}
   if(f.item)Object.assign(right,{title:'Бросок',text:'Смахни: '+things[f.item-1].name+' полетит в соперника',state:'ready'})
-  if(!ready&&sections(f)>0){const mid=sections(f)>1;right.text=f.item?'Свайп: бросить. Оба вниз: '+(mid?'средний':'мини'):'Оба пальца вниз: '+(mid?'средний супер':'мини-супер')}
+  if(barred&&sections(f)&&!f.item)right.text='Сейчас супер соперника. Держи: блок'
+  if(!ready&&!barred&&sections(f)>0){const mid=sections(f)>1;right.text=f.item?'Свайп: бросить. Оба вниз: '+(mid?'средний':'мини'):'Оба пальца вниз: '+(mid?'средний супер':'мини-супер')}
   // Соперник открылся или повтор уже ждут: коротко говорим, что делать прямо сейчас.
   if(!f.item&&!ready){
     if(f.counter>game.time)Object.assign(right,{title:'Отвечай!',text:'Свайп сейчас сильнее',state:'ready'})
@@ -79,7 +82,8 @@ function view(f){
   }
   // Сила полна: половина телефона светлеет, это заметно краем глаза.
   if(ready){right.title='Супер';right.text='Оба пальца вверх или вниз';right.state='ready';right.mark='up'}
-  return {kind:'fight',left:{mark:'move',title:'Ходьба',text:'Коротко смахни: рывок'},right,face:ahead(f),super:ready,mini:sections(f)>0,mid:sections(f)>1,shield:f.cover}
+  if(barred&&game.real-f.denied<1.6)Object.assign(right,{title:'Подожди',text:'Сила цела. Свой супер сразу после'})
+  return {kind:'fight',left:{mark:'move',title:'Ходьба',text:'Коротко смахни: рывок'},right,face:ahead(f),super:full(f),mini:sections(f)>0,mid:sections(f)>1,barred,no:Math.round(f.denied*60),shield:f.cover}
 }
 // Матч решён, и этому телефону делать больше нечего: проигравшему сразу, победителю, когда фигура выбрана.
 // Сообщение без кнопок «Пульт» не ждёт: телефон погас или вышел из сети, а фаталити доиграет без паузы «Нет связи».
@@ -96,7 +100,7 @@ function reset(f){
   loose(f)
   Object.assign(f,{hp:100,energy:0,injury:'',guard:0,guardAt:-9,early:null,stamina:1,spent:false,restedAt:-9,ready:0,swift:0,dazed:0,chain:0,last:-5,hit:-5,dir:'',
     move:null,react:null,pending:[],queue:[],counter:0,streak:0,streakAt:-5,rage:false,learnt:0,ink:[],note:null,
-    steady:0,open:0,item:0,walled:-9,boxed:-9,from:0,memory:[],repeat:-9,snared:-9,bare:0,rush:0,slung:false,tugs:0,x:home(f),vx:0,kick:0,walk:0,gait:0,lunge:0,step:0,dashed:-9,hop:null,farAt:-9,heard:game.real})
+    steady:0,open:0,denied:-9,barred:false,item:0,walled:-9,boxed:-9,from:0,memory:[],repeat:-9,snared:-9,bare:0,rush:0,slung:false,tugs:0,x:home(f),vx:0,kick:0,walk:0,gait:0,lunge:0,step:0,dashed:-9,hop:null,farAt:-9,heard:game.real})
 }
 function round(){
   game.round++;game.winner=game.victor=null;game.phase='intro';game.left=2.3;game.fatal='';game.over=false;game.picks=[];game.pick=null
@@ -360,7 +364,7 @@ function strike(f,dir,{power=false,mini=false,until=game.time+1}={}){
   const m=moves[name],weak=plain&&f.injury===(side?'Кисть':'Плечо'),counter=!power&&!mini&&f.counter>t
   const stale=plain&&recall(f,own,third?own:'')
   if(!plain)f.memory=[]
-  Object.assign(f,{move:{name,at:t},last:t,dir,ready:t+m.wait*(plain?.72:.86),swift:t+m.hits.at(-1)[0]+.13,counter:0,palm:0,rush:0})
+  Object.assign(f,{move:{name,at:t,skill:!plain},last:t,dir,ready:t+m.wait*(plain?.72:.86),swift:t+m.hits.at(-1)[0]+.13,counter:0,palm:0,rush:0})
   if(!f.cover)f.guard=0
   if(!m.far&&(power||m.near))f.lunge=t+Math.max(.5,m.hits[0][0]-.05)
   else if(!mini)stepIn(f)
@@ -377,24 +381,17 @@ function strike(f,dir,{power=false,mini=false,until=game.time+1}={}){
   game.left=Math.max(game.left,m.dur) // не обрываем приём концом раунда
   if(mini){
     const text=profile(f)[mini===2?'mid':'mini'];f.energy=0;whoosh(true);tone(220,.3,'triangle',660,.12)
-    if(bassline(f)){f.move.late=true;pop(f,text.toUpperCase(),'gold')}
-    else if(m.prep){
+    if(m.prep){
       closeup(f,m.prep+.05,{text,small:true,call:m.call})
       // На «Ты меня уважаешь?» соперник отвечает, как в той истории.
       if(name==='pashaMini')game.pops.push({id:1-f.id,text:'Ну да…',kind:'cry',life:1,at:game.real+.42,n:game.pops.length})
     }
     game.act={f,move:f.move,till:t+m.hits.at(-1)[0],rate:m.rate??1}
-    const {prep=0,cut=0,rate=1}=m,H=m.hits[0][0],late=!!f.move.late,pose=s=>late?s*.25/(prep||1):s
-    game.act.hush=foley(name,pose,a=>a<cut?pose(a*prep/cut):(late?0:prep+.05)+(a<H?(a-cut)*H/(H-cut):a)/(game.tune?1:rate))
-    tell(mini===2?'mid':'mini',{by:f.id,late:!!f.move.late});return true
+    const {prep=0,cut=0,rate=1}=m,H=m.hits[0][0]
+    game.act.hush=foley(name,s=>s,a=>a<cut?a*prep/cut:prep+.05+(a<H?(a-cut)*H/(H-cut):a)/rate)
+    tell(mini===2?'mid':'mini',{by:f.id});return true
   }
   f.energy=0;f.supers++
-  const bass=bassline(f)
-  // Ира уже включила трек, и её удары ещё впереди: она начала первой. Крупного плана соперник не получает, иначе его пауза увела бы удары с баса.
-  // Кроме второй Иры, которая закрылась от первого баса: она собьёт первую, и трек теперь её.
-  if(bass&&!(name==='ira'&&(bass.soaked||f.guard>bass.at))){
-    f.move.late=true;pop(f,(profile(f).title??profile(f).special).toUpperCase(),'gold');whoosh(true);tell('super',{by:f.id,late:true});return true
-  }
   closeup(f,name==='voviko'?1.95:m.prep?m.prep+.1:Pult.settings.calm?.45:m.climb?.55:.85,{text:profile(f).title??profile(f).special})
   // Вовико просит ноутбук: просьбу надо успеть прочитать, поэтому пауза длиннее.
   if(name==='voviko'){game.cine.ask=['Привет, Клод!','Отъеби '+profile(other(f)).whom];for(let k=0;k<13;k++)tone(1500+k%3*220,.03,'square',1300,.03,.12+k*.08);tone(190,.12,'triangle',70,.2,1.29);for(const [k,hz] of [784,1047,1568].entries())tone(hz,.16,'triangle',hz,.09,1.36+k*.07)} // Enter и «Готово!»
@@ -416,12 +413,10 @@ function strike(f,dir,{power=false,mini=false,until=game.time+1}={}){
   }else tone(110,.8,'sawtooth',440,.1)
   roar(.8);return true
 }
-// Первый из ударов под бас, которые Ира ещё не нанесла.
-const bassline=f=>{const foe=other(f);return foe.move?.name==='ira'&&foe.pending.find(p=>p.power)}
 // Крупный план: бой почти стоит, а герой на картинке показывает, чем ударит.
 function closeup(f,long,more){
   if(game.tune){game.tune=null;neverFake(false)} // Ира своё отыграла, теперь его выход
-  game.cine={id:f.id,at:game.real,until:game.real+long,...more}
+  game.cine={id:f.id,move:f.move,at:game.real,until:game.real+long,...more}
 }
 // Бросок вещи, которую подобрал: летит через всю арену. Закрыться или отскочить можно, как от обычного удара.
 function toss(f,dir){
@@ -448,11 +443,31 @@ function jab(f){
 // Два пальца вверх — главный супер, вниз — тот, на который хватает силы: мини, средний или главный.
 function power(f,mini=false){
   if(game.phase!=='fight'||!(mini?sections(f):full(f)))return
+  const foe=other(f)
+  if(flying(foe))return deny(f,mini)
   // Жест уже закончен: свой удар обрываем, ждать супер не заставляем.
   f.pending=[];f.queue=[]
-  const ask=mini?{mini:true}:{power:true},dir=mini?'right':'up'
-  if(stunned(f))f.queue=[{...ask,dir,until:game.time+1.5}]
-  else{f.ready=game.time;strike(f,dir,ask)}
+  const ask=mini?{mini:true}:{power:true},dir=mini?'right':'up',shut=stunned(f)
+  if(!shut)f.ready=game.time
+  if(shut||onstage(foe))f.queue=[{...ask,dir,asked:game.real,until:game.time+1.5}]
+  else strike(f,dir,ask)
+}
+// Умения идут по очереди: пока одно на сцене, второе не начинается. Раньше шли оба сразу и ломали друг другу крупный план, фон, звук и вещи.
+// Летит: удары ещё впереди, и просить своё рано.
+const flying=f=>f.pending.some(p=>p.power||p.mini)
+// Удары кончились, но боец ещё не вышел из приёма: просьбу уже принимаем, а сцену даём, когда он доиграет.
+const onstage=f=>flying(f)||!!f.move?.skill&&game.time-f.move.at<moves[f.move.name].dur
+// Рано: сила остаётся, телефон коротко отвечает «Подожди». Удар, с которого начался сам жест, отменяем, чтобы успеть закрыться.
+function deny(f,mini){
+  f.denied=game.real;f.player.vibrate([12,40,12])
+  f.queue=f.queue.filter(vow)
+  if([mini?'down':'up',mini?'down3':'up3'].includes(f.move?.name)&&f.pending.length&&game.time-f.move.at<.35)Object.assign(f,{pending:[],move:null,chain:0,ready:game.time,swift:game.time})
+}
+// Просьбы за один кадр разбираем вместе: нажали в один миг, кто первый, решает жребий, а не номер игрока.
+const asks=[]
+function turns(){
+  const list=asks.splice(0);if(list.length>1&&Math.random()<.5)list.reverse()
+  for(const {f,mini} of list)power(f,mini)
 }
 // Never Fake играет, пока идёт супер. Сорвали его или кончился раунд — трек гаснет.
 function dance(){
@@ -465,10 +480,12 @@ function dance(){
 function queued(f){
   const h=f.hop
   if(h&&(game.time>=h.until||!stunned(f)&&game.time>=f.dashed+.45)){f.hop=null;if(game.time<h.until)dash(f,h.way)}
-  while(f.queue[0]?.until<=game.time)f.queue.shift()
-  const q=f.queue[0]
+  // Соперник ещё на сцене: обещанный супер дождётся конца, а обычные удары идут своим чередом.
+  const wait=onstage(other(f));if(wait)for(const q of f.queue)if(vow(q))q.until=Math.max(q.until,game.time+.5)
+  f.queue=f.queue.filter(q=>q.until>game.time)
+  const q=f.queue.find(q=>!wait||!vow(q))
   if(!q||stunned(f)||game.time<(q.jab||!vow(q)&&f.chain&&f.chain<3&&q.dir!==f.dir?f.swift:f.ready))return
-  f.queue.shift();q.jab?jab(f):strike(f,q.dir,q)
+  f.queue.splice(f.queue.indexOf(q),1);q.jab?jab(f):strike(f,q.dir,q)
 }
 const avoids=f=>{
   const m=f.move&&moves[f.move.name],age=game.time-(f.move?.at??0)
@@ -494,9 +511,7 @@ function connect(f,h){
     else if(!f.player.bot&&game.real-f.farAt>1.2){f.farAt=game.real;pop(f,'ДАЛЕКО!')}
     return whiff(f,h)
   }
-  // Паша на заборе почти секунду: супер, начатый после его супера, под ним пролетает. Кто начал первым, тот и попал.
-  const climbs=h.power&&b.move&&moves[b.move.name].climb&&b.pending.some(p=>p.power&&!p.last)&&f.move&&b.move.at<=f.move.at
-  if(climbs||!h.power&&avoids(b)){
+  if(!h.power&&avoids(b)){
     cancel();pop(b,'МИМО!');tell('dodge',{by:b.id});return
   }
   if(h.soaked)return soak(f,h)
@@ -536,7 +551,7 @@ function soak(f,h){
   b.hp-=damage;daze(b,'block',last?.3:.16);b.kick+=ahead(f)*(last?3:.8)
   if(!worse(b))b.player.vibrate(last?80:50)
   if(damage)pop(b,'−'+damage,'hit',under(b)&&838)
-  if(b.move?.name!=='ira'||!b.pending.length)freeze(last?.14:.05) // свой супер она играет под музыку: заминка увела бы его с баса
+  freeze(last?.14:.05)
   impact(last?'heavy':'swipe')
   if(!last)for(const p of f.pending)if(p.power)p.soaked=true // первый удар супера пришёл в щит, значит и второй тоже
   if(last){b.stamina=0;b.counter=t+1.4;charge(b,8);pop(b,'БЛОК','say',under(b));clang(true);roar(.5)}
@@ -566,12 +581,10 @@ function land(f,h){
   if(h.mini&&!h.last)b.bare=Math.max(b.bare,t+chained(f,t)) // первый удар мини или среднего дошёл: щит до следующего уже не поднять
   if(aloft);
   else if(steady){if(!armored&&!busy(b))b.react={name:h.dir,at:t}} // больно, но боя не прерывает
-  else if(!armored||h.power||!b.hp){
+  else if(!armored||!b.hp){
     if(big||last)b.steady=t+STEADY
     daze(b,!b.hp?'fall':last?'super':h.power&&reacts[h.name+'Bass']?h.name+'Bass':big?(h.mini||h.kind==='swipe'?h.name:h.dir+'3'):h.dir,!b.hp?9:last?1.2:big?stun:h.power?.75:h.mini?chained(f,t):h.light?.05:.2)
     b.ready=Math.max(b.ready,t+(last?1.3:big?stun-.05:h.light?.05:.16))
-    // Чужой супер сорвал свой: сила за удары, которые не успели дойти, возвращается.
-    if(h.power)b.energy=Math.max(b.energy,Math.round(b.pending.reduce((sum,p)=>sum+(p.power?p.damage:0),0)/.18))
     // Просьба о супере ждёт, пока боец придёт в себя: телефон уже написал «Супер!».
     if(h.power||big)Object.assign(b,{pending:[],queue:b.queue.filter(vow).map(q=>({...q,until:t+1.6})),move:null,chain:0,guard:0})
     // Каждый удар теснит соперника к краю арены.
@@ -579,7 +592,7 @@ function land(f,h){
   }
   freeze(last?.24:big?.12:h.light?.025:.055)
   if(last&&b.hp)slow(.7,.32)
-  if(big&&h.mini&&b.hp&&!game.tune)slow(.5,.5) // задерживаемся на результате: облит, в дыму, с цветком на голове
+  if(big&&h.mini&&b.hp)slow(.5,.5) // задерживаемся на результате: облит, в дыму, с цветком на голове
   // Где у лица ценник, пластинка или сам соперник летит вверх, надписи внизу, как на главном супере.
   const low=h.power||big&&['nastyaMini','dimosMini','dimosMid'].includes(h.name)?838:0
   pop(b,'−'+h.damage,h.power?'super':big||h.counter?'heavy':'hit',low)
@@ -682,7 +695,8 @@ function sketch(f,m){
   tone(130,.2,'triangle',75);f.player.vibrate([24,32,24])
 }
 // Руки компьютера.
-const act={strike,jab,dash,power,drawn,tug,
+const act={strike,jab,dash,drawn,tug,
+  power(f,mini){asks.push({f,mini})},clear:f=>!onstage(other(f)), // просит супер на тех же правах, что и человек
   walk(f,v){f.want=v},hold(f,on){touch(f,on);f.held=on},
   wind(f){f.move={name:'windup',at:game.time};tone(700,.1,'triangle',1050,.12)}}
 
@@ -708,7 +722,7 @@ Pult.on('message',({player,data:m})=>{
   if(m.t&&game.real-game.parted<.6)return // ещё стучит по привычке: это не быстрые удары
   if(m.s)f.palm=0 // палец уже повёл: это удар, а не щит
   if(m.d)dash(f,m.d<0?-1:1)
-  else if(m.u)power(f,m.u<0)
+  else if(m.u)asks.push({f,mini:m.u<0})
   else if(m.t)jab(f)
   else if(Object.hasOwn(words,m.s))strike(f,m.s)
 })
@@ -731,6 +745,7 @@ Pult.loop(raw=>{
   // Время стоит, но картинка могла измениться: догрузился шрифт, окно стало другим.
   if(!game.running||!raw)return draw()
   if(thaw){thaw=false;game.go++;fighters.forEach(loose)}
+  turns()
   game.real+=raw;game.lag+=(raw-game.lag)*.03
   const dt=raw*pace()
   game.time+=dt;game.left-=dt
@@ -766,7 +781,13 @@ Pult.loop(raw=>{
   }
   if((solo&&!test.tame||test.watch)&&dt&&['fight','trace','clash'].includes(game.phase))think(game,fighters[1],dt,act)
   if(test.watch&&dt&&['fight','trace','clash'].includes(game.phase))think(game,fighters[0],dt,act)
-  if(game.phase==='fight'&&dt)for(const f of fighters){shield(f,dt);queued(f)}
+  if(game.phase==='fight'&&dt){
+    fighters.forEach(f=>shield(f,dt))
+    // Два обещанных супера созрели в одном кадре: первым выходит тот, кого попросили раньше, а если и тут поровну, решает жребий.
+    const [a,b]=fighters.map(f=>f.queue[0]?.asked??0),second=a&&b&&(a-b||Math.random()-.5)>0
+    for(const f of second?[...fighters].reverse():fighters)queued(f)
+  }
+  for(const f of fighters)f.barred=flying(other(f))
   fighters.forEach(show)
   draw()
 })

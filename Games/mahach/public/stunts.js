@@ -217,7 +217,7 @@ export function stunts(root,i,hero){
       lap.position.set(X(dist),y2,.06);lap.scale.setScalar(smooth(a/.05)*(1+.25*smooth((a-hit+.02)/.06)));lap.scale.z*=.8
     }
     // Сияние разгорается, когда вещь уже в руке, и гаснет вместе с крупным планом.
-    const own=g.cine?.id===i&&g.real<g.cine.until&&!f.move?.late,held=mid&&hero==='nastya',prize=own&&(held?mid3.set(hand.x,hand.y-.45,0):g.cine.small?acts?.prize??(item.visible?item.position:null):main&&['yanchik','nastya'].includes(hero)?hand:null)
+    const own=g.cine?.id===i&&g.real<g.cine.until,held=mid&&hero==='nastya',prize=own&&(held?mid3.set(hand.x,hand.y-.45,0):g.cine.small?acts?.prize??(item.visible?item.position:null):main&&['yanchik','nastya'].includes(hero)?hand:null)
     if(prize){const k=smooth((show-(held?.72:.16))/.16)*(1-smooth((show-(held?1.08:def.prep)+.12)/.12));halo.visible=k>.01;halo.position.set(prize.x,prize.y,-.62);halo.scale.setScalar((acts?.glory??3.4)*(.8+.2*k));halo.userData.shine(gleam,.62*k,Pult.settings.calm?0:g.real*.5)}
     if(main&&pc){
       // Держит ноутбук крышкой к зрителю и печатает, потом разворачивает экраном: «Готово!». Пошли ошибки: экран краснеет.

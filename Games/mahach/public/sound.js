@@ -68,17 +68,24 @@ const finals={
   drop(){crash(0);tone(70,.4,'sine',30,.4)},
   whistle(){[784,988,1175,988,1319].forEach((f,i)=>tone(f,.14,'sine',f*1.02,.09,i*.12))},
   bonk(){tone(180,.26,'sine',720,.3);splash(0,.34);burst(900,300,.12,.4,{type:'lowpass'})},
+  // Рак ревёт: низкий рык с хрипом.
+  growl(){tone(95,.75,'sawtooth',48,.3);tone(142,.6,'square',62,.1);for(let i=0;i<14;i++)burst(520-i*18,140,.05,.34,{q:1.2,delay:i*.045})},
   launch(){tone(260,.34,'triangle',1900,.2);swish(0,.3)},
   crack(){crash(0);burst(1800,300,.3,.5,{q:.5});for(let i=0;i<6;i++)burst(1500-i*150,500,.06,.18,{q:1.2,delay:.2+i*.09})},
   water(){for(let i=0;i<14;i++){burst(3000+i%3*700,1700,.12,.1,{q:.8,delay:i*.08});tone(500+i%4*130,.06,'sine',900+i%3*200,.05,i*.08)}},
   grow(){tone(170,.95,'triangle',880,.17);for(let i=0;i<6;i++)burst(900+i*300,1800+i*300,.08,.12,{q:3,delay:i*.15})},
   bloom(){[784,988,1175,1568].forEach((f,i)=>ding(f,.14,i*.06))},
+  // Затвор телефона.
+  shutter(){burst(4200,2600,.03,.3,{q:1.4});burst(3000,1700,.05,.32,{q:1.2,delay:.09});tone(2100,.06,'square',1500,.04)},
+  // Лента: снимок улетел, пришёл комментарий.
+  swoosh(){burst(700,3200,.3,.3,{q:.8,rise:.1})},
+  ping(){ding(1318,.13,0);ding(1760,.11,.07);for(let i=0;i<4;i++)burst(3400,2400,.02,.12,{q:2,delay:.12+i*.06})},
   steps(){for(let i=0;i<9;i++)burst(420,120,.07,.34,{type:'lowpass',delay:i*.11})},
   clank(){for(const [f,d] of [[310,0],[467,0],[742,.01],[290,.3]])tone(f,.5,'triangle',f*.97,.12,d)},
   acid(){for(let i=0;i<6;i++)tone(190+i%3*50,.16,'sine',330+i%2*80,.16,i*.18);burst(2400,900,1.2,.2,{q:.6,rise:.1})},
   melt(){burst(6200,2200,1.3,.24,{q:.6,rise:.2});tone(420,1.2,'sawtooth',50,.09)},
   irina(){tape('irina',1.15,[0,.5,1.77])},
-  song(){tape('pesnya',1,[.87,3.01,4.3])},
+  song(){tape('pesnya',1,[1.79,3.93,5.22,8,10.79,12.07,14.86])},
   // Хруст: сухие щелчки один за другим и глухой удар.
   crunch(){for(let i=0;i<9;i++)burst(2600-i%4*420,700,.035,.42,{q:1.4,delay:i*.021+.012*(i%3)});burst(420,110,.16,.5,{type:'lowpass',delay:.16});tone(150,.16,'triangle',60,.22,.16)},
   // Ткань рвётся; клешня щёлкает; лапы вылезают одна за другой.
@@ -101,38 +108,23 @@ const finals={
   baton(){burst(900,240,.11,.8,{type:'lowpass'});tone(210,.12,'triangle',90,.35);for(let i=0;i<4;i++)burst(4200-i*500,2400,.025,.22,{delay:.03+i*.022})},
   trolley(){crash(0);for(const [f,d] of [[523,0],[831,.02],[1244,.05],[1661,.09],[988,.16],[1397,.24]])tone(f,.3,'triangle',f*.97,.1,d);burst(3800,1400,.35,.45,{q:.7})},
   rattle(){for(let i=0;i<16;i++){const d=i*.065;tone(1100+i%3*330,.05,'square',900,.05*(1-i/20),d);burst(2600,900,.05,.35*(1-i/20),{delay:d})}burst(240,120,1.1,.4,{type:'lowpass'})},
-  // «Гвоздь программы»: щелчок, программа открылась, гвоздь, и техно 140 ударов в минуту. Двенадцатая бочка — взрыв, на пятнадцатой тело падает.
+  // «Гвоздь программы»: щелчок, программа открылась, гвоздь, и трек DiMos. Двенадцатая бочка — взрыв, на пятнадцатой тело падает.
   click(){burst(3200,1500,.03,.4,{q:1});tone(1400,.03,'square',900,.05)},
   boot8(){[523,784,1047].forEach((f,i)=>tone(f,.16,'triangle',f,.1,i*.07))},
   spike(){burst(5200,1800,.05,.6,{q:.8});for(const f of [1180,1930,3150])tone(f,.22,'triangle',f*.98,.09);tone(170,.12,'sine',60,.5);splash(.03,.4)},
+  // Трек DiMos, dimos.mp3: 125 ударов в минуту, первая бочка на 0,04 с. Поверх него только сам взрыв и падение.
   rave(){
-    const B=60/140,last=17,now=Pult.audio.context.currentTime,v=song?.volume;v?.setTargetAtTime(0,now,.03);v?.setTargetAtTime(.3,now+last*B+.3,.4)
-    for(let k=0;k<=last;k++){
-      const at=k*B,soft=k>14?.6-.13*(k-15):1;if(k===11){}else{tone(168,.3,'sine',41,.85*soft,at);tone(82,.2,'square',38,.11*soft,at);burst(2600,500,.025,.55*soft,{delay:at})}
-      // Гул между бочками, тарелка на слабую долю, кислотная партия.
-      for(const j of [1,2,3])tone(k%4===3?49:41,.1,'sawtooth',36,.17*soft,at+j*B/4)
-      burst(9500,7200,.07,.3*soft,{q:.7,delay:at+B/2});if(k%2)burst(2100,1300,.13,.42*soft,{q:.6,delay:at})
-      if(k>=2&&k<11)for(let j=0;j<4;j++){const f=[82,82,164,98,82,123,82,196][(k*4+j)%8]*(k>7?1.5:1);tone(f*2,.09,'sawtooth',f*(1.2+k*.12),.05+.004*k,at+j*B/4)}
-    }
-    // Нарастание перед взрывом: дробь всё чаще и вой вверх, потом полдоли тишины.
-    for(let j=0;j<28;j++){const u=j/28,at=(8+3.4*(1-(1-u)**1.5))*B;burst(1800+1600*u,1100,.05,.12+.3*u,{q:.7,delay:at})}
-    tone(180,3.4*B,'sawtooth',1500,.07,8*B);burst(500,8000,3.4*B,.2,{q:1.4,delay:8*B,rise:3.2*B})
-    const boom=12*B;crash(boom);crash(boom+.05);tone(110,.9,'sine',28,.9,boom);burst(1400,120,.8,1,{type:'lowpass',delay:boom});for(let j=0;j<7;j++)splash(boom+.06+j*.08,.55)
+    const B=.48,boom=12*B;tape('dimos',1,[0,4,8,12].map(k=>k*B));crash(boom);tone(110,.9,'sine',28,.8,boom);burst(1400,120,.8,.9,{type:'lowpass',delay:boom});for(let j=0;j<7;j++)splash(boom+.06+j*.08,.55)
     for(const k of [13,14])splash(k*B,.4);crash(15*B+.42);splash(15*B+.45,.5)
   },
-  // «На вертушку!»: мотор раскрутился, игла села и пошёл хаус, потом она упёрлась в Диму: один и тот же кусок заедает восемь раз и садится всё ниже.
-  spinup(){tone(40,1.1,'sawtooth',120,.12);burst(200,900,1,.2,{type:'lowpass'})},
-  groove(){
-    burst(3200,900,.09,.7,{q:.6});for(let i=0;i<14;i++)burst(5200+i%3*900,3000,.012,.22,{delay:i*.11});const B=.48
-    for(let k=0;k<3;k++){tone(150,.22,'sine',44,.7,k*B+.1);burst(8800,7000,.06,.22,{q:.7,delay:k*B+.1+B/2});for(const f of [220,277,330,415])tone(f,.16,'sawtooth',f,.04,k*B+.1+B/2)}
+  // «На фейдеры!»: бит 125 ударов в минуту, пока Дима лежит на пульте; ползунок с хрустом рвёт кусок; девять скретчей головой, шаг .3 с, как SWING в finales.js.
+  mixer(){
+    const now=Pult.audio.context.currentTime,v=song?.volume,B=.48;v?.setTargetAtTime(0,now,.03);v?.setTargetAtTime(.3,now+14.2,.4)
+    for(let k=0;k<29;k++){const at=k*B;tone(150,.24,'sine',42,.6,at);burst(8800,7000,.06,.2,{q:.7,delay:at+B/2});if(k%2)burst(2000,1200,.12,.28,{q:.6,delay:at});if(k<13)for(const f of [220,277,330,415])tone(f,.13,'sawtooth',f,.03,at+B/2)}
   },
-  stuck(){
-    const now=Pult.audio.context.currentTime,v=song?.volume;v?.setTargetAtTime(0,now,.03);v?.setTargetAtTime(.3,now+4.6,.4)
-    for(let k=0;k<8;k++){const at=k*.46,p=1-.075*k // пластинка тормозит, тон ползёт вниз
-      tone(150*p,.24,'sine',40*p,.8,at);for(const f of [220,277,330,415]){tone(f*p,.13,'sawtooth',f*p*.93,.06,at);tone(f*p,.08,'sawtooth',f*p*1.5,.05,at+.23)}
-      burst(2600*p,420,.2,.75,{q:.9,delay:at});tone(720*p,.2,'sawtooth',260*p,.12,at);burst(500,2600,.09,.5,{q:1.2,delay:at+.23});splash(at+.03,.5);splash(at+.13,.3)}
-  },
-  unplug(){tone(300,1.5,'sawtooth',28,.16);tone(150,1.5,'square',18,.08);burst(1600,90,1.3,.35,{type:'lowpass'});splash(.05,.5)},
+  fader(){burst(700,4200,.2,.7,{q:1.1,rise:.12});tone(180,.2,'sawtooth',900,.12);burst(1500,320,.24,.9,{q:.6,delay:.05});tone(95,.3,'sine',40,.6,.06);for(let i=0;i<6;i++)splash(.1+i*.07,.42)},
+  scratchUp(){burst(600,3600,.15,.75,{q:1.6});tone(240,.15,'sawtooth',860,.13);burst(2600,700,.09,.4,{q:1.5,delay:.14});splash(.05,.4)},
+  scratchDown(){burst(3400,560,.15,.75,{q:1.6});tone(820,.15,'sawtooth',230,.13);burst(900,2800,.09,.4,{q:1.5,delay:.14});splash(.05,.4)},
   // Сцена с глазами: сердце, насадка вошла и мотор просел, фонтан, рывок с хлопком.
   heart(){for(const d of [0,.34]){tone(62,.16,'sine',38,.7,d);tone(54,.2,'sine',32,.5,d+.13)}tone(900,.75,'sine',1500,.03)},
   pierce(){tone(1500,.22,'sawtooth',420,.16);tone(420,.85,'sawtooth',250,.13,.16);tone(610,.85,'square',330,.05,.16);burst(1500,320,.2,.9,{q:.6});for(let i=0;i<10;i++)burst(700+i%3*260,240,.06,.42,{type:'lowpass',delay:.08+i*.085})},
@@ -239,9 +231,9 @@ export function neverFake(on){
   if(hushed)song?.volume?.setTargetAtTime(.3,c.currentTime+.5,.35)
   hushed=false
 }
-/* ---------- записи Вовы в добиваниях: пылесос Ирины Викторовны и песня Вовико ---------- */
+/* ---------- записи Вовы в добиваниях: пылесос Ирины Викторовны, песня Вовико и трек DiMos ---------- */
 const tapes={}
-export async function loadTapes(){for(const name of ['irina','pesnya'])try{tapes[name]=await Pult.audio.load(name+'.mp3')}catch{tapes[name]=null}}
+export async function loadTapes(){for(const name of ['irina','pesnya','dimos'])try{tapes[name]=await Pult.audio.load(name+'.mp3')}catch{tapes[name]=null}}
 function tape(name,volume,spare){
   const own=tapes[name];if(!own){spare.forEach(at=>crash(at));return} // файла нет: хотя бы грохот
   const now=Pult.audio.context.currentTime,v=song?.volume

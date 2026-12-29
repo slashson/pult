@@ -1,10 +1,10 @@
 // Альбина: белый защитный комбинезон с капюшоном, голубые перчатки и бахилы, маска под подбородком и баночки с химией на поясе.
 import {T,pi,group,mesh,ball,box,tube,paint,lit,texture,clamp,smooth} from './model.js'
-import {curve,surface,shape,dice,eye,arch,moods,nose,mouth,blush,yell} from './sculpt.js'
+import {curve,surface,shape,dice,mane,eye,arch,moods,nose,mouth,blush,yell} from './sculpt.js'
 import {skull,limb,boot} from './body.js'
 import {brews,jar} from './kabany.js'
 
-export const skin=0xf8c0a4,glove=0x2f9fe0
+export const skin=0xf9c5a9,glove=0x2f9fe0
 const lerp=T.MathUtils.lerp
 const seam=paint(0xcfd6e0,.8,.02),piping=paint(0x4aa9e6,.6,.02),pad=paint(0xc3d3e4,.85,.02),tape=paint(0xffffff,.7,.02),net=paint(0x6cc3ee,.7,.02),strap=paint(0x2a2f3a,.6,.1),mask=paint(0xfdfdfb,.82,.01)
 // Нетканый материал: мелкие заломы видны только рельефом.
@@ -26,24 +26,36 @@ function suit(){
 }
 
 function portrait(head){
-  // Круглое лицо: щёки шире, подбородок мягкий.
+  // Лицо слеплено по пяти фото: мягкий овал, полные щёки, к подбородку сужается, подбородок маленький и круглый.
   const face=skull(head,skin,[
-    [-.565,0,0,.1],[-.55,.11,.12,.1],[-.5,.215,.225,.085],[-.41,.31,.32,.056],
-    [-.27,.392,.408,.026],[-.09,.436,.455],[.05,.446,.468],[.2,.438,.456],
-    [.32,.412,.422],[.43,.356,.356],[.515,.27,.26],[.566,.174,.177],[.583,0,0]
-  ])
+    [-.565,0,0,.12],[-.553,.085,.1,.12],[-.51,.175,.2,.105],[-.425,.268,.3,.072],
+    [-.29,.372,.398,.036],[-.13,.43,.452,.006],[.05,.438,.466],[.2,.432,.458],
+    [.32,.41,.424],[.43,.356,.356],[.515,.27,.26],[.566,.174,.177],[.583,0,0]
+  ],{cheek:.9,apple:1.35,socket:.85,brow:.25,chin:.85,muzzle:1.2,jaw:.3,temple:.5})
   head.userData.eyes=[]
+  const lips=0xcf6b74,E={x:.183,y:.006,w:.121,h:.096,open:.66,low:.56,tilt:.2}
   for(const s of [-1,1]){
-    head.userData.eyes.push(eye(head,face,s,{x:.186,y:.0,w:.12,h:.1,open:.6,low:.6,tilt:.16,skin,melt:true,lid:0xdf9c80,iris:0x5b3a22,size:.071,lash:.014}))
-    // Тонкие русые брови, почти прямые, к виску чуть вниз.
-    arch(head,face,s,{col:0x7d5a42,from:[.085,.155],peak:[.23,.2],to:[.345,.135],thick:.019})
-    blush(head,face,s,0xee7f78,{power:.42,x:.275})
+    // Тёплые карие глаза, внешний угол выше, длинные загнутые ресницы веером.
+    const whole=eye(head,face,s,{...E,skin,melt:true,lid:0xdc9684,iris:0x7a4520,size:.073,lash:.0135,wing:.018})
+    head.userData.eyes.push(whole)
+    for(const [a,long] of [[-.32,.03],[.02,.036],[.32,.043],[.58,.05],[.82,.052]]){
+      const x=s*a*E.w*1.02,y=E.tilt*E.h*a+E.h*E.open*(1-Math.abs(a)**2.3),z=.036*Math.sqrt(1-a*a*.8)+.012,out=s*(.12+a*.75)*long
+      const hair=mesh(whole.children[0],new T.ConeGeometry(.0062,long,6),0x1d1620,x+out*.5,y+long*.42,z+long*.22);hair.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(out,long*.85,long*.45).normalize())
+    }
+    // Светло-русые брови: у переносицы низко, к виску поднимаются и сходят на нет.
+    arch(head,face,s,{col:0x8a6048,from:[.088,.158],peak:[.225,.202],to:[.342,.158],thick:.0165})
+    blush(head,face,s,0xf27a74,{power:.5,x:.285,y:-.125,w:.16,h:.12})
   }
-  nose(head,face,skin,{top:.06,end:-.165,tip:.09,wide:.08,bridge:.03,round:.044})
-  // Спокойная улыбка с закрытым ртом, полные губы.
-  const smile=moods(head,mouth(head,face,{y:-.262,w:.128,curve:.036,upper:.036,lower:.048,bow:.013,lips:0xdc7d7c,line:0x8a3f42,puff:.025}),
-    mouth(head,face,{y:-.246,w:.142,curve:.062,gap:.06,teeth:.046,upper:.03,lower:.04,bow:.011,lips:0xdc7d7c,puff:.024}))
-  yell(head,face,{y:-.275,w:.116,h:.11,lips:0xdc7d7c})
+  // Узкая прямая спинка, мягкий круглый кончик.
+  nose(head,face,skin,{top:.07,end:-.158,tip:.084,wide:.068,bridge:.026,round:.041,lift:.006})
+  // Главная примета: очень полные губы, верхняя с выемкой, уголки чуть вверх.
+  const smile=moods(head,mouth(head,face,{y:-.272,w:.134,curve:.046,upper:.045,lower:.062,bow:.019,lips,line:0x8f3a4c,puff:.031}),
+    mouth(head,face,{y:-.252,w:.146,curve:.058,gap:.056,teeth:.044,upper:.038,lower:.05,bow:.015,lips,puff:.032}))
+  // Блеск на нижней губе.
+  const shine=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.38,depthWrite:false}),calm=smile.children[0]
+  for(const [x,w] of [[-.035,.021],[.022,.011]]){const [a,b,c]=face(x,-.301,.042);ball(calm,shine,a,b,c,w,.0062,.004)}
+  yell(head,face,{y:-.28,w:.116,h:.11,lips})
+  hair(head,face)
   hood(head,face)
   // Маска KN95: в бою спущена под подбородок, к химии поднята на лицо.
   const cup=(root,mid,high,low,w,out)=>{
@@ -56,7 +68,7 @@ function portrait(head){
   }
   const worn=group(head),glass=new T.MeshStandardMaterial({color:0xa8ecff,roughness:.08,metalness:.1,transparent:true,opacity:.26,depthWrite:false,side:T.DoubleSide})
   // Защитные очки надевает вместе с маской: сразу видно, что сейчас будет химия.
-  const lens=(x,v)=>{const X=x*.375,Y=.012+(v-.5)*.27*(1-.3*x**4)-.02*(1-x*x)*Number(v<.5),[,,z]=face(X*.96,Y);return [X,Y,z+.1-.05*x**4]}
+  const lens=(x,v)=>{const X=x*.375,Y=.012+(v-.5)*.27*(1-.3*x**4)-.02*(1-x*x)*Number(v<.5),[,,z]=face(X*.96,Y);return [X,Y,z+.1-.05*x**4+.1*(1-x*x)*clamp(1-1.6*v)]} // снизу оправа ложится поверх маски
   surface(worn,glass,26,10,(u,v)=>lens(2*u-1,v))
   mesh(worn,new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:40},(_,j)=>{const a=2*pi*j/40,c=Math.cos(a),q=Math.sin(a);return new T.Vector3(...lens(Math.sign(c)*Math.abs(c)**.45,.5+.5*Math.sign(q)*Math.abs(q)**.45))}),true),90,.019,8,true),piping,0,0,0)
   curve(worn,lit(0xffffff),[lens(-.62,.8),lens(-.46,.84),lens(-.3,.85)],.008)
@@ -64,6 +76,17 @@ function portrait(head){
   // Спущенная висит под подбородком чашкой вперёд.
   cup(slack,-.24,.2,.27,.37,.13);slack.scale.set(.74,.54,.8);slack.rotation.x=.5
   return {smile,wear(on){worn.visible=on;slack.visible=!on;return on}}
+}
+// Каштановые волосы на прямой пробор: видны из-под шапочки и у щёк, внутри капюшона.
+function hair(head,face){
+  const dark=[0x4a2e1f,0x6b442b,0x8f5e3a],warm=[0x5c3a26,0x8f5e3a,0xbd8650],curls=mane()
+  const edge=[[-.012,.352],[.11,.325],[.222,.258],[.308,.15],[.354,.015],[.362,-.13],[.335,-.28],[.27,-.41]]
+  for(const s of [-1,1]){
+    for(let j=0;j<4;j++)curls.lock({points:edge.map(([x,y],k)=>{const out=1+j*.055,[a,b,c]=face(s*Math.min(.425,x*out),y+j*.022*(1-k/8),.012-.004*j);return [a,b,c]}),r:.04+.005*j,colors:j%2?warm:dark,flat:.42,curl:.006,turns:3,phase:j,rings:34,tip:.35,root:.7})
+    // Тонкая прядка выбилась на щёку.
+    curls.lock({points:[[.27,.235],[.352,.1],[.352,-.05],[.318,-.19],[.334,-.3]].map(([x,y])=>face(s*x,y,.03)),r:.011,colors:warm,flat:.6,curl:.01,turns:1.2,rings:26,tip:.05,root:.4})
+  }
+  curls.build(head).userData.soft=false
 }
 // Капюшон: край на резинке идёт вокруг лица, над лбом выглядывает голубая шапочка.
 function hood(head,face){
@@ -97,7 +120,7 @@ function hood(head,face){
   thread(Array.from({length:97},(_,j)=>{const a=lerp(1.0,2*pi-1.0,j/96),r=.402+.007*Math.sin(j*1.3);return [r*1.03*Math.sin(a),-.478,-.06+r*1.02*Math.cos(a)]}),.015,240)
   // Шапочка: гофрированная полоска внутри края, шире всего надо лбом.
   surface(head,net,90,4,(u,v)=>{
-    const a=(u-.5)*3.5,p=rim(a),wide=.075*Math.max(.12,Math.cos(a*.9)),k=1-(v*wide)/.47,w=.008*Math.sin(a*42)
+    const a=(u-.5)*3.5,p=rim(a),wide=.02*Math.max(.12,Math.cos(a*.9)),k=1-(v*wide)/.47,w=.008*Math.sin(a*42)
     const x=p[0]*k,y=(p[1]+.075)*k-.075,[,,z]=face(x*.97,y);return [x,y,Math.max(z+.014,p[2]*.35+z*.65)+w*.6]
   }).material.side=T.DoubleSide
 }
