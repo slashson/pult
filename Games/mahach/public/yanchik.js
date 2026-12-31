@@ -1,14 +1,14 @@
 // Янчик: рыжие волны, брекеты, ветка на левой руке и букет, которым бьют по лицу.
 import {T,pi,clamp,smooth,group,mesh,ball,box,tube,hoop,paint,lit,texture} from './model.js'
-import {curve,surface,shape,mane,eye,arch,nose,mouth,blush,yell,dice} from './sculpt.js'
+import {curve,surface,shape,mane,eye,arch,mouth,moods,blush,yell,dice} from './sculpt.js'
 import {skull,limb} from './body.js'
 import {drape as follow,under} from './vykroyka.js'
 
 export const skin=0xf7bd9c
 const {lerp}=T.MathUtils
 const ink=0x1d1826,white=0xf4f0e8,seam=0xa8946a,gold=paint(0xf2b544,.28,.5),steel=paint(0xd5dbe6,.25,.7)
-// Рыже-русые: у корней темнее, к концам в мёд.
-const roots=0x93481d,ginger=0xcd6a28,honey=0xe89a45,sunny=0xf5c077
+// Растяжка: у корней русо-каштановые, к концам золотисто-рыжие.
+const roots=0x673a1d,brown=0x975724,ginger=0xc8702c,honey=0xe8964a,sunny=0xf3bd72
 export const petals=[0xff5f8f,0xfff3ea,0xffb03b,0xc06bff]
 
 // Ткани: лён с заметным переплетением и белый твил с мягкими складками. Рисуем один раз на всех.
@@ -55,25 +55,69 @@ function drape(root,mat,rows,ripple,n=72){
   return obj
 }
 const v1=new T.Vector3(),v2=new T.Vector3()
+// Лицо по фотографии (крупный план от 29 декабря, сам снимок в игру не входит): длинный мягкий овал, высокий лоб, маленький подбородок.
+const gaze={x:.196,y:.0,turn:.34,w:.132,h:.126,open:.45,low:.62,tilt:.16}
+// Тонкие чёрточки одной сеткой: [точки, полуширина(u), толщина].
+function strokes(root,col,list){
+  const verts=[],index=[],rings=12,sides=7,c=new T.Vector3(),t=new T.Vector3(),side=new T.Vector3(),out=new T.Vector3()
+  for(const [points,width,depth] of list){
+    const line=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),first=verts.length/3
+    for(let j=0;j<=rings;j++){
+      const u=j/rings;line.getPointAt(u,c);line.getTangentAt(u,t);out.set(0,0,1).addScaledVector(t,-t.z).normalize();side.crossVectors(out,t)
+      for(let k=0;k<sides;k++){
+        const a=2*pi*k/sides,x=Math.cos(a)*width(u),z=Math.sin(a)*Math.min(depth,width(u)),q=first+j*sides
+        verts.push(c.x+side.x*x+out.x*z,c.y+side.y*x+out.y*z,c.z+side.z*x+out.z*z);if(j<rings)index.push(q+k,q+(k+1)%sides,q+sides+k,q+(k+1)%sides,q+sides+(k+1)%sides,q+sides+k)
+      }
+    }
+  }
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setIndex(index);geo.computeVertexNormals();return mesh(root,geo,col,0,0,0)
+}
+// Складка на веке и ресницы веером к внешнему углу, свои для открытого и для закрытого глаза.
+function lashes(whole,s){
+  const {w,h,open,tilt}=gaze,[g,shut]=whole.children,D=.042,corner=a=>tilt*h*a*s,top=a=>corner(a)+h*open*(1-Math.abs(a)**2.3)
+  const dome=(X,Y,k,q,e)=>e+q*Math.sqrt(Math.max(0,1-(X/(w*k))**2-(Y/(h*1.43))**2))
+  const fold=[-.86,-.5,-.1,.3,.62,.9].map(k=>{const a=k*s,X=a*w*1.02,Y=top(a)+h*(.3-.1*k*k);return [X,Y,dome(X,Y,1.18,D+.016,-.0065)]});if(s<0)fold.reverse()
+  strokes(g,0xbf7460,[[fold,u=>.0062*Math.sin(pi*Math.min(1,u*.96+.02))**.6,.004]]);const up=[],down=[]
+  for(const [k,len,rise] of [[.34,.026,1.25],[.54,.034,1],[.72,.043,.78],[.88,.052,.55],[1,.056,.3]]){
+    const a=k*s,X=a*w*1.02,Y=top(a),Z=Math.max(.016,dome(X,Y,1.16,D*1.3,.008))
+    up.push([[[X-s*.004,Y-.004,Z],[X+s*len*.55,Y+len*rise*.35,Z+.012],[X+s*len,Y+len*rise,Z+.01]],u=>.0085*(1-.85*u),.006])
+    const y=corner(a)*.6-h*.3*(1-a*a),z=Math.max(.016,dome(X,y,1.16,D+.014,0))
+    down.push([[[X-s*.004,y+.003,z],[X+s*len*.5,y-len*.22,z+.012],[X+s*len,y-len*.1,z+.012]],u=>.008*(1-.85*u),.006])
+  }
+  strokes(g,ink,up);strokes(shut,ink,down)
+}
+// Нос: прямая спинка плавно сходит в щёки, круглый мягкий кончик, маленькие крылья.
+function snout(head,face){
+  const bell=(x,c,w)=>Math.exp(-(((x-c)/w)**2)),rise=(x,y)=>{
+    const v=clamp((.14-y)/.36),ridge=(.034*smooth(v*1.5)+.022*smooth((v-.35)/.4))*Math.exp(-((Math.abs(x)/lerp(.034,.044,v))**2.2))*(1-smooth((v-.76)/.2))
+    const tip=.034*Math.exp(-(((x/.062)**2+((y+.152)/.056)**2)**1.5)),wings=.028*(bell(x,.058,.023)+bell(x,-.058,.023))*bell(y,-.172,.026)
+    return ridge+tip+wings
+  }
+  surface(head,skin,34,40,(u,v)=>{const x=(u*2-1)*.115,y=lerp(-.224,.15,v),side=1-smooth((Math.abs(u*2-1)-.8)/.2);return face(x,y,rise(x,y)*side-.004*(1-side)-.004*(1-smooth(v*12))-.004*smooth(v*8-7))})
+  const [,ty,tz]=face(0,-.15);ball(head,skin,0,ty,tz+.047,.053,.047,.05)
+  for(const s of [-1,1])ball(head,paint(0xb9695a,.8,0),...face(s*.029,-.196,.03),.013,.008,.012)
+}
 function portrait(head){
-  // Круглые щёки, маленький подбородок: голова как у игрушки, а не яйцо.
   const face=skull(head,skin,[
-    [-.535,0,0,.09],[-.53,.075,.08,.092],[-.5,.16,.17,.09],[-.43,.27,.28,.07],[-.33,.375,.375,.04],[-.2,.45,.445,.012],
-    [-.06,.482,.475],[.1,.485,.48],[.25,.46,.455],[.38,.4,.395],[.48,.305,.3],[.545,.19,.19],[.575,.08,.08],[.58,0,0]
-  ],{cheek:.5,apple:1,socket:.9,brow:.5,chin:.7,muzzle:.8,jaw:.3,temple:.4})
+    [-.55,0,0,.1],[-.543,.07,.08,.102],[-.515,.14,.165,.1],[-.45,.222,.265,.076],[-.35,.312,.362,.044],[-.22,.383,.43,.014],
+    [-.06,.424,.462],[.1,.436,.47],[.25,.424,.452],[.38,.378,.396],[.48,.292,.302],[.545,.185,.19],[.575,.08,.08],[.58,0,0]
+  ],{cheek:.45,apple:.75,socket:.85,brow:.35,chin:.75,muzzle:.75,jaw:.15,temple:.5})
   head.userData.eyes=[]
   for(const s of [-1,1]){
-    hoop(head,gold,.49*s,-.2,.02,.042,.015).rotation.y=s*.6
-    head.userData.eyes.push(eye(head,face,s,{x:.188,y:-.005,turn:.36,w:.134,h:.138,open:.76,low:.8,tilt:.13,skin,melt:true,lid:0xf0a588,iris:0x869a72,size:.09,px:-.012,lash:.015,wing:.045}));head.userData.eyes.at(-1).position.z-=.024
-    arch(head,face,s,{col:0x9a5426,from:[.085,.2],peak:[.215,.262],to:[.345,.196],thick:.03,depth:.022})
-    blush(head,face,s,0xff6f76,{x:.315,y:-.155,w:.13,h:.1,power:.5})
+    hoop(head,gold,.42*s,-.21,.0,.042,.015).rotation.y=s*.6
+    const look=eye(head,face,s,{...gaze,skin,melt:true,lid:0xe8967c,iris:0x946638,size:.083,px:-.006,lash:.0125,wing:.03});look.position.z-=.02;lashes(look,s);head.userData.eyes.push(look)
+    // Брови русые, почти прямые: мягкое начало, невысокий изгиб, тонкий хвост.
+    arch(head,face,s,{col:0x85593a,from:[.088,.15],peak:[.268,.19],to:[.368,.14],thick:.0235,depth:.012})
+    blush(head,face,s,0xf0686a,{x:.29,y:-.15,w:.15,h:.115,power:.5})
   }
-  nose(head,face,skin,{top:-.03,end:-.165,tip:.082,wide:.05,bridge:.01,round:.052,lift:.02})
-  // Полные губы, широкая улыбка и брекеты.
-  const grin=mouth(head,face,{y:-.265,w:.178,curve:.085,gap:.092,teeth:.056,upper:.024,lower:.036,bow:.01,lips:0xe0686f,braces:steel,puff:.024})
-  yell(head,face,{y:-.285,w:.13,h:.125,lips:0xe0686f,braces:steel})
+  snout(head,face)
+  // Полные губы: в покое сомкнуты в лёгкой улыбке, в ударе и в победе видны брекеты.
+  const lips=0xd0686c
+  const smile=moods(head,mouth(head,face,{y:-.33,w:.146,curve:.036,upper:.038,lower:.055,bow:.013,lips,line:0x8a3d44,puff:.028}),
+    mouth(head,face,{y:-.312,w:.15,curve:.062,gap:.072,teeth:.05,upper:.026,lower:.04,bow:.01,lips,braces:steel,puff:.025}))
+  yell(head,face,{y:-.335,w:.112,h:.108,lips,braces:steel})
   hair(head)
-  return grin
+  return smile
 }
 // Волосы крупными мягкими локонами. Каждый локон: лента с двумя бороздками, от корня к круглому кончику, цвет темнее в бороздках.
 const threads=(()=>{const rand=dice(12),map=texture((c,w,h)=>{
@@ -107,6 +151,15 @@ function curls(){
         }
       }
     },
+    // Гладкий зачёс одним полотном: point(u,v), u поперёк прядей, v от корней к узлу. shade(u,v) — светлота бороздок.
+    sheet(point,colors,shade,n=84,rows=22,fine=9){
+      const first=verts.length/3,list=colors.map(x=>new T.Color(x))
+      for(let j=0;j<=rows;j++)for(let q=0;q<=n;q++){
+        const u=q/n,v=j/rows,x=v*(list.length-1),k=Math.min(list.length-2,Math.floor(x));verts.push(...point(u,v))
+        col.copy(list[k]).lerp(list[k+1],x-k).multiplyScalar(1.12*shade(u,v));shades.push(col.r,col.g,col.b);uvs.push(u*fine,v*1.1)
+        if(j<rows&&q<n){const e0=first+j*(n+1)+q,e1=e0+n+1;index.push(e0,e0+1,e1,e0+1,e1+1,e1)}
+      }
+    },
     build(root){
       const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setAttribute('color',new T.Float32BufferAttribute(shades,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));geo.setIndex(index);geo.computeVertexNormals()
       const obj=mesh(root,geo,silk,0,0,0);obj.userData.soft=true;return obj // концы качаются, см. enliven в fighters.js
@@ -114,31 +167,43 @@ function curls(){
   }
 }
 function hair(head){
-  const under=mane(),m=curls(),part=.13,all=[roots,ginger,honey],light=[ginger,honey,sunny],deep=[roots,roots,ginger]
+  const under=mane(),m=curls(),all=[roots,brown,ginger,honey],light=[brown,ginger,honey,sunny],deep=[roots,roots,brown,ginger]
+  // Линия волос: высокий круглый лоб, у висков волосы спускаются к скулам.
+  const edge=a=>.8+1.4*(1-Math.max(0,Math.cos(a)))**1.25
   under.cap((u,v)=>{
-    const a=(u-.5)*2*pi,c=Math.cos(a),front=Math.max(0,c)
-    const end=2.2-1.28*front**.7+.06*Math.sin(a)*front-.2*Math.exp(-((((a>pi?a-2*pi:a)-.2)/.42)**2)),t=(1-v)*end,r=Math.sin(t)**.8
-    return [.525*r*Math.sin(a),.04+.6*Math.cos(t),-.04+.52*r*c]
-  },[0xb3571f,ginger]).build(head)
-  // Боковые локоны: от пробора через лоб за щёку и волной вниз, концы завиты наружу.
+    const a=(u-.5)*2*pi,t=(1-v)*Math.min(2.2,edge(a)),r=Math.sin(t)**.8
+    return [.475*r*Math.sin(a),.04+.6*Math.cos(t),-.035+.51*r*Math.cos(a)]
+  },[brown,roots]).build(head)
+  // Верх зачёсан от лба назад с объёмом и собран на затылке.
+  const knot=[0,.36,-.56]
+  const wide=1.62,paths=Array.from({length:43},(_,j)=>{
+    const a=(j/21-1)*wide,t=Math.min(1.75,edge(a))-.015,r=Math.sin(t)**.8,k=Math.max(0,Math.cos(a)),q=Math.sin(a),x=.47*r*q,y=.04+.595*Math.cos(t),z=-.035+.505*r*Math.cos(a)
+    return new T.CatmullRomCurve3([[x,y,z],[x*1.03,y+.02+.055*k,z-.03-.005*k],[q*.535,.09+.59*k**.8,.03+.22*k],[q*.55,.14+.555*k**.8,-.19+.05*k],[q*.4,.28+.29*k,-.45],[knot[0]+q*.08,knot[1]-.03+.08*k,knot[2]]].map(p=>new T.Vector3(...p)))
+  })
+  const comb=u=>.5+.5*Math.cos(u*2*pi*8.5+1.3*Math.sin(u*9)),p0=new T.Vector3(),p1=new T.Vector3()
+  m.sheet((u,v)=>{
+    const x=u*42,k=Math.min(41,Math.floor(x));paths[k].getPoint(v,p0);paths[k+1].getPoint(v,p1);p0.lerp(p1,x-k)
+    const side=Math.abs(u*2-1),lift=.02*comb(u)*smooth(v*5)*(1-smooth((v-.8)/.2))-.06*smooth((side-.93)/.07),l=Math.hypot(p0.x,p0.y-.05,p0.z+.08)
+    return [p0.x*(1+lift/l),.05+(p0.y-.05)*(1+lift/l),-.08+(p0.z+.08)*(1+lift/l)]
+  },[roots,brown,brown,roots],(u,v)=>.74+.32*comb(u))
+  ball(head,paint(0x3a2417,.7,0),knot[0],knot[1]-.005,knot[2]+.0,.075,.055,.055)
+  // Хвостик из собранных прядей лежит поверх распущенных волос.
+  for(const [x,l,k] of [[-.13,.0,1],[.02,.07,1.15],[.16,-.03,1]])m.lock({points:[[x*.2,knot[1],knot[2]-.01],[x*.5,.3,-.66],[x,.1,-.7],[x*1.3,-.14,-.67],[x*1.5,-.36-l,-.68],[x*1.9,-.5-l,-.74]],r:.105*k,colors:all,rings:30,curl:.03,phase:x*9,tip:.5})
+  // Распущенные длинные волны: от виска за скулу, вперёд на плечи, концы завиты наружу.
   for(const s of [-1,1])for(let j=0;j<5;j++){
-    const t=j/4,low=[-.02,.1,.0,.12,.04][j]*(s<0?1:.8),w=s<0?0:.03
+    const t=j/4,low=[.03,.12,-.02,.1,.02][j]*(s<0?1:.75)
     m.lock({points:[
-      [part+s*.02,.6-.02*t,.16-.32*t],[part+s*.17,.645-.03*t,.32-.44*t],[s*(.42+.04*t)+w,.47,.32-.42*t],[s*(.545+.02*t),.17,.2-.34*t],
-      [s*(.54+.04*t),-.1,.18-.3*t],[s*(.6+.02*t),-.32-low*.5,.2-.33*t],[s*(.56+.02*t),-.5-low,.25-.36*t],[s*(.61+.02*t),-.66-low,.29-.38*t],[s*(.7+.02*t),-.72-low,.3-.38*t],[s*(.78+.02*t),-.7-low,.29-.37*t]
-    ],r:.155-.02*(j%2),colors:j===1||j===4?light:j===3?deep:all,rings:40,phase:j*1.1+(s>0?.8:0),tip:.62})
+      [s*.34,.24+.12*t,.05-.24*t],[s*(.4+.05*t),.1+.1*t,.12-.29*t],[s*(.45+.04*t),-.03+.04*t,.16-.32*t],[s*(.49+.05*t),-.17,.15-.29*t],
+      [s*(.545+.03*t),-.35-low*.4,.19-.31*t],[s*(.51+.04*t),-.53-low*.7,.26-.36*t],[s*(.56+.03*t),-.69-low,.3-.39*t],[s*(.64+.03*t),-.77-low,.31-.39*t],[s*(.72+.03*t),-.77-low,.3-.38*t]
+    ],r:.135-.018*(j%2),colors:j===0||j===3?light:all,rings:40,phase:j*1.1+(s>0?.8:0),tip:.6})
   }
-  // Чёлка на пробор: две крупные пряди обрамляют лицо, лоб открыт.
-  for(const [s,x] of [[-1,0],[1,.02]])m.lock({points:[
-    [part+s*.02,.6,.2],[part+s*.14,.63,.4],[s*.36+.03,.48,.42],[s*.5+x,.22,.33],[s*.51,-.05,.3],[s*.56,-.26,.31],[s*.51,-.43,.37],[s*.54,-.55,.41],[s*.61,-.61,.42],[s*.68,-.6,.41]
-  ],r:.092,colors:light,rings:36,root:.6,curl:.02,phase:s,tip:.6})
-  // Макушка: пряди перекрывают пробор и чуть приподняты.
-  for(const [x,z,k] of [[.07,.24,1],[-.12,.16,.9]])m.lock({points:[[part+x*.6,.6,z],[part+x-.06,.69,z-.14],[x,.7,-.12],[x*1.4,.62,-.36],[x*1.8,.36,-.53]],r:.15*k,flat:.42,colors:all,rings:20,curl:0,tip:.7})
+  // Тонкая волнистая прядь у щеки, как на фото.
+  for(const s of [-1,1])m.lock({points:[[s*.33,.22,.1],[s*.39,.1,.17],[s*.44,-.03,.215],[s*.47,-.2,.25],[s*.5,-.36,.31],[s*.46,-.5,.38],[s*.5,-.63,.42],[s*.57,-.7,.42]],r:.055,colors:light,rings:34,root:.5,curl:.02,phase:s,tip:.5})
   // Затылок тремя ярусами: верхние пряди короче, волны вразнобой, концы сходятся дугой.
   for(let layer=0;layer<3;layer++)for(let j=0;j<6;j++){
     const a=pi*(.62+.76*(j+.5*(layer%2))/5.5),x=Math.sin(a),z=Math.cos(a),k=[.88,.97,1.04][layer],end=[0,.1,.34][layer],low=[-.04,.07,.01,.1,.03,-.02][(j+layer*2)%6]+.08*Math.cos((j-2.5)*.6)
-    m.lock({points:[[.06+.14*x,.62,-.06+.16*z],[.44*x*k,.5,.44*z*k-.05],[.56*x*k,.17,.53*z*k-.05],[.56*x*k,-.1+end*.3,.52*z*k-.05],[.61*x*k,-.32+end*.5-low*.5,.55*z*k-.04],[.56*x*k,-.5+end*.8-low,.51*z*k-.03],[.575*x*k,-.68+end-low,.53*z*k-.03],[.62*x*k,-.79+end-low,.57*z*k-.03],[.7*x*k,-.84+end-low,.64*z*k-.03]],
-      r:.185-.025*(j%2),colors:[deep,all,j%2?light:all][layer],rings:36,curl:.055,phase:j*1.7+layer*2.3,tip:.5})
+    m.lock({points:[[.3*x,.5,.32*z-.05],[.42*x*k,.4,.44*z*k-.05],[.5*x*k,.14,.52*z*k-.05],[.51*x*k,-.1+end*.3,.52*z*k-.05],[.57*x*k,-.32+end*.5-low*.5,.55*z*k-.04],[.54*x*k,-.5+end*.8-low,.51*z*k-.03],[.56*x*k,-.68+end-low,.53*z*k-.03],[.61*x*k,-.79+end-low,.57*z*k-.03],[.69*x*k,-.84+end-low,.64*z*k-.03]],
+      r:.175-.025*(j%2),colors:[deep,all,j%2?light:all][layer],rings:36,curl:.055,phase:j*1.7+layer*2.3,tip:.5})
   }
   m.build(head)
 }
