@@ -7,6 +7,7 @@ export function play(Pult, view, rnd = Math.random) {
   const pick = list => list[Math.floor(rnd() * list.length)], shuffled = list => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const seats = Pult.players.map(player => ({ id: player.id, player, gone: false })), rounds = ROUNDS(seats.length);
   let spy = null, place = null; // тайна раунда
+  let agreed = Infinity; // когда начать голосование раньше времени: until не трогаем, иначе диктор успеет крикнуть, что время кончается
 
   /* ---------- что загадано на всю партию ---------- */
   // Места, которые уже были сегодня, стараемся не повторять. Краски у каждого раунда свои.
@@ -31,10 +32,9 @@ export function play(Pult, view, rnd = Math.random) {
   function deal() {
     spy = pick(game.alive).id; Pult.storage.set('recent', [...recent.filter(id => id !== place), place].slice(-Math.floor(IDS.length / 2))); recent.push(place);
     game.alive.forEach((s, i) => game.hands.set(s.id, { throwAt: game.now + TIME.dealStart + i * TIME.dealStep, thrown: false, dealt: false, open: false, seen: false, given: false }));
-    to('deal', TIME.dealStart + game.alive.length * TIME.dealStep + TIME.fly + TIME.dealEnd);
+    to('deal', Math.max(game.round === 1 ? TIME.dealFirst : 0, TIME.dealStart + game.alive.length * TIME.dealStep + TIME.fly + TIME.dealEnd));
   }
-  const starter = () => pick(game.alive.some(s => !s.player.bot) ? game.alive.filter(s => !s.player.bot) : game.alive).id; // бот вопросов не задаёт
-  function talk() { game.first = starter(); to('talk', TIME.talk(game.alive.length)); }
+  function talk() { agreed = Infinity; game.first = pick(game.alive).id; to('talk', TIME.talk(game.alive.length)); }
   function vote() { for (const h of game.hands.values()) h.open = false; to('vote', TIME.vote); }
   // Карты уезжают из телефонов обратно на стол: каждый смахивает свою, а кто не успел, у того она уезжает сама
   function give(how) { for (const h of game.hands.values()) h.open = false; game.how = how; to('give', TIME.give); }
@@ -98,7 +98,7 @@ export function play(Pult, view, rnd = Math.random) {
     if (phase === 'vote') game.until = Math.max(game.until, game.now + 8); // кто голосовал за ушедшего, выбирает ещё раз
     if (s.id === spy && !['verdict', 'finale'].includes(phase)) { game.how = 'fled'; return verdict(); }
     if (phase === 'give') { game.hands.delete(s.id); if (game.alive.every(o => hand(o.id)?.given ?? true)) game.until = Math.min(game.until, game.now + TIME.land); }
-    if (game.first === s.id && phase === 'talk') game.first = starter();
+    if (game.first === s.id && phase === 'talk') game.first = pick(game.alive).id;
   });
 
   /* ---------- время ---------- */
@@ -106,9 +106,9 @@ export function play(Pult, view, rnd = Math.random) {
     const { phase, now } = game, all = game.alive;
     if (phase === 'deal') for (const [id, h] of game.hands) { if (!h.thrown && now >= h.throwAt) { h.thrown = true; tell('throw', { id }); } if (!h.dealt && now >= h.throwAt + TIME.fly) { h.dealt = true; tell('dealt', { id }); } }
     if (phase === 'look' && all.every(s => hand(s.id)?.seen && !hand(s.id).open)) game.until = Math.min(game.until, now + .5);
-    if (phase === 'talk' && game.calls.size >= game.need) game.until = Math.min(game.until, now + .4);
+    if (phase === 'talk' && game.calls.size >= game.need) agreed = Math.min(agreed, now + .4);
     if (phase === 'vote' && all.every(s => game.votes.has(s.id))) game.until = Math.min(game.until, now + TIME.sure);
-    if (now >= game.until) next[phase]?.();
+    if (now >= game.until || phase === 'talk' && now >= agreed) next[phase]?.();
   }
 
   /* ---------- телефоны ---------- */
