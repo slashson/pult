@@ -1,6 +1,6 @@
 // Партия: кто ведущий, чей ход, сколько баллов. Ни картинки, ни звука здесь нет, поэтому её проверяет match.mjs без браузера.
 // Каждый шаг партии это функция (pick, buzz, answer…). Шаг можно начать заново в любой момент: так игра переживает уход человека и смену ведущего.
-import { BET_FIRST, FINAL_THEMES, HIDDEN, IDLE, LENGTHS, MIN, MODS, SEATS, STEP, TIME, money } from './rules.js';
+import { BET_FIRST, FINAL_THEMES, HIDDEN, IDLE, LENGTHS, LUCK, MIN, MODS, SEATS, SIDES, STEP, TIME, WHEEL, money, pays, sideOf } from './rules.js';
 import { FINAL, WAVES } from './questions.js';
 
 export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES, final = FINAL } = {}) {
@@ -48,11 +48,16 @@ export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES,
 
   /* ---------- волна ---------- */
   function startWave(wave) {
-    const { themes, asks } = S.size, used = Pult.storage.get('used', {}); S.wave = wave;
+    const { themes, asks } = S.size, used = Pult.storage.get('used', {}), luck = LUCK.waves[wave]; S.wave = wave;
     // Берём темы, которые выпадали реже, а внутри темы оставляем порядок от лёгкого к трудному
-    const list = shuffle(waves[wave]).sort((a, b) => (used[a[0]] ?? 0) - (used[b[0]] ?? 0)).slice(0, themes); for (const [name] of list) used[name] = (used[name] ?? 0) + 1; Pult.storage.set('used', used);
-    S.themes = shuffle(list).map(([name, ...all]) => ({ name, cells: shuffle(all.map((_, i) => i)).slice(0, asks).sort((a, b) => a - b).map((i, c) => ({ price: STEP[wave] * (c + 1), ask: all[i][0], answer: all[i][1], mod: null, done: false })) }));
-    const cells = shuffle(S.themes.flatMap(t => t.cells)); let bag = [];
+    const list = shuffle(waves[wave]).sort((a, b) => (used[a[0]] ?? 0) - (used[b[0]] ?? 0)).slice(0, themes - !!luck); for (const [name] of list) used[name] = (used[name] ?? 0) + 1; Pult.storage.set('used', used);
+    S.themes = list.map(([name, ...all]) => {
+      const time = typeof all[0] === 'number' ? all.shift() : 0; // перед вопросами может стоять, сколько секунд дать на ответ
+      return { name, cells: shuffle(all.map((_, i) => i)).slice(0, asks).sort((a, b) => a - b).map((i, c) => { const [ask, answer, pic = '', shot = ''] = all[i]; return { price: STEP[wave] * (c + 1), ask, answer, pic, shot, time, mod: null, done: false }; }) };
+    });
+    // «Лудка» занимает место одной из тем, клеток в ней столько же, сколько в самой длинной. Модификаторов под ней нет: там и так решает случай
+    if (luck) S.themes.push({ name: LUCK.name, luck: true, cells: Array.from({ length: Math.max(...S.themes.map(t => t.cells.length)) }, (_, c) => ({ price: STEP[wave] * (c + 1), ask: LUCK.ask, answer: 'Решает рулетка', mod: null, done: false })) });
+    S.themes = shuffle(S.themes); const cells = shuffle(S.themes.filter(t => !t.luck).flatMap(t => t.cells)); let bag = [];
     for (const one of cells.slice(0, Math.round(cells.length * HIDDEN[wave]))) { if (!bag.length) bag = shuffle(Object.keys(MODS)); one.mod = bag.pop(); }
     S.at = [0, 0]; event({ type: 'board' }); intro();
   }
@@ -73,12 +78,13 @@ export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES,
     const side = ([a, b]) => dr ? Math.abs(b - c) : Math.abs(a - r), along = ([a, b]) => Math.abs(dr ? a - r : b - c), next = ahead.sort((a, b) => side(a) * 3 + along(a) - side(b) * 3 - along(b))[0];
     if (!next) return event({ type: 'edge' }); S.at = next; event({ type: 'move' });
   }
+  // Ход по кругу: так в финале убирают темы
   function nextTurn() { const list = S.seats, i = list.findIndex(p => p.id === S.turn); for (let k = 1; k <= list.length; k++) { const p = list[(i + k) % list.length]; if (find(p.id)) { S.turn = p.id; return; } } }
 
   /* ---------- модификаторы ---------- */
   function choose() {
-    const c = cell(); c.done = true; S.q = { theme: S.themes[S.at[0]].name, ask: c.ask, answer: c.answer, price: c.price, only: null, locked: [], safe: false, thief: false, straight: null };
-    S.mod = c.mod && fit(c.mod); event({ type: 'open', at: [...S.at], mod: S.mod }); if (S.mod) reveal(); else ask();
+    const c = cell(), { name, luck } = S.themes[S.at[0]]; c.done = true; S.q = { theme: name, ask: c.ask, answer: c.answer, pic: c.pic, shot: c.shot, time: c.time || TIME.answer, task: !c.answer, price: c.price, only: null, locked: [], safe: false, thief: false, straight: null, luck: !!luck, bets: new Map(), full: false, pocket: null, side: null };
+    S.mod = c.mod && fit(c.mod); event({ type: 'open', at: [...S.at], mod: S.mod, luck: !!luck }); if (luck) wheel(); else if (S.mod) reveal(); else ask();
   }
   // Модификатор, который сейчас ничего не изменит, заменяем двойной ценой
   function fit(mod) {
@@ -107,6 +113,19 @@ export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES,
     S.note = note; event({ type: 'effect', mod: S.mod, id }); go('effect', TIME.effect, ask, ask); // ask: сделанное второй раз не делаем
   }
 
+  /* ---------- «Лудка»: ставят все сразу и втайне, решает колесо ---------- */
+  const stakes = () => [...S.q.bets].filter(([id]) => here().some(p => p.id === id)), ready = () => here().every(p => S.q.bets.has(p.id)); // stakes: в том порядке, в котором нажимали
+  function wheel() { if (stakes().length && ready()) return spin(); S.q.full = false; go('wheel', TIME.wheel, () => { if (!stakes().length) S.idle++; spin(); }, wheel); }
+  function stake(id, side) { S.q.bets.set(id, side); vibrate(id, 120); event({ type: 'bet', id }); if (ready()) full(); }
+  // Поставили все: миг, чтобы увидеть, кто где, и шарик летит. К этому времени колесо уже точно стоит на месте
+  function full() { S.q.full = true; S.left = Math.min(S.left, Math.max(.8, 2 - S.total + S.left)); }
+  function spin() { if (!stakes().length) return truth(null); S.q.pocket ??= Math.floor(rnd() * WHEEL.length); go('spin', TIME.spin, land, spin); }
+  function land() {
+    const q = S.q, side = q.side = sideOf(q.pocket), list = stakes(), won = list.filter(([, s]) => s === side).map(([id]) => id), lost = list.filter(([, s]) => s !== side).map(([id]) => id);
+    q.answer = q.pocket ? `${SIDES[side].name}, ${WHEEL[q.pocket]}` : SIDES[side].name; for (const id of won) { change(id, pays(side, q.price)); vibrate(id, [60, 40, 60, 40, 160]); } for (const id of lost) { change(id, -q.price); vibrate(id, 400); }
+    event({ type: 'luck', side, won, lost }); truth(won[0] ?? null); // угадали несколько: дальше выбирает тот, кто нажал раньше
+  }
+
   /* ---------- вопрос ---------- */
   const can = id => !!find(id) && !!S.q && !S.q.locked.includes(id) && (!S.q.only || S.q.only.includes(id));
   function ask() { event({ type: 'ask' }); const only = S.q.straight; if (only && can(only)) { S.answerer = only; return answer(); } S.q.straight = null; buzz(TIME.buzz); }
@@ -114,7 +133,7 @@ export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES,
     S.answerer = null; if (!here().some(p => can(p.id))) return truth(null);
     go('buzz', typeof time === 'number' ? time : TIME.again, () => { S.idle++; truth(null); }, () => buzz());
   }
-  function answer() { if (!find(S.answerer)) return buzz(); vibrate(S.answerer, 200); go('answer', TIME.answer + TIME.judge, () => { S.q.locked.push(S.answerer); S.undo = null; buzz(); }, answer); }
+  function answer() { if (!find(S.answerer)) return buzz(); vibrate(S.answerer, 200); go('answer', S.q.time + TIME.judge, () => { S.q.locked.push(S.answerer); S.undo = null; buzz(); }, answer); }
   function judge(right) {
     const id = S.answerer, q = S.q, sum = q.price, list = [];
     if (right) { list.push([id, sum]); const top = order().find(p => p.id !== id); if (q.thief && top) list.push([top.id, -sum]); } else { q.locked.push(id); if (!q.safe) list.push([id, -sum]); }
@@ -122,8 +141,12 @@ export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES,
     S.undo = { id, list }; S.last = { id, right, d: list.find(([who]) => who === id)?.[1] ?? 0 }; vibrate(id, right ? [60, 40, 60, 40, 160] : 400); event({ type: right ? 'right' : 'wrong', id });
     if (right) truth(id); else buzz();
   }
-  function truth(id) { S.winner = id; S.answerer = null; go('reveal', TIME.reveal, close, () => truth(id)); if (!id) event({ type: 'nobody' }); }
-  function close() { nextTurn(); if (S.idle >= IDLE) { save(); return finish('Партия сохранена'); } pick(); }
+  function truth(id) { S.winner = id; S.answerer = null; const { shot } = S.q; go('reveal', shot ? shot.endsWith('.mp4') ? TIME.film : TIME.show : TIME.reveal, close, () => truth(id)); if (!id && !S.q.side) event({ type: 'nobody' }); }
+  // Следующий вопрос выбирает тот, кто ответил верно или угадал на рулетке. Верного ответа не было или ответивший уже не играет: тот же, кто выбирал этот
+  const chooser = () => here().find(p => p.id === S.winner) ?? here().find(p => p.id === S.turn);
+  // Его имя видно сразу, пока на экране ответ. Если дальше финал или партия закрывается, называть некого
+  const nextUp = () => S.phase === 'reveal' && S.idle < IDLE && (S.wave < 2 || open().length) ? chooser() : undefined;
+  function close() { S.turn = chooser()?.id ?? null; if (S.idle >= IDLE) { save(); return finish('Партия сохранена'); } pick(); }
   function takeBack() {
     const { id, list } = S.undo; for (const [who, d] of list) change(who, -d); S.undo = null; S.last = null;
     if (S.final) { S.final.i = S.final.queue.indexOf(id); return verdict(); }
@@ -185,7 +208,7 @@ export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES,
     const d = { up: 100, down: -100, plus: 1000, minus: -1000, sign: -2 * score(p.id) }[act]; if (d) { change(p.id, d); vibrate(S.host, 25); event({ type: 'edited' }); }
     if (act === 'tap') { S.edit = null; if (!S.final) save(); }
   }
-  const canEdit = () => !['host', 'length', 'win'].includes(S.phase);
+  const canEdit = () => !['host', 'length', 'spin', 'win'].includes(S.phase);
 
   function command(act) { // всё, что делает ведущий
     if (S.edit) return edit(act);
@@ -197,7 +220,7 @@ export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES,
     if (phase === 'answer' && (act === 'right' || act === 'left')) return judge(act === 'right');
     if (phase === 'verdict' && (act === 'right' || act === 'left')) return settle(act === 'right');
     if (phase === 'buzz' && act === 'up') return truth(null);
-    if (act === 'tap' && ['intro', 'mod', 'effect', 'reveal', 'result', 'last', 'truth'].includes(phase)) return end();
+    if (act === 'tap' && ['intro', 'mod', 'effect', 'wheel', 'reveal', 'result', 'last', 'truth'].includes(phase)) return end();
   }
 
   /* ---------- события пульта ---------- */
@@ -220,19 +243,22 @@ export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES,
     if (S.phase === 'pick') choose(); else if (S.phase === 'strike') remove(); else if (S.phase === 'target') effect(S.targets[S.aim]);
   });
   Pult.on('answer', ({ player, value }) => { if (!live()) return; S.idle = 0; if (S.phase !== 'write' || !S.final.queue.includes(player.id) || S.final.answers.has(player.id)) return; S.final.answers.set(player.id, String(value).trim()); event({ type: 'bet', id: player.id }); if (inFinal().every(id => S.final.answers.has(id))) startVerdicts(); });
-  Pult.on('message', ({ player, data }) => { if (!live() || player.id !== S.host || data?.n !== S.n && !(S.edit && data?.act)) return; S.idle = 0; command(String(data.act)); });
+  Pult.on('message', ({ player, data }) => {
+    if (!live() || !data?.act) return; const { id } = player, act = String(data.act); if (id === S.host) { if (data.n !== S.n && !S.edit) return; S.idle = 0; return command(act); }
+    if (busy(player) || data.n !== S.n || S.phase !== 'wheel') return; if (Object.hasOwn(SIDES, act) && !S.q.bets.has(id) && S.seats.some(p => p.id === id)) stake(id, act);
+  });
   Pult.on('join', ({ player }) => { if (S.host && player.id !== S.host) sit(player); });
   Pult.on('leave', ({ player }) => {
     if (!live()) return; const { id } = player;
     if (Pult.players.length < MIN) return finish(S.themes.length ? 'Партия сохранена' : undefined);
     if (id === S.host) { S.edit = null; return chooseHost(); }
-    if (S.phase === 'host') return; if (S.phase === 'target' && S.targets.includes(id)) return target();
+    if (S.phase === 'host') return; if (S.phase === 'target' && S.targets.includes(id)) return target(); if (S.phase === 'wheel') return void (stakes().length && ready() && full());
     if ([S.turn, S.answerer].includes(id) && ['pick', 'strike', 'target', 'answer', 'verdict'].includes(S.phase) || ['buzz', 'bet', 'write'].includes(S.phase) && (S.phase !== 'buzz' || !here().some(p => can(p.id)))) { if (S.phase === 'answer') S.q.locked.push(id); again(); }
   });
 
   /* ---------- пульты: каждый кадр из состояния ---------- */
   function hostPage() {
-    const q = S.q, F = S.final, who = find(S.answerer), page = (head, more = {}) => ({ n: S.n, head, ...more }), btns = canEdit() ? [{ act: 'edit', label: 'Баллы' }] : [], turn = find(S.turn), full = q && { ask: q.ask, answer: q.answer };
+    const q = S.q, F = S.final, who = find(S.answerer), page = (head, more = {}) => ({ n: S.n, head, ...more }), btns = canEdit() ? [{ act: 'edit', label: 'Баллы' }] : [], turn = find(S.turn), full = q && { ask: q.ask, answer: q.answer, ...(q.task && { note: 'Засчитать или нет, решаешь ты' }) }; // у задания верного ответа нет
     if (S.edit) { const p = here()[S.edit.i] ?? here()[0]; return page('Правка баллов', { big: p ? `${p.name}: ${money(score(p.id))}` : '', dirs: { left: 'Игрок', right: 'Игрок', up: '+100', down: '−100' }, tap: 'Касание: готово', btns: [{ act: 'minus', label: '−1000' }, { act: 'sign', label: '±' }, { act: 'plus', label: '+1000' }] }); }
     const undo = S.undo ? [{ act: 'undo', label: 'Передумать' }] : [], next = 'Касание: дальше';
     switch (S.phase) {
@@ -240,9 +266,11 @@ export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES,
       case 'pick': return page(`Выбирает ${turn?.name ?? ''}`, { note: 'Ответ на вопрос увидишь только ты', btns: [...btns, { act: 'wave', label: S.sure ? 'Точно?' : S.wave < 2 ? 'След. волна' : 'В финал' }] });
       case 'target': return page(MODS[S.mod].name, { note: `${MODS[S.mod].need} Решает ${turn?.name ?? ''}`, btns });
       case 'mod': case 'effect': return page(MODS[S.mod].name, { note: MODS[S.mod].text, tap: next, btns });
-      case 'buzz': return page('Прочитай вслух', { ...full, dirs: { up: 'Никто не знает' }, btns: [...undo, ...btns] });
+      case 'buzz': return page('Прочитай вслух', { ...full, dirs: { up: q.task ? 'Никто не хочет' : 'Никто не знает' }, btns: [...undo, ...btns] });
       case 'answer': return page(`Отвечает ${who?.name ?? ''}`, { ...full, dirs: { left: 'Неверно', right: 'Верно' }, btns });
-      case 'reveal': return page(S.last?.right ? 'Верно!' : 'Никто не ответил', { ...full, tap: next, btns: [...undo, ...btns] });
+      case 'wheel': return page(`${q.theme}: ${money(q.price)}`, { note: `Ставят все, ты крутишь колесо. Поставили: ${stakes().length} из ${here().length}`, tap: stakes().length ? 'Касание: крутить' : 'Касание: никто не ставит', btns });
+      case 'spin': return page('Колесо крутится', { note: 'Смотри на большой экран' });
+      case 'reveal': return page(q.luck ? q.side ? S.winner ? 'Есть угадавшие' : 'Никто не угадал' : 'Никто не поставил' : S.last?.right ? q.task ? 'Засчитано!' : 'Верно!' : q.task ? 'Никто не взялся' : 'Никто не ответил', { ask: q.ask, answer: q.answer, tap: next, btns: [...undo, ...btns] });
       case 'strike': return page(`Вычёркивает ${turn?.name ?? ''}`, { note: 'Останется одна тема', btns });
       case 'bet': return page('Все ставят', { note: `Тема: ${F.theme.name}`, btns });
       case 'write': return page('Прочитай вслух', { ask: F.theme.text, answer: F.theme.answer, btns });
@@ -250,6 +278,13 @@ export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES,
       case 'result': return page(S.last?.right ? 'Верно' : 'Неверно', { answer: F.theme.answer, tap: next, btns: [...undo, ...btns] });
       default: return page('Ты ведущий', { note: 'Смотри на большой экран', tap: ['intro', 'last', 'truth'].includes(S.phase) ? next : '', btns });
     }
+  }
+  // Стол «Лудки»: один и тот же экран от ставки до итога, меняются только слова и подсветка
+  function table(p) {
+    const { price, bets, side } = S.q, mine = bets.get(p.id) ?? null, page = (head, note) => ({ n: S.n, head, note, mine, side, open: S.phase === 'wheel' && !mine, bets: Object.fromEntries(Object.entries(SIDES).map(([id, { name }]) => [id, [name, `+${money(pays(id, price))}`]])) });
+    if (S.phase === 'wheel') return mine ? page(`Ты ${SIDES[mine].on}`, S.q.full ? 'Смотри на экран' : 'Ждём остальных') : page(`Ставка: ${money(price)}`, `Не угадаешь: минус ${money(price)}`);
+    if (S.phase === 'spin') return page(mine ? `Ты ${SIDES[mine].on}` : 'Без ставки', 'Смотри на экран');
+    return page(!mine ? 'Без ставки' : mine === side ? `Есть! +${money(pays(side, price))}` : `Мимо: −${money(price)}`, nextUp()?.id === p.id ? 'Дальше выбираешь ты' : 'Смотри на экран');
   }
   function pad(p) {
     const key = `${S.phase}-${S.n}`, still = !!S.edit, turn = find(S.turn), wait = (title, text) => ({ type: 'buttons', key: 'wait', title, text, enabled: false, buttons: [{ id: 'buzz', label: 'Отвечаю!' }] }), look = (title, text) => ({ type: 'notice', title, text });
@@ -259,8 +294,9 @@ export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES,
     if (S.phase === 'pick' && mine) return { type: 'touch', key, enabled: !still, icon: 'swipe', title: 'Твой ход', text: 'Свайпами веди рамку на экране, коснись, чтобы открыть' };
     if (S.phase === 'strike' && mine) return { type: 'touch', key, enabled: !still, icon: 'close', title: 'Вычеркни тему', text: 'Свайпами веди рамку на экране, коснись, чтобы убрать' };
     if (S.phase === 'target' && mine) return { type: 'touch', key, enabled: !still, icon: 'players', title: MODS[S.mod].need, text: 'Свайп влево или вправо, потом касание' };
-    if (S.phase === 'buzz') { const on = can(p.id); return { type: 'buttons', key, title: on ? 'Знаешь? Жми!' : S.q.locked.includes(p.id) ? 'Уже была попытка' : 'Этот вопрос не твой', enabled: on && !still, buttons: [{ id: 'buzz', label: 'Отвечаю!' }] }; }
+    if (S.phase === 'buzz') { const on = can(p.id); return { type: 'buttons', key, title: on ? S.q.task ? 'Сможешь? Жми!' : 'Знаешь? Жми!' : S.q.locked.includes(p.id) ? 'Уже была попытка' : 'Этот вопрос не твой', enabled: on && !still, buttons: [{ id: 'buzz', label: 'Отвечаю!' }] }; }
     if (S.phase === 'answer' && S.answerer === p.id) return look('Говори ответ вслух', 'Ведущий слушает');
+    if (S.q?.luck && ['wheel', 'spin', 'reveal'].includes(S.phase)) return { type: 'page', enabled: !still, data: table(p) };
     if (F) {
       const b = F.bets.get(p.id), plays = F.queue.includes(p.id);
       if (S.phase === 'bet' && plays) return b.done ? look(`Ставка: ${money(b.sum)}`, 'Принято. Ждём остальных') : { type: 'touch', key, enabled: !still, icon: 'star', title: `Ставка: ${money(b.sum)}`, text: 'Вверх и вниз много, вбок по 100', buttons: [{ id: 'bet', label: 'Поставить' }, { id: 'all', label: 'Ва-банк!' }] };
@@ -268,7 +304,7 @@ export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES,
       if (['bet', 'write'].includes(S.phase)) return look('В финале нужны баллы', 'Болей за остальных');
       return look(S.phase === 'strike' ? `Вычёркивает ${turn?.name ?? ''}` : 'Смотри на экран');
     }
-    return wait(S.phase === 'pick' ? `Выбирает ${turn?.name ?? ''}` : S.phase === 'answer' ? `Отвечает ${find(S.answerer)?.name ?? ''}` : 'Смотри на экран');
+    return wait(S.phase === 'pick' ? `Выбирает ${turn?.name ?? ''}` : S.phase === 'answer' ? `Отвечает ${find(S.answerer)?.name ?? ''}` : nextUp()?.id === p.id ? 'Дальше выбираешь ты' : 'Смотри на экран');
   }
   const pads = () => { for (const p of Pult.players) p.pad(pad(p)); };
 
@@ -278,5 +314,5 @@ export function play(Pult, { event = () => {}, rnd = Math.random, waves = WAVES,
     if (!S.over) pads();
   }
   go('host', TIME.host, () => setHost(Pult.players[0])); pads();
-  return { S, tick, score, find, here, can, order, say, hosts: () => find(S.host) };
+  return { S, tick, score, find, here, can, order, say, nextUp, hosts: () => find(S.host) };
 }

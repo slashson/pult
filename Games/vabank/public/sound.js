@@ -1,6 +1,7 @@
 // Все звуки синтезируем сами, через микшер «Пульта»
 import { TIME } from './rules.js';
-let hiss, loop, song;
+import { DROP, LAND, ball } from './wheel.js';
+let hiss, loop, song, grit;
 function tone(freq, time = .2, { type = 'sine', to = freq, volume = .18, at = 0 } = {}) {
   const { context: c, sounds } = Pult.audio, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(Math.max(1, to), t + time);
   g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(volume, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + time); o.connect(g).connect(sounds); o.start(t); o.stop(t + time);
@@ -19,9 +20,24 @@ function track(c) {
   return out;
 }
 const TAU = Math.PI * 2;
+// Шарик катится по лаку: секунда шороха без шва. Скоростью и громкостью управляет сам бросок
+function rustle(c) {
+  const n = c.sampleRate, out = c.createBuffer(1, n, n), d = out.getChannelData(0), raw = Float32Array.from({ length: n }, () => Math.random() * 2 - 1); let low = 0, mid = 0, deep = 0;
+  for (let i = -n; i < n; i++) { low += (raw[(i + n) % n] - low) * .3; mid += (low - mid) * .3; deep += (mid - deep) * .05; if (i >= 0) d[i] = (mid - deep) * 1.35 * (1 + .3 * Math.sin(TAU * 31 * i / n) + .2 * Math.sin(TAU * 47 * i / n)); }
+  return out;
+}
 
 export function sounds(game) {
-  const { S } = game; let second = -1;
+  const { S } = game; let second = -1, roll, walls = 0, before = 0, quiet = false;
+  const click = (volume, pitch = 1) => { tone(2300 * pitch, .045, { type: 'triangle', to: 1500 * pitch, volume }); noise(4200 * pitch, 2200, .03, volume * 1.6); };
+  // Колесо «Лудки»: шорох следит за скоростью шарика, а щелчки попадают в те же перегородки, что и на экране
+  function wheel() {
+    const t = S.phase === 'spin' ? S.total - S.left : -1, c = Pult.audio.context, hush = t >= 0 || S.phase === 'reveal' && !!S.q?.shot?.endsWith('.mp4'); if (quiet !== hush) { quiet = hush; song.volume.setTargetAtTime(quiet ? .14 : .32, c.currentTime, .25); } // пока крутится колесо или идёт видео, музыка тише
+    if (t < 0) { roll?.stop(.1); roll = null; return; }
+    const b = ball(t), at = c.currentTime; if (!roll) { roll = Pult.audio.play(grit ??= rustle(c), { volume: 0, loop: true }); noise(700, 2600, .3, .2); before = 0; }
+    roll.volume.setTargetAtTime((1 - b.fall) * Math.min(1, t / .2) * (.06 + b.speed * .011) * (1 + .4 * Math.cos(b.rel)), at, .025); roll.source.playbackRate.setTargetAtTime(.55 + b.speed * .06, at, .04);
+    const past = x => before < x && t >= x; if (past(DROP + .1)) click(.16, .8); if (t > DROP + .45 && b.walls < walls) click(.22, 1 + b.walls * .06); if (past(LAND + .22)) click(.07, .9); if (past(LAND + .5)) click(.035, .85); walls = b.walls; before = t;
+  }
   return {
     event(e) {
       const seat = S.seats.findIndex(p => p.id === e.id);
@@ -35,13 +51,16 @@ export function sounds(game) {
         case 'right': chord([523, 659, 784, 1047], .08); noise(900, 1500, 1.1, .12, .1); break;
         case 'wrong': tone(196, .3, { type: 'sawtooth', to: 150, volume: .13 }); tone(147, .5, { type: 'sawtooth', to: 98, volume: .13, at: .22 }); break;
         case 'nobody': tone(330, .3, { type: 'triangle', to: 262 }); break; case 'bet': tone(988, .09); tone(1319, .25, { at: .07 }); break;
+        case 'turn': noise(600, 2800, .45, .2); break;
+        case 'bang': noise(2400, 90, 1, 1.3); noise(300, 60, .5, 1.2); tone(130, .7, { to: 30, volume: .5 }); for (let i = 0; i < 9; i++) noise(5600 - i * 400, 1900, .05, .22, .16 + i * .075 + Math.random() * .04); break; // удар, а за ним сыплются осколки
         case 'removed': noise(1600, 200, .5, .25); tone(300, .5, { to: 60, volume: .2 }); break; case 'theme': case 'show': chord([440, 554, 659], .1); break;
+        case 'luck': if (e.won.length) { chord(e.side === 'zero' ? [523, 659, 784, 1047, 1319, 1568, 2093] : [523, 659, 784, 1047], .08); noise(900, 1500, e.side === 'zero' ? 2.2 : 1.1, .13, .1); } else { tone(330, .3, { type: 'triangle', to: 247 }); tone(247, .5, { type: 'triangle', to: 165, at: .24 }); } break;
         case 'win': chord([392, 523, 659, 784, 1047, 1319], .13, {}); noise(700, 1400, 2.5, .15, .3); break;
       }
     },
     draw(dt) {
       if (!dt) return; song ??= Pult.audio.play(loop ??= track(Pult.audio.context), { volume: .32, loop: true, music: true });
-      const timed = ['buzz', 'answer', 'bet', 'write'].includes(S.phase) && !S.edit, left = Math.ceil(S.phase === 'answer' ? S.left - TIME.judge : S.left); if (timed && left !== second && left > 0 && left <= 5) tone(left === 1 ? 1200 : 900, .06, { type: 'square', volume: .05 }); second = left;
+      const timed = ['buzz', 'answer', 'wheel', 'bet', 'write'].includes(S.phase) && !S.edit && !S.q?.full, left = Math.ceil(S.phase === 'answer' ? S.left - TIME.judge : S.left); if (timed && left !== second && left > 0 && left <= 5) tone(left === 1 ? 1200 : 900, .06, { type: 'square', volume: .05 }); second = left; wheel();
     },
   };
 }

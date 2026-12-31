@@ -1,4 +1,5 @@
 // Где что стоит, в rem от верха и от середины экрана. Одни и те же числа у надписей и у 3D
+export const FAR = 170;                        // от камеры до сцены
 export const CARD = { w: 150, h: 56 }, MAN = { w: 23.4, gap: 1.2, h: 13.5, bottom: 5.4 }, BOARD = { top: 14, bottom: 30.5, w: 172.8, gap: 1.2 };
 export const cardTop = H => Math.max(13, 13 + (H - 13 - 30 - CARD.h) / 2);
 export const manX = (i, n) => (i - (n - 1) / 2) * (MAN.w + MAN.gap);

@@ -1,13 +1,14 @@
-// 3D-студия в духе закрытого казино: бархат, чёрный лак и золото. Доска из плиток, карточка вопроса, шкатулка с модификатором, фишки игроков и золотая фольга.
+// 3D-студия в духе закрытого казино: бархат, чёрный лак и золото. Доска из плиток, карточка вопроса, шкатулка с модификатором, колесо «Лудки», фишки игроков и золотая фольга.
 // Камера стоит так, что на плоскости z = 0 одна единица мира равна одному rem: надписи HTML ложатся точно на фигуры.
 import * as T from './lib/three.js';
 import { RoundedBoxGeometry } from './lib/RoundedBoxGeometry.js';
-import { CARD, MAN, boardCells, cardTop, finalCells, manX } from './layout.js';
+import { CARD, FAR, MAN, boardCells, cardTop, finalCells, manX } from './layout.js';
 import { money } from './rules.js';
 import { pipeline } from './post.js';
+import { roulette } from './roulette.js';
 
-const FAR = 170, TAU = Math.PI * 2, ease = (dt, t) => 1 - Math.exp(-dt / t), LOOK = [0x0c7a52, 0x2247c4, 0xa80f30, 0xa8701c], GOLD = 0xd9a441, FOIL = [[2.2, 1.45, .5], [1.5, .95, .32], [2.4, 2, 1.3], [.9, .55, .16]]; // цвет студии по волнам и в финале
-const ON_CARD = ['buzz', 'answer', 'reveal', 'bet', 'write', 'verdict', 'result', 'truth'];
+const TAU = Math.PI * 2, ease = (dt, t) => 1 - Math.exp(-dt / t), LOOK = [0x0c7a52, 0x2247c4, 0xa80f30, 0xa8701c], GOLD = 0xd9a441, FOIL = [[2.2, 1.45, .5], [1.5, .95, .32], [2.4, 2, 1.3], [.9, .55, .16]], SPARKS = { red: [[2.2, .22, .3], ...FOIL], black: FOIL, zero: [[.2, 2, 1], [.5, 2.4, 1.4], ...FOIL] }; // цвет студии по волнам и в финале
+const ON_CARD = ['buzz', 'answer', 'reveal', 'bet', 'write', 'verdict', 'result', 'truth'], ON_WHEEL = ['wheel', 'spin', 'reveal'];
 
 export function stage(canvas, game, calm) {
   const { S } = game, renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' }), post = pipeline(renderer), scene = new T.Scene(), camera = new T.PerspectiveCamera(35, 16 / 9, 10, 600); renderer.toneMapping = T.NoToneMapping;
@@ -51,7 +52,7 @@ export function stage(canvas, game, calm) {
     const key = S.final ? `f${H.toFixed(1)}` : `${S.wave}|${H.toFixed(1)}|${S.themes.map(t => t.name).join()}`; if (key === built) return; built = key;
     for (const t of tiles) { t.mat.dispose(); t.edge.dispose(); t.ink.material.dispose(); } tiles.length = 0; board.clear(); for (const p of prints.values()) p.dispose(); prints.clear(); for (const g of geos.values()) g.dispose(); geos.clear();
     if (S.final) { const cells = finalCells(S.final.themes.length, H); S.final.themes.forEach((t, i) => tile(cells(i), t.name, true, { final: i, order: i })); }
-    else if (S.themes.length) { const cells = boardCells(S.themes.length, S.themes[0].cells.length, H); S.themes.forEach((t, r) => { tile(cells.name(r), t.name, false, { name: true, order: r }); t.cells.forEach((c, i) => tile(cells.cell(r, i), money(c.price), true, { r, c: i, order: r + i * .7 })); }); }
+    else if (S.themes.length) { const cells = boardCells(S.themes.length, Math.max(...S.themes.map(t => t.cells.length)), H); S.themes.forEach((t, r) => { tile(cells.name(r), t.name, !!t.luck, { name: true, order: r, luck: t.luck }); t.cells.forEach((c, i) => tile(cells.cell(r, i), money(c.price), true, { r, c: i, order: r + i * .7, luck: t.luck })); }); }
     intro = 0;
   }
   let intro = 9; const hot = new T.Color(), cold = new T.Color();
@@ -73,6 +74,9 @@ export function stage(canvas, game, calm) {
     x.fillStyle = x.strokeStyle = '#2c1a04'; if (mod === 'swap') { x.lineWidth = 26; x.lineCap = x.lineJoin = 'round'; for (const s of [1, -1]) { x.save(); x.scale(s, s); x.beginPath(); x.moveTo(-105, -42); x.lineTo(105, -42); x.moveTo(55, -92); x.lineTo(105, -42); x.lineTo(55, 8); x.stroke(); x.restore(); } } else { x.textAlign = 'center'; x.textBaseline = 'middle'; let px = 210; do { px -= 6; x.font = `600 ${px}px Unbounded`; } while (x.measureText(SIGN[mod]).width > 300); x.fillText(SIGN[mod], 0, px * .04); }
     faceMat.map?.dispose(); faceMat.map = new T.CanvasTexture(c); faceMat.map.colorSpace = T.SRGBColorSpace; faceMat.map.anisotropy = 8; faceMat.emissiveMap = faceMat.map; faceMat.needsUpdate = true;
   }
+
+  /* ---------- колесо «Лудки» ---------- */
+  const wheel = roulette(gold, lacquer, soft, calm); wheel.group.visible = wheel.back.visible = false; scene.add(wheel.back, wheel.group);
 
   /* ---------- фишки игроков ---------- */
   const heads = new Map(), R = 5.3, disc = new T.CylinderGeometry(R, R, 1.5, 72), hoop = new T.TorusGeometry(R, .2, 12, 72), inner = new T.TorusGeometry(R * .6, .11, 10, 64);
@@ -99,8 +103,10 @@ export function stage(canvas, game, calm) {
     if (e.type === 'buzz' && h) { h.vy = 46; h.spin = 1; burst(h.g.position.x, h.g.position.y + 4, 8, 14, FOIL, .6); }
     if (e.type === 'right' && h) { h.vy = 40; h.spin = 1; burst(h.g.position.x, h.g.position.y + 4, 10, 70, FOIL); }
     if (e.type === 'wrong' && h) h.shake = 1;
+    if (e.type === 'bet' && h) h.vy = 26;
+    if (e.type === 'luck') { const p = wheel.spot(); if (e.won.length) burst(p.x, p.y, p.z + 6, e.side === 'zero' ? 150 : 50, SPARKS[e.side], e.side === 'zero' ? 1.5 : .9); for (const id of e.won) { const w = heads.get(id); if (w) { w.vy = 40; w.spin = 1; burst(w.g.position.x, w.g.position.y + 4, 10, 24, FOIL, .8); } } for (const id of e.lost) { const w = heads.get(id); if (w) w.shake = 1; } }
     if (e.type === 'score' && h) h.big = e.d > 0 ? 1.25 : .8;
-    if (e.type === 'effect') burst(0, H / 2 - 30, 12, 60, FOIL);
+    if (e.type === 'effect') burst(0, H / 2 - 30, 12, 60, FOIL); if (e.type === 'bang') burst(-CARD.w / 2 + 14, H / 2 - cardTop(H) - CARD.h / 2, 10, 90, FOIL, 1.5);
     if (e.type === 'win') for (const x of [-60, 0, 60]) burst(x, -10, 10, 80, FOIL, 1.4);
     if (e.type === 'removed') { const t = tiles.find(t => t.final === e.i); if (t) { t.fall = .001; t.vy = 22; } }
   }
@@ -127,15 +133,17 @@ export function stage(canvas, game, calm) {
       if (t.fall) { t.vy -= 130 * dt; t.fall += dt; t.g.position.y += t.vy * dt; t.g.position.z += 26 * dt; t.g.rotation.z += dt * (t.final % 2 ? -1.6 : 1.6); t.g.rotation.x += dt * 2; t.g.visible = t.g.position.y > -H; continue; }
       const near = calm || phase !== 'pick' ? 0 : Math.sin(time * 1.6 + t.at.x * .05 + t.at.y * .08) * .35;
       t.g.visible = !(t.final !== undefined && off); t.g.position.z = -2 + t.hot * (t.final !== undefined ? 4 : 9) - t.off * 9 + near; t.g.rotation.y = (1 - pop) * Math.PI + (on && !calm ? Math.sin(time * 3) * (t.final !== undefined ? .02 : .07) : 0); t.g.rotation.x = on && !calm ? Math.cos(time * 2.3) * .06 : 0; t.g.scale.setScalar(Math.max(.001, (.3 + .7 * pop) * (1 + (on ? t.final !== undefined ? .02 : .1 : 0) * t.hot - t.off * .1)));
-      hot.set(S.turn ? color(S.turn) : '#ffffff'); cold.set(t.name ? 0x0d0d14 : 0x08080d).lerp(tint, t.name ? .05 : .1); t.mat.color.copy(cold).lerp(cold.set(t.name ? 0x3a2c12 : 0xe2b04c), t.hot); t.mat.metalness = .1 + .4 * t.hot; t.mat.emissive.setRGB(.55, .33, .09).multiplyScalar(t.name ? t.hot * .16 : t.hot); t.mat.roughness = .22 + .1 * t.hot; // выбранная плитка целиком золотая, а грань светится цветом игрока
+      hot.set(S.turn ? color(S.turn) : '#ffffff'); cold.set(t.name ? 0x0d0d14 : 0x08080d); if (t.luck) cold.set(t.name || t.c % 2 ? 0x0a0a0f : 0x86102a).multiplyScalar(1 - t.off * .85); else cold.lerp(tint, t.name ? .05 : .1); t.mat.color.copy(cold).lerp(cold.set(t.name ? 0x3a2c12 : 0xe2b04c), t.hot); t.mat.metalness = .1 + .4 * t.hot; t.mat.emissive.setRGB(.55, .33, .09).multiplyScalar(t.name ? t.hot * .16 : t.hot); t.mat.roughness = .22 + .1 * t.hot; // выбранная плитка целиком золотая, а грань светится цветом игрока
       t.edge.color.set(GOLD).lerp(hot, t.name ? 0 : t.hot).multiplyScalar(1 - t.off * .93); t.edge.emissive.copy(hot).multiplyScalar(t.name ? 0 : t.hot * 1.5); t.edge.emissive.r += .2 * (1 - t.off); t.edge.emissive.g += .12 * (1 - t.off); t.edge.emissive.b += .035 * (1 - t.off); t.rimmed.scale.set(1 + (on ? .9 / t.at.w * t.hot : 0), 1 + (on ? .9 / t.at.h * t.hot : 0), 1);
       t.ink.material.opacity = 1 - t.off; t.ink.material.color.setScalar(t.name ? 1 : 1 - t.hot * .97); t.ink.visible = pop > .5 && t.off < .97;
     }
 
     /* карточка: плитка вылетает из доски и переворачивается вопросом */
-    const wants = ON_CARD.includes(phase); flown = wants ? Math.min(1, flown + dt / (calm ? .01 : .6)) : Math.max(0, flown - dt / .25); card.visible = flown > .001; const f = 1 - (1 - flown) ** 3, cy = H / 2 - cardTop(H) - CARD.h / 2;
+    const luck = !!S.q?.luck && ON_WHEEL.includes(phase), wants = !luck && ON_CARD.includes(phase); flown = wants ? Math.min(1, flown + dt / (calm ? .01 : .6)) : Math.max(0, flown - dt / .25); card.visible = flown > .001; const f = 1 - (1 - flown) ** 3, cy = H / 2 - cardTop(H) - CARD.h / 2;
     card.position.set(from.x * (1 - f), from.y + (cy - from.y) * f, -2.5 + Math.sin(f * Math.PI) * 24); card.scale.setScalar(.1 + .9 * f); card.rotation.y = wants && !calm ? (1 - f) * TAU : 0; card.rotation.x = calm || f < 1 ? 0 : Math.sin(time * .8) * .006;
     const lit = S.answerer ? color(S.answerer) : phase === 'reveal' && S.winner ? '#4fe08a' : null; rimMat.color.lerp(hot.set(lit ?? GOLD), dt ? k : 1); rimMat.emissive.lerp(hot.set(lit ?? '#4a2f0c').multiplyScalar(lit ? 1.3 : 1), dt ? k : 1);
+
+    wheel.draw(dt, S, luck, from, -43.5, cy + 4.6, time);
 
     /* шкатулка */
     const gift = ['mod', 'effect', 'target'].includes(phase); box.visible = halo.visible = medal.visible = gift; if (gift) {
@@ -158,6 +166,6 @@ export function stage(canvas, game, calm) {
     for (let i = 0; i < N; i++) { const b = flakes[i]; if (b.life > 0) { b.life -= dt; b.vy -= 62 * dt; const air = Math.exp(-dt * 1.3); b.vx *= air; b.vy *= air; b.vz *= air; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.r += dt * 7; dummy.position.set(b.x, b.y, b.z); dummy.rotation.set(b.r, b.r * .7, b.r * .4); dummy.scale.setScalar(Math.min(1, Math.max(0, b.life) * 2)); } else dummy.scale.setScalar(0); dummy.updateMatrix(); bits.setMatrixAt(i, dummy.matrix); } bits.instanceMatrix.needsUpdate = true;
     post.render(scene, camera);
   }
-  resize(); box.visible = card.visible = medal.visible = true; stamp('flip'); const probe = head(); paint(probe, '#ffffff', 1); post.warm(scene, camera); scene.remove(probe.g); box.visible = card.visible = medal.visible = false; // шейдеры собираем до начала партии
+  resize(); box.visible = card.visible = medal.visible = wheel.group.visible = wheel.back.visible = true; stamp('flip'); const probe = head(); paint(probe, '#ffffff', 1); post.warm(scene, camera); scene.remove(probe.g); box.visible = card.visible = medal.visible = wheel.group.visible = wheel.back.visible = false; // шейдеры собираем до начала партии
   return { event, draw };
 }

@@ -2,15 +2,30 @@
 body { color: var(--ivory); background: radial-gradient(120% 60% at 50% 0, #1b1712, #08080c 70%); display: flex; flex-direction: column; gap: 1.2rem; padding: 1.2rem 1.6rem 1.6rem; touch-action: none; }
 #head { flex: none; font-size: 2.1rem; font-weight: 500; color: var(--gold); text-align: center; overflow-wrap: anywhere; }
 #words { flex: none; display: flex; flex-direction: column; gap: .8rem; text-align: center; }
-#note, #ask { color: var(--text-secondary); } #ask { font-size: 1.7rem; line-height: 1.3; overflow-wrap: anywhere; }
+#note { color: var(--text-secondary); }
+/* Вопрос читают вслух в тёмной комнате, поэтому он крупный. Длинному размер убавляет phone.js, чтобы кнопкам под ним хватило места */
+#ask { margin: .4rem 0; font-size: 2.8rem; font-weight: 600; line-height: 1.22; text-wrap: balance; overflow-wrap: anywhere; } #ask:not(:empty) ~ #answer { margin-bottom: .4rem; }
 #answer { padding: 1rem; border-radius: 1.8rem; background: linear-gradient(180deg, #fff1c9, #e6b955); color: #1a1104; font: 600 2rem/1.2 var(--font-display); overflow-wrap: anywhere; }
 #big { font: 500 2.6rem/1.2 var(--font-display); overflow-wrap: anywhere; }
 #words p:empty { display: none; }
+#bets:not([hidden]) ~ footer, body:has(#bets:not([hidden])) #field { display: none; }
 #field { flex: 1; min-height: 12rem; display: grid; grid-template: "u u" auto "l r" 1fr "d d" auto "t t" auto / 1fr 1fr; gap: 1.2rem; }
 #field button { min-height: 6.4rem; padding: 1rem; border-radius: 1.6rem; border: 1px solid var(--hair); background: linear-gradient(180deg, #1d1b20, #0e0e13); font-weight: 600; font-size: 2rem; touch-action: none; }
 #field button:active, footer button:active { filter: brightness(1.5); }
 [data-dir=up] { grid-area: u; } [data-dir=left] { grid-area: l; } [data-dir=right] { grid-area: r; } [data-dir=down] { grid-area: d; } [data-dir=tap] { grid-area: t; }
 #field.alone { grid-template: "a" 1fr / 1fr; } #field.alone button { grid-area: a; }
 #field.judge [data-dir=left] { background: linear-gradient(180deg, #8a2032, #4d0f1c); border-color: #d0566a; } #field.judge [data-dir=right] { background: linear-gradient(180deg, #17724a, #0a3f28); border-color: #4fbf8a; }
+/* стол «Лудки»: зеро сверху, цвета под ним */
+#bets { flex: 1; min-height: 0; display: grid; grid-template: "z z" 2fr "b r" 3fr / 1fr 1fr; gap: 1.2rem; } #bets[hidden] { display: none; }
+#bets button { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; border-radius: 1.8rem; border: .2rem solid rgb(255 241 201 / .3); background: linear-gradient(165deg, var(--a), var(--b)); color: #fff6e2; font: 500 2.2rem/1.2 var(--font-display); touch-action: none; transition: opacity .25s; } #bets b { font: 500 1.9rem/1.2 var(--font-display); color: #ffe2a0; }
+[data-act=zero] { grid-area: z; --a: #14a067; --b: #07492e; } [data-act=black] { grid-area: b; --a: #30303a; --b: #0a0a0f; } [data-act=red] { grid-area: r; --a: #cf1f40; --b: #6e0a1c; }
+#bets button:active { filter: brightness(1.35); } #bets .rest { opacity: .28; } #bets .fell, #bets .mine:not(.rest) { border-color: #ffe2a0; box-shadow: 0 0 2.4rem rgb(230 189 104 / .45); }
+#bets .mine::after { content: ''; position: absolute; top: 1.2rem; right: 1.2rem; width: 3.4rem; height: 3.4rem; border-radius: 50%; background: radial-gradient(#0b0b10 0 38%, transparent 40%), repeating-conic-gradient(#fff1c9 0 30deg, #cf9434 30deg 60deg); box-shadow: 0 .2rem .8rem rgb(0 0 0 / .6); }
+.lost #head { color: #ff8d80; }
+@media (orientation: landscape) { #bets { grid-template: "b z r" 1fr / 1fr 1fr 1fr; } }
 footer { flex: none; display: flex; gap: 1.2rem; } footer button { flex: 1; min-width: 0; height: 5.6rem; border-radius: 1.4rem; border: 1px solid var(--hair); color: var(--gold); font-weight: 600; font-size: 1.7rem; touch-action: none; }
 footer:empty { display: none; }
+/* Низкий экран: совсем маленький телефон или телефон набок */
+@media (max-height: 480px) { body { gap: .8rem; padding: .8rem 1.2rem 1.2rem; } #words { gap: .4rem; } #answer { padding: .6rem; } #field { min-height: 0; gap: .8rem; } #field button { min-height: 3.6rem; padding: .4rem; font-size: 1.8rem; } footer button { height: 4.4rem; } }
+/* Набок слова слева, кнопки справа */
+@media (orientation: landscape) and (max-height: 480px) { body:has(#bets[hidden]) { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 3fr) minmax(0, 2fr); gap: .8rem 1.6rem; } #words { grid-area: 2 / 1 / 4 / 2; } #field { grid-area: 1 / 2 / 3 / 3; } footer { grid-area: 3 / 2; } }

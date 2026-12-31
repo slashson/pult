@@ -1,7 +1,7 @@
 // Числа и модификаторы: всё, что хочется подкрутить, лежит здесь
 export const LENGTHS = [
-  { id: 'full', name: 'Полная', themes: 8, asks: 7, note: '168 вопросов, часа на два' },
-  { id: 'half', name: 'Средняя', themes: 6, asks: 5, note: '90 вопросов, около часа' },
+  { id: 'full', name: 'Полная', themes: 8, asks: 7, note: 'До 168 вопросов, часа на два' },
+  { id: 'half', name: 'Средняя', themes: 6, asks: 5, note: 'До 90 вопросов, около часа' },
   { id: 'short', name: 'Короткая', themes: 4, asks: 3, note: '36 вопросов, минут на 25' },
 ];
 export const STEP = [100, 200, 300];           // шаг цены в каждой волне: первая 100…700, вторая 200…1400, третья 300…2100
@@ -10,7 +10,15 @@ export const FINAL_THEMES = 10;                // сколько тем в фи�
 export const BET_FIRST = true;                 // true: ставят, видя только тему. false: сначала вопрос, потом ставки
 export const SEATS = 7, MIN = 3;               // мест у тех, кто отвечает; меньше скольких людей (с ведущим) не играем
 export const IDLE = 3;                         // столько вопросов подряд никто ничего не нажал: сохраняем партию и выходим
-export const TIME = { host: 30, length: 40, intro: 4.5, pick: 40, mod: 4.6, target: 25, effect: 3.4, buzz: 40, again: 20, answer: 25, judge: 45, reveal: 6, strike: 25, last: 4, bet: 60, write: 75, verdict: 60, result: 4.5, truth: 6, win: 6.5, edit: 60 };
+// reveal: сколько держим ответ, show: ответ с картинкой, film: ответ с видео
+export const TIME = { host: 30, length: 40, intro: 4.5, pick: 40, mod: 4.6, target: 25, effect: 3.4, buzz: 40, again: 20, answer: 25, judge: 45, reveal: 6, show: 8, film: 14, strike: 25, last: 4, bet: 60, write: 75, verdict: 60, result: 4.5, truth: 6, win: 6.5, edit: 60, wheel: 20, spin: 7.2 };
+
+// Тема «Лудка»: вместо вопросов рулетка, и ставят все сразу. Цены как у соседних тем. waves: в каких волнах она есть
+export const LUCK = { name: 'Лудка', ask: 'Чёрное, красное или зеро?', waves: [true, true, true] };
+// Сектора по кругу: зеро, дальше красные и чёрные через один. Зеро одно на пятнадцать, поэтому и платит в четырнадцать раз больше цвета
+export const WHEEL = [0, 11, 4, 7, 14, 1, 10, 5, 12, 9, 2, 13, 8, 3, 6], ZERO = WHEEL.length - 1;
+export const SIDES = { black: { name: 'Чёрное', on: 'на чёрном' }, red: { name: 'Красное', on: 'на красном' }, zero: { name: 'Зеро', on: 'на зеро' } };
+export const sideOf = pocket => pocket ? pocket % 2 ? 'red' : 'black' : 'zero', pays = (side, price) => price * (side === 'zero' ? ZERO : 1);
 
 // need: кого выбрать до вопроса. Остальное делает game.js по id
 export const MODS = {
