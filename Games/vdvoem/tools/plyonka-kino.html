@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8"><title>Плёнка: кино без игры</title>
+<style>html, body { margin: 0; overflow: hidden; background: #26232b; } canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; }</style><canvas id="view"></canvas>
+<script type="module">
+// Настоящая физика и картинка плёнки (plyonka-scena.js) на лёгком стенде: свет двора, коробка, болванки вместо дедов. Кадры снимает plyonka-kino.mjs: window.play({ script, times, eye, aim, fov, seed })
+// script: список [время, дед, дело, ...]: 'at' x z поставить, 'go' x z бежать, 'jump' v прыгнуть, 'slam' ударить, 'home' всё на место
+import * as T from '../public/lib/three.js'; import { makeLight, plan } from '../public/svet.js'; import { makePlyonkaMesto } from '../public/plyonka-mesto.js'; import { step as sag, tread, sink } from '../public/plyonka-pol.js'; import { makeAir } from '../public/zhivoe.js';
+const $ = id => document.getElementById(id), M = makePlyonkaMesto(), room = { x0: 6, x1: 46, z0: -68, z1: -28 }, solids = [{ x0: 8, x1: 44, z0: -66, z1: -30, y0: -1, y1: 0, look: 'floor', color: '#c9a877' }, ...M.solids], place = { name: 'yard', room, solids, lamps: [] };
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(50, 1, .1, 300), renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, preserveDrawingBuffer: true }), sun = new T.DirectionalLight('#ffe2b0', 2.1); scene.background = new T.Color('#b9a7b5'); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
+Object.assign(sun, { castShadow: true }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.001; sun.shadow.normalBias = .06; Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 160 }); scene.add(sun, sun.target, new T.HemisphereLight('#cfd8ff', '#4a3a34', 1.6)); const base = { places: [place], solids, lamps: [] }; plan(base, s => s.color ?? '#888');
+const light = makeLight(scene, base, sun); sun.target.position.set(26, 0, 48); sun.position.copy(sun.target.position).addScaledVector(light.way, 80);
+for (const s of solids) { const m = new T.Mesh(new T.BoxGeometry(s.x1 - s.x0, s.y1 - s.y0, s.z1 - s.z0), new T.MeshLambertMaterial({ color: s.color ?? '#7a4f8c' })); m.position.set((s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, -(s.z0 + s.z1) / 2); m.castShadow = m.receiveShadow = true; scene.add(m); }
+const men = ['#4a73b5', '#2b2b38'].map(c => { const g = new T.Group(), part = (r, h, y, color) => { const m = new T.Mesh(new T.CapsuleGeometry(r, h, 6, 18), new T.MeshLambertMaterial({ color })); m.position.y = y; m.castShadow = m.receiveShadow = true; g.add(m); }; part(.26, .3, .42, c); part(.27, .02, .93, '#c9bfb4'); scene.add(g); return g; });
+let world = null;
+async function build(v, seed) {
+  const { makePlyonki } = await import(`../public/plyonka-scena.js?v=${v}`); for (const L of world?.films ?? []) { scene.remove(L.group); L.look.dispose(); L.whole.geometry.dispose(); L.torn.geometry.dispose(); }
+  const yaw = a => ({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) }), list = M.list.map(t => ({ ...t, home: { x: t.at[0], y: t.at[1], z: t.at[2] }, rest: yaw(t.turn), place, body: {}, broken: null })), air = makeAir(), level = { places: [place], things: { list }, air, alive: { news: [] }, lively: [] };
+  const heroes = [0, 1].map(i => ({ kind: i, x: 23.3 + i * 5.4, y: 5, z: -47.65, vx: 0, vy: 0, vz: 0, ground: true, dead: false, slam: false, hit: 0, on: null, px: 0, py: 0, pz: 0, go: null })); return { level, heroes, list, air, films: makePlyonki(scene, level, { first: 1, ...world?.more }), t: 0, news: [], seed };
+}
+const over = (t, o) => Math.abs(o.x - t.at[0]) < t.size[0] / 2 && Math.abs(o.z - t.at[2]) < t.size[2] / 2, BALLS = [[.93, .31], [.56, .27], [.25, .22]];
+function tick(w, dt, script) {
+  const { level, heroes, list, air } = w; level.alive.news.length = 0;
+  for (const s of script) if (!s.done && s[0] <= w.t + 1e-9) { s.done = true; const [, who, what, a, b] = s, o = heroes[who]; if (what === 'at') Object.assign(o, { x: a, z: b, y: s[5] ?? 5, vy: 0, ground: false, dead: false }); if (what === 'gone') Object.assign(o, { x: 40, z: -35, y: 0, ground: true }); if (what === 'go') o.go = [a, b, s[5] ?? 7]; if (what === 'jump') { o.vy = a ?? 13.4; o.ground = false; o.on = null; } if (what === 'slam') { o.slam = true; o.vy = -36; o.ground = false; o.on = null; } if (what === 'home') for (const t of list) if (t.broken) t.broken.call = true; }
+  for (const o of heroes) { o.px = o.x; o.py = o.y; o.pz = o.z; }
+  sag(list, heroes, dt);
+  for (const o of heroes) {
+    if (o.go) { const dx = o.go[0] - o.x, dz = o.go[1] - o.z, l = Math.hypot(dx, dz), v = Math.min(o.go[2], l / dt); if (l < .01) o.go = null; else { o.x += dx / l * v * dt; o.z += dz / l * v * dt; } }
+    const inside = o.x > 20.8 && o.x < 31.2 && o.z > -50.9 && o.z < -45, t = list.find(t => over(t, o)), low = o.x > 20.5 && o.x < 31.5 && o.z > -51.2 && o.z < -44.7 ? (t ? (t.broken || o.y < 4.4 ? .12 : null) : 5) : 0;
+    if (!o.ground) { if (o.slam) o.vy = -36; else o.vy -= 30 * dt; o.y += o.vy * dt; } const film = t && !t.broken && o.y > 4 ? t : null, floor = film ? 5 - (o.on?.thing === film ? sink(film, o) : 0) : low ?? 5;
+    if (o.ground && film) { o.on = { thing: film }; o.y = tread(film, o); } else if (o.ground && !film) { o.on = null; if (o.y > floor + .4) o.ground = false; else o.y = floor; }
+    if (!o.ground && o.y <= floor && o.vy <= 0) { if (o.slam && film) { film.broken = { at: { x: o.x, y: 5, z: o.z }, v: { x: 0, y: -36, z: 0 }, by: o, age: 0, back: 0, call: false }; } else { o.hit = -o.vy; o.y = floor; o.vy = 0; o.ground = true; if (o.slam) { o.slam = false; air.ring(o.x, .1 + floor, -o.z, 14); air.quake(o.x, -o.z, 60); } o.on = film ? { thing: film } : null; } }
+  }
+  for (const t of list) if (t.broken) { t.broken.age += dt; if (t.broken.call) { t.broken.back = Math.min(1, t.broken.back + dt / .75); if (t.broken.back === 1) t.broken = null; } }
+  air.step(dt); const balls = heroes.flatMap(o => BALLS.map(([h, r]) => ({ x: o.x, y: o.y + h, z: -o.z, r, px: o.px, py: o.py + h, pz: -o.pz }))), people = heroes.map(o => ({ hero: o })); const a = performance.now(); for (const f of level.lively) f(place, people, balls, dt); w.cost = Math.max(w.cost ?? 0, performance.now() - a); w.spent = (w.spent ?? 0) + performance.now() - a; w.steps = (w.steps ?? 0) + 1;
+  for (const n of level.alive.news) w.news.push([+w.t.toFixed(3), n.e, +n.power.toFixed(2)]); w.t += dt;
+}
+let live = false, versions = 0; const size = () => { renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', size); size();
+window.play = async ({ script = [], times = [0], views = null, eye = [22, 10, -56], aim = [25.5, 5, -47.8], fov = 50, seed = 1, hz = 120, fresh = true, bald = false, reload = false, param = null }) => {
+  if (reload) versions++; if (!world || fresh) { world = await build(versions, seed); } if (param) { const { PLY } = await import('../public/plyonka.js'); Object.assign(PLY, param); } if (seed > 1) world.films.forEach(L => { L.film.count = seed * 7; }); script = script.map(s => [...s]); const out = [], cams = views ?? [{ eye, aim, fov }];
+  for (const at of times) {
+    while (world.t < at - 1e-9) tick(world, 1 / hz, script);
+    men.forEach((m, i) => { const o = world.heroes[i]; m.position.set(o.x, o.y, -o.z); m.visible = !bald; });
+    for (const c of cams) { camera.fov = c.fov ?? 50; camera.position.set(c.eye[0], c.eye[1], -c.eye[2]); camera.lookAt(c.aim[0], c.aim[1], -c.aim[2]); camera.updateProjectionMatrix(); light.step(place, 0); renderer.render(scene, camera); out.push($('view').toDataURL('image/jpeg', .9)); }
+  }
+  window.report = { news: world.news, worst: +world.cost.toFixed(2), mean: +(world.spent / world.steps).toFixed(3), awake: world.films.map(L => L.film.awake), petals: world.films.map(L => L.film.torn.petals.length) }; return out;
+};
+Object.assign(window, { T, scene, camera, renderer, light, get world() { return world; } }); light.done.then(() => { window.ready = true; });
+</script>

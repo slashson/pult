@@ -1,0 +1,49 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/sdk/pult.css"><style>canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; }</style>
+<canvas id="view"></canvas><canvas id="words"></canvas>
+<script>window.bakeNow = true; window.STOL_SUM = true;</script>
+<script>{ let dice = 12345; Math.random = () => (dice = dice * 16807 % 2147483647) / 2147483647; }</script>
+<script type="module">
+// Снимки плёнки в настоящей игре: деды стоят где сказано, плёнка пока ненастоящая (plyonka-setka.js). Зовёт plyonka-look.mjs
+import * as T from '../public/lib/three.js'; import { stepAll, makeHero } from '../public/sim.js'; import { makeLevel } from '../public/level.js'; import { Eye, VIEW } from '../public/eye.js'; import { makeView } from '../public/view.js'; import { makeThings } from '../public/things.js'; import { makeChih } from '../public/chih.js'; import { makeTooth } from '../public/zub.js'; import { seen } from '../public/fate.js'; import { light } from '../public/stol-svet.js'; import { sheer } from '../public/dal.js'; import { sink, torn, whole } from './plyonka-setka.js';
+let programs = 0, skip = false; { const P = WebGL2RenderingContext.prototype, link = P.linkProgram; P.linkProgram = function (p) { programs++; link.call(this, p); }; for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const old = P[n]; P[n] = function (...a) { if (!skip) old.apply(this, a); }; } }
+const wall = performance.now.bind(performance); let clock_ = 0; performance.now = () => clock_;
+const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
+window.Pult = { settings: { calm: false } };
+const level = makeLevel(); level.things = await makeThings(level); level.chih = makeChih(level); level.tooth = makeTooth(level); const draw = makeView($('view'), $('words'), level, { shadows: !q.has('noshadow') });
+for (const f of ['800 30px Unbounded', '700 30px "Golos Text"']) await document.fonts.load(f, 'Яя1a');
+const NONE = { x: 0, z: 0, low: false, use: false, tap: 0, aim: 0, down: false };
+const heroes = [makeHero(0, 0, 0, 0), makeHero(1, 0, 0, 0)], eyes = [new Eye(level), new Eye(level)];
+
+/* ---------- плёнка ---------- */
+// Все места: окна на тестовой карте и окна торта. Старая плёнка торта прячется
+const scene = globalThis.stolRoot.root.parent, films = level.things.list.filter(t => t.film || t.look === 'plyonka' || t.part === 'tort-kryshka').map((t, i) => { const g = new T.Group(), yard = t.place.name === 'yard', [w, h, d] = t.size, old = globalThis.stolRoot.moving.find(m => m[0] === t)?.[1] ?? null; g.position.set(t.home.x, t.home.y + h / 2, -t.home.z); g.quaternion.set(-t.rest.x, -t.rest.y, t.rest.z, t.rest.w); scene.add(g); g.updateMatrixWorld(true); return { t, g, old, yard, half: [w / 2, d / 2], seed: i + 1, now: '', mesh: null, look: null, back: g.matrixWorld.clone().invert() }; });
+window.films = films; let makeLook = null;
+window.reload = async n => { const M = await import(`../public/plyonka-vid.js?v=${n}`); makeLook = M.makeFilmLook; window.FILM = M.FILM; for (const f of films) { f.look?.dispose(); f.look = makeLook(f.yard ? 'dvor' : light.state, { half: f.half, seed: f.seed }); if (f.mesh) f.mesh.material = f.look; } }; await window.reload(0);
+const V = new T.Vector3(), local = (f, x, y, z) => V.set(x, y, -z).applyMatrix4(f.back);
+// want: 'celaya', 'rvanaya', 'staraya' или 'net'; feet: сами по дедам; hit: куда ударили, в осях окна
+function dressFilm(f, want, { hit = null, deep = .17, seed = 1, hang = 1, curl = 1 } = {}) {
+  if (f.old) f.old.visible = want === 'staraya'; const feet = []; if (want === 'celaya') for (const o of heroes) { const p = local(f, o.x, o.y, o.z); if (Math.abs(p.x) < f.half[0] && Math.abs(p.z) < f.half[1] && Math.abs(p.y) < .7) feet.push([p.x, p.z, o.ground ? 1 : 0]); }
+  const key = JSON.stringify([want, feet.map(q => q.map(v => +v.toFixed(2))), hit, deep, seed, hang, curl]); f.feet = feet; f.deep = deep; for (let i = 0; i < 2; i++) f.look.uniforms.feet.value[i].set(...(feet[i] ?? [0, 0, 0]), 0); const near = heroes.some(o => { const p = local(f, o.x, o.y, o.z); return Math.abs(p.x) < f.half[0] + .7 && Math.abs(p.z) < f.half[1] + .7 && p.y > -.6 && p.y < 2; }); if (f.mesh) f.mesh.renderOrder = near && eyes[0].place?.[1] > f.t.home.y ? -1 : 3.5; if (key === f.now) return; f.now = key; // стоят на ней или рядом: она раньше круга под дедом, иначе круг тускнеет
+  if (f.mesh) { f.g.remove(f.mesh); f.mesh.visible = false; f.mesh.geometry.dispose(); const k = sheer.indexOf(f.mesh); if (k >= 0) sheer.splice(k, 1); f.mesh = null; } if (want === 'net' || want === 'staraya') return; const g = want === 'celaya' ? whole(T, { half: f.half, feet, deep }) : torn(T, { half: f.half, at: hit ?? [.35, -.2], seed: seed + f.seed, hang, curl }); f.mesh = new T.Mesh(g, f.look); f.mesh.renderOrder = 3.5; f.mesh.frustumCulled = false; f.g.add(f.mesh); if (!f.yard) sheer.push(f.mesh); // на столе: чтобы размытие вдали не мылило её вместе с фоном
+}
+// at, mate: где стоят; eye, aim: камера стоит здесь и смотрит туда, иначе она настоящая: yaw, tilt, far; film: [левое окно, правое] или одно на всех; hit, deep, hang, curl: какая именно; secs: сколько пожить до снимка
+window.shoot = async ({ at = [26, 5, -49.5], mate = null, face = [0, 1], yaw = 0, tilt = null, far = VIEW.far, split = false, secs = .4, low = false, words = false, dt = 1 / 60, n = 1, every = 1, eye = null, aim = null, fov = null, film = 'celaya', tune = null, ...how }) => {
+  Object.assign(heroes[0], makeHero(0, ...at), { fx: face[0], fz: face[1] }); const m = mate ?? [at[0] + 1.6, at[1], at[2] + .4]; Object.assign(heroes[1], makeHero(1, ...m), { fx: face[0], fz: face[1] }); const was = VIEW.far; VIEW.far = far;
+  const sees = i => split ? [seen(heroes[i])] : [seen(heroes[0])]; eyes.forEach((e, i) => { delete e.place; delete e.target; e.fit(split ? innerWidth / 2 / innerHeight : 1.6); e.turn(yaw - e.yaw, tilt === null ? 0 : e.pitch - tilt); e.reset(sees(i)); e.turn(yaw - e.yaw, tilt === null ? 0 : e.pitch - tilt); });
+  const wants = i => Array.isArray(film) ? film[i % film.length] : film; films.forEach((f, i) => { const held = !/rvanaya|net/.test(wants(i)); f.t.body?.setTranslation({ x: f.t.home.x, y: f.t.home.y - (held ? 0 : 60), z: f.t.home.z }, true); }); if (window.FILM) window.FILM.tune.value.set(...(tune ?? [1, 1, 1, 1]));
+  const views = split ? heroes.map((hero, i) => ({ hero, eye: eyes[i], box: [i / 2, 0, .5, 1] })) : eyes[0], out = [], N = Math.round(secs / dt);
+  for (let i = 0; i < N + n * every; i++) {
+    const inputs = heroes.map(o => { o.hands = true; return { ...NONE, low }; }); level.chih.step(heroes, inputs, dt); level.tooth.step(heroes, inputs, dt, level.chih.gusts); stepAll(level, heroes, inputs, dt); level.things.frame(heroes, dt); eyes.forEach((e, k) => e.step(sees(k), dt)); if (eye) for (const e of eyes) { Object.defineProperty(e, 'place', { value: eye, configurable: true }); Object.defineProperty(e, 'target', { value: aim, configurable: true }); if (fov) Object.defineProperty(e, 'fov', { value: fov, configurable: true }); else delete e.fov; Object.defineProperty(e, 'hides', { value: () => false, configurable: true }); } else for (const e of eyes) { delete e.fov; delete e.hides; }
+    films.forEach((f, k) => dressFilm(f, wants(k), how));
+    // Деды проседают вместе с плёнкой, как будет в игре
+    const down = heroes.map(o => { let d = 0; for (const f of films) if (f.feet?.length && f.t.place.room.x0 <= o.x && f.t.place.room.x1 >= o.x) { const p = local(f, o.x, o.y, o.z); if (Math.abs(p.x) < f.half[0] && Math.abs(p.z) < f.half[1] && Math.abs(p.y) < .7) d = Math.max(d, sink(f.half, f.feet, p.x, p.z, f.deep)); } return d; }); heroes.forEach((o, k) => { o.y -= down[k]; });
+    clock_ += dt * 1000; const last = i >= N - 3; skip = !last && (window.warmed = (window.warmed ?? 0) + 1) > 4; draw(heroes.map((hero, k) => ({ hero, color: ['#ff9d3c', '#4fc3ff'][k], label: ['Вова', 'Дима'][k], bot: k > 0 && !split, events: hero.news.splice(0) })), views, dt); skip = false; heroes.forEach((o, k) => { o.y += down[k]; });
+    if (i >= N && (i - N) % every === 0) { const c = document.createElement('canvas'); c.width = $('view').width; c.height = $('view').height; const k = c.getContext('2d'); k.drawImage($('view'), 0, 0); if (words) k.drawImage($('words'), 0, 0, c.width, c.height); out.push(c.toDataURL('image/jpeg', .94)); } if (i % 40 === 0) await new Promise(r => setTimeout(r));
+  }
+  VIEW.far = was; window.state = JSON.stringify({ programs, gl: $('view').getContext('webgl2').getError(), eye: eyes[0].place.map(v => +v.toFixed(2)), hero: [heroes[0].x, heroes[0].y, heroes[0].z].map(v => +v.toFixed(2)) }); return out;
+};
+{ const S = await import('../public/svet.js'); for (let i = 0; i < 900 && /ещё/.test(S.svetState.note); i++) await new Promise(r => setTimeout(r, 50)); console.log('svet: ' + S.svetState.note); }
+// Цена кадра в игре: весь кадр с этой сценой, по часам. Верить только отношению к той же сцене с film: 'net'
+window.price = async (scene, n = 12) => { await window.shoot({ ...scene, secs: .3 }); const gl = $('view').getContext('webgl2'), px = new Uint8Array(4), list = [], views = scene.split ? heroes.map((hero, i) => ({ hero, eye: eyes[i], box: [i / 2, 0, .5, 1] })) : eyes[0]; for (let i = 0; i < n; i++) { clock_ += 16.7; const t = wall(); draw(heroes.map((hero, k) => ({ hero, color: '#fff', label: '', bot: k > 0 && !scene.split, events: [] })), views, 1 / 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); list.push(wall() - t); if (i % 4 === 0) await new Promise(r => setTimeout(r)); } list.sort((a, b) => a - b); return +list[n >> 1].toFixed(1); };
+window.level = level; window.ready = true;
+</script>

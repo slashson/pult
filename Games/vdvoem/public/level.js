@@ -1,8 +1,39 @@
-// Большая тестовая локация: свободно бегать и пробовать всё, что деды умеют. Ничего не нужно решать, внизу везде пол.
+// Уровни по порядку. Стрелки влево и вправо на компьютере листают этот список прямо во время игры, начинаем с первого.
+// Новый уровень это ещё одна строка и свой файл. tilt: наклон камеры в начале, меньше значит видно дальше. make(X, Z) строит его вокруг этой точки и отдаёт { room, start, solids, signs, list, plates }, остальное если нужно: top и table (край, с которого падают), rails, lamps, keep, deadly, hooks, moving, devices (точки взаимодействия, tochki.js), soft (ткань, верёвки, вода: zhivoe.js), mechs (свои механики, каждая в своём файле: mehaniki.js)
+const REAL = true; // настоящие материалы на площадке (materialy.js, naryad.js, витрина). Стиль «Матовые материалы» выбрал заказчик 30 декабря. Первый, где всё блестело, он отверг: «дёшево»
+const LEVELS = [
+  { name: 'zal', title: 'Зал', make: makeZal, tilt: .4 }, // стол внутри него, из stol.js
+  { name: 'yard', title: 'Тестовая площадка', make: makeYard, home: true, real: REAL }, // home: стоит в начале координат, на этих числах держатся проверки
+  { name: 'pogreb', title: 'Погреб', make: makePogreb, tilt: pogrebTilt, at: 1200 }, // at: своё место в мире, чтобы остальные уровни не сдвинулись
+  { name: 'chas', title: 'Золотой час', make: makeChas, tilt: .24 },
+  { name: 'chernovik', title: 'Черновик', make: makeChernovik, tilt: chernovikTilt, at: chernovikAt }, // тетрадь с пробными идеями, у каждой свой файл ideya-*.js
+];
+// Все уровни стоят в одном мире далеко друг от друга: перейти можно за один кадр. Дальше про них знают places.js и main.js. Площадка в общих списках первая: проверки берут её крюки по номеру
+export function makeLevel() {
+  let far = 0; const places = LEVELS.map(({ name, title, make, home, at, real = false, tilt = VIEW.pitch }) => ({ name, title, tilt, real, ...make(home ? 0 : at ?? (far += 400), 0) })), yard = places.find(p => p.name === 'yard'), all = k => [yard, ...places.filter(p => p !== yard)].flatMap(p => p[k] ?? []); for (const p of places) for (const q of p.signs) q.place = p.name;
+  for (const p of places) for (const s of p.solids) if (s.turn && s.turn.c === undefined) turnBox(s); // хватит написать turn, остальное посчитает povorot.js
+  for (const p of places) for (const m of p.mechs ?? []) m.place = p.name;
+  const { room, start } = yard, level = { room, start, places, solids: all('solids'), signs: all('signs'), rails: all('rails'), roads: places.flatMap(p => (p.roads ?? []).map((q, i) => makeRoad(q, p.solids, p.rails, p.yaw, undefined, `${p.name} ${i}`))), lamps: all('lamps'), deadly: all('deadly'), hooks: all('hooks'), moving: all('moving'), devices: all('devices'), soft: all('soft'), stuff: { list: all('list'), plates: all('plates'), keep: all('keep') } }; level.mechs = makeMechs(level, places.flatMap(p => p.mechs ?? [])); return level;
+}
+
+// Большая тестовая площадка: свободно бегать и пробовать всё, что деды умеют. Ничего не нужно решать, внизу везде пол.
 // Прыжок берёт 3 клетки вверх и до 5 вперёд, со вторым прыжком 5 вверх и до 8 вперёд.
 // На юге, у старта, двор с предметами: что лежит и сколько весит, написано в stuff.js. Севернее места для прыжков.
-import { makeRail } from './eye.js';
+import { makeRoad } from './operator.js';
+import { makeRail, VIEW } from './eye.js';
 import { makeStuff } from './stuff.js';
+import { makeToothPlace } from './zub-mesto.js';
+import { makeChas } from './chas.js';
+import { make as makePogreb, tilt as pogrebTilt } from './pogreb.js';
+import { at as chernovikAt, make as makeChernovik, tilt as chernovikTilt } from './chernovik.js';
+import { makeZal } from './zal.js';
+import { makeToys } from './zabavy.js';
+import { makeStekla } from './stekla.js';
+import { makeDvor } from './dvor.js';
+import { makePlyonkaMesto } from './plyonka-mesto.js';
+import { makeVitrina } from './vitrina.js';
+import { turnBox } from './povorot.js';
+import { makeMechs } from './mehaniki.js';
 
 export const CRAWL = .82; // высота трубы, по которой ползут: стоя не войти
 // Труба по ломаной из прямых углов: непрозрачные стены и крыша, внутри середина, по которой едет камера
@@ -19,14 +50,20 @@ function tube(points, { wide, high, top, look, thick = .5, rail = true }) {
   return { solids, rail: rail ? makeRail(points, { half, high }) : null };
 }
 
-export function makeLevel() {
+function makeYard() {
   const solids = [], signs = [], rails = [], lamps = [], box = (x, z, w, d, y1, look = 'step', y0 = 0) => { solids.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0, y1, look }); }, sign = (text, x, y, z) => signs.push({ text, x, y, z }), dig = (points, more) => { const t = tube(points, more), way = t.rail ?? makeRail(points, { half: more.wide / 2, high: more.high }); solids.push(...t.solids); if (t.rail) rails.push(t.rail); for (let s = 2; s < way.len - 1; s += more.lamp ?? 4) { const p = way.at(s); lamps.push({ x: p.x, y: more.high - .03, z: p.z, power: more.high < 1 ? 3 : 9, size: more.high < 1 ? [.3, .05, .3] : [1.4, .1, .35] }); } };
-  const room = { x0: -45, x1: 45, z0: -90, z1: 60 }; box(0, -15, 90, 150, 0, 'floor', -1);
-  for (const [x, z, w, d] of [[-45.5, -15, 1, 152], [45.5, -15, 1, 152], [0, -90.5, 90, 1], [0, 60.5, 90, 1]]) box(x, z, w, d, 1.2, 'edge');
+  const room = { x0: -91, x1: 45, z0: -90, z1: 60 }, mid = (room.x0 + room.x1) / 2, long = room.x1 - room.x0; box(mid, -15, long, 150, 0, 'floor', -1);
+  for (const [x, z, w, d] of [[room.x0 - .5, -15, 1, 152], [room.x1 + .5, -15, 1, 152], [mid, -90.5, long, 1], [mid, 60.5, long, 1]]) box(x, z, w, d, 1.2, 'edge');
 
   // Двор: лаз, по которому ползут, и большой туннель, через который толкают предметы
   sign('Лаз', -22, 3, -82); { const path = [[-22, -80], [-22, -72], [-31, -72], [-31, -62], [-23, -62], [-23, -54]]; dig(path, { wide: 1.7, high: CRAWL, top: 1.6, look: 'tube' }); }
   sign('Туннель', 37, 5.5, -76); dig([[37, -76], [37, -54]], { wide: 5.4, high: 3.4, top: 3.9, look: 'tunnel', thick: .6, rail: false });
+
+  // Опасный пол справа от старта: ступил и рассыпался (fate.js). Перепрыгнуть можно с разбега, ящик из двора служит мостом
+  const deadly = [{ x0: 3.4, x1: 8, z0: -86.4, z1: -82.4 }]; sign('Зона смерти', 5.7, 2.2, -84.4);
+
+  // Запад двора: стены, на которые не запрыгнуть (прыжком с подтягиванием берётся 6). Бородатый взлетает на них на своём чихе: сначала на 7, оттуда на 14
+  sign('Чих', -39.5, 8.4, -76); box(-39.5, -73, 9, 6, 7, 'chih'); box(-39.5, -67.5, 9, 5, 14, 'chih');
 
   // Середина: вещи, чтобы обегать и запрыгивать
   box(-6, 4, 2, 2, 1); box(5, 5, 2.5, 2.5, 1.6); box(0, 10, 4, 3, 2.4); box(-8, -7, 1.6, 1.6, 1); box(8, -6, 3, 1.2, 1); box(9, 11, 2, 2, 3);
@@ -40,7 +77,7 @@ export function makeLevel() {
   for (const s of [-1, 1]) { for (const x of [23.7, 32.3]) box(x, s * 3.2, .6, 2.2, H, 'walls'); for (const x of [24.95, 31.05]) box(x, s * 4.3, 1.9, .6, H, 'walls'); }
 
   // Север: башня. Площадки по кругу до самого верха
-  sign('Башня', 0, 15.5, 32); box(0, 34, 6, 6, 14, 'tower'); { const ring = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]]; for (let i = 0; i < 10; i++) { const [x, z] = ring[i % 8], y = 1.4 * (i + 1); box(x * 5.2, 34 + z * 5.2, 3.2, 3.2, y, 'tower', i < 2 ? 0 : y - .6); } }
+  const climb = [[-4, 23, 0]]; sign('Башня', 0, 15.5, 32); box(0, 34, 6, 6, 14, 'tower'); { const ring = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]]; for (let i = 0; i < 10; i++) { const [x, z] = ring[i % 8], y = 1.4 * (i + 1); box(x * 5.2, 34 + z * 5.2, 3.2, 3.2, y, 'tower', i < 2 ? 0 : y - .6); climb.push([x * 5.2, 34 + z * 5.2, y]); } climb.push([1.5, 32.5, 14]); climb.round = true; } // climb: дорога для камеры (operator.js), она обходит башню вместе с дедом
 
   // Юг: промежутки всё шире. До 5 хватает одного прыжка, 6 и 7 только со вторым
   sign('Прыжки вдаль', -14, 4, -24); { let x = -42; for (const gap of [2, 3, 4, 5, 6, 7, 0]) { box(x + 1.5, -24, 3, 4, 1.2, 'gaps'); if (gap) sign(`${gap}`, x + 3 + gap / 2, 1.4, -24); x += 3 + gap; } }
@@ -56,5 +93,12 @@ export function makeLevel() {
   // Северо-запад: горка со всех сторон и поле, чтобы разбежаться
   sign('Горка', -29, 5, 42); for (let i = 0; i < 12; i++) { const w = 22 - i * 1.6; box(-29, 42, w, w, (i + 1) * .3, 'hill'); }
   const stuff = makeStuff(); solids.push(...stuff.solids); signs.push(...stuff.signs);
-  return { room, solids, signs, rails, lamps, stuff, start: [[-1.2, 0, -84], [1.2, 0, -84]] };
+  // Дальний запад: озеро лавы, над ним крюк для золотого зуба
+  const zub = makeToothPlace(-62, -72, room); solids.push(...zub.solids); signs.push(...zub.signs); deadly.push(...zub.deadly); stuff.list.push(...zub.list); stuff.plates.push(...zub.plates);
+  // Вышка с люлькой и дрезина: к ним подходишь, тапаешь, и пальцы делают другое (tochki.js)
+  const toys = makeToys(); solids.push(...toys.solids); signs.push(...toys.signs); deadly.push(...toys.deadly); stuff.list.push(...toys.list); stuff.plates.push(...toys.plates);
+  // Стекло бьётся от удара вниз (steklo-vid.js рисует и осколки). Двор: ткань, верёвки, вода и прочее живое (zhivoe.js)
+  if (REAL) { const show = makeVitrina(); solids.push(...show.solids); signs.push(...show.signs); } // из чего бывает сделано
+  const glass = makeStekla(), dvor = makeDvor(), plyonka = makePlyonkaMesto(); for (const p of [glass, dvor, plyonka]) { solids.push(...p.solids); signs.push(...p.signs); stuff.list.push(...p.list); stuff.plates.push(...p.plates); }
+  return { room, solids, signs, rails, roads: [climb], lamps, deadly, devices: toys.devices, list: stuff.list, plates: stuff.plates, keep: stuff.keep, hooks: [...zub.hooks, ...dvor.hooks], moving: [...zub.moving, ...dvor.moving], soft: dvor.soft, decor: plyonka.decor, start: [[-1.2, 0, -84], [1.2, 0, -84]] };
 }

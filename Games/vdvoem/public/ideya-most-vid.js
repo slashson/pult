@@ -1,0 +1,38 @@
+// Картинка к «Мосту пальцем»: дорога мелком, карандаш размером с фонарный столб, мольберты и звёзды.
+import * as T from './lib/three.js';
+import { AT } from './chernovik-pravila.js';
+import { KIND, both, heap, stand, stickers } from './chernovik-look.js';
+import { burst } from './chernovik-iskry.js';
+import { MANY, STEP, THICK, WIDE } from './ideya-most.js';
+const { min, max, sin, hypot, exp, PI } = Math, out = k => { const q = k - 1; return 1 + 2.7 * q * q * q + 1.7 * q * q; }; // вырастает с маленьким перелётом
+export function makeView(group, m) {
+  stand(group); const t = m.T, X = t.X - AT, Z = t.Z, z = t.zone, tag = (pic, opt) => stickers().put(pic, { zone: z, own: 1, ...opt }).mesh();
+  // Дорога: у каждой плитки свой кусок ленты от прошлой до этой, четыре грани по четыре угла
+  const V = MANY * 16, P = new Float32Array(V * 3), O = new Float32Array(V * 3), F = [], C = [], Q = [], I = [], tone = new T.Color(t.color), low = tone.clone().multiplyScalar(.62); for (let i = 0; i < MANY; i++) for (let f = 0; f < 4; f++) { const wide = f < 2 ? 2 * WIDE : THICK, l = 500 - i * STEP, b = i * 16 + f * 4, c = f === 0 ? tone : low; for (const [a, e] of f < 2 ? [[0, 0], [0, 1], [1, 1], [1, 0]] : [[0, 0], [1, 0], [1, 1], [0, 1]]) { F.push(l + a * STEP, e * wide, 1000, wide); C.push(c.r, c.g, c.b, KIND.crayon); Q.push(z); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3).setUsage(T.DynamicDrawUsage)); g.setAttribute('normal', new T.BufferAttribute(O, 3).setUsage(T.DynamicDrawUsage)); g.setAttribute('face', new T.Float32BufferAttribute(F, 4)); g.setAttribute('ink', new T.Float32BufferAttribute(C, 4)); g.setAttribute('zone', new T.Float32BufferAttribute(Q, 1)); g.setIndex(I); const road = new T.Mesh(g, both()); road.frustumCulled = false; road.castShadow = road.receiveShadow = true; group.add(road);
+  const pencil = new T.Group(), H = heap(); H.set('#3a3d48', z).post(0, 0, .5, 0, .02, 6, KIND.crayon, { r1: .17 }).set('#e8c794', z).post(0, .5, 1.7, 0, .17, 6, KIND.crayon, { r1: .52 }).set(t.color, z).post(0, 1.7, 8.4, 0, .52, 6, KIND.crayon).set('#c9ccd4', z).post(0, 8.4, 9, 0, .56, 14, KIND.crayon, { smooth: true }).set('#e08f8a', z).post(0, 9, 9.7, 0, .5, 14, KIND.crayon, { smooth: true }); pencil.add(H.mesh()); group.add(pencil);
+  const E = heap(); for (const p of m.stands) { const x = p.x - AT, y = p.z + 1.85; E.set('#a9743f', z).cord([[x - 1, 0, y - .15], [x - .35, 3.3, y + .1]], .08, KIND.plain).cord([[x + 1, 0, y - .15], [x + .35, 3.3, y + .1]], .08, KIND.plain).cord([[x, 0, y + 1.1], [x, 3.2, y + .1]], .08, KIND.plain).box(x - 1.15, x + 1.15, .86, .98, y - .28, y + .02, KIND.plain).box(x - 1.12, x + 1.12, .98, 2.72, y - .1, y, KIND.card); group.add(tag('most', { at: [x, 1, y - .12], w: 2.2, up: true })); group.add(tag('palec', { at: [x, .02, p.z], w: 2, tint: t.color })); } group.add(E.mesh());
+  const rings = m.stands.map(p => { const r = tag('ring', { at: [0, 0, 0], w: p.r * 2.1, tint: t.color }); group.add(r); r.position.set(p.x - AT, .025, -p.z); return r; }), stars = m.stars.map(() => { const s = tag('star', { at: [0, -.9, 0], w: 1.8, up: true }); group.add(s); return s; });
+  const tip = new T.Vector3(X - 5.7, 0, -(Z + 5.8)), lean = new T.Vector3(0, 0, 0), to = new T.Vector3(), way = new T.Vector3(), pose = new T.Quaternion(), side = new T.Vector3(), Up = new T.Vector3(0, 1, 0), lie = new T.Quaternion(); let clock = 0, away = 1, crumb = 0, had = 0;
+  function strip() {
+    const { line } = m, L = line.length, full = L > MANY - 14; P.fill(0); for (let i = 0; i < L; i++) {
+      const d = line[i], p = line[i - 1]; if (d.cut || !p) continue; const q = line[i + 1], e = i > 1 && !p.cut ? line[i - 2] : p, end = q && !q.cut ? q : d, size = (d, k) => out(min(1, d.t / .2)) * (full ? min(1, k / 12) : 1), dir = (a, b) => { const w = b.w - a.w, y = b.y - a.y, l = hypot(w, y) || 1; return [w / l, y / l]; }, [aw, ay] = dir(e, d), [bw, by] = dir(p, end), ka = size(p, i - 1), kb = size(d, i), T2 = THICK / 2, b = d.i * 16;
+      // угол: чей конец (0 прошлая, 1 эта), сторона, верх или низ
+      const at = (v, c, s, h) => { const [r, w, y, k] = c ? [d, bw, by, kb] : [p, aw, ay, ka], o = (b + v) * 3; P[o] = X + s * WIDE * k; P[o + 1] = r.y - T2 + h * w * T2 * k; P[o + 2] = -(Z + r.w) + h * y * T2 * k; }, nor = (f, x, h) => { for (let v = 0; v < 4; v++) { const o = (b + f * 4 + v) * 3, [w, y] = v === 0 || v === (f < 2 ? 1 : 3) ? [aw, ay] : [bw, by]; O[o] = x; O[o + 1] = h * w; O[o + 2] = h * y; } };
+      at(0, 0, -1, 1); at(1, 0, 1, 1); at(2, 1, 1, 1); at(3, 1, -1, 1); nor(0, 0, 1); at(4, 0, 1, -1); at(5, 0, -1, -1); at(6, 1, -1, -1); at(7, 1, 1, -1); nor(1, 0, -1); at(8, 0, 1, -1); at(9, 1, 1, -1); at(10, 1, 1, 1); at(11, 0, 1, 1); nor(2, 1, 0); at(12, 1, -1, -1); at(13, 0, -1, -1); at(14, 0, -1, 1); at(15, 1, -1, 1); nor(3, -1, 0);
+    }
+    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+  }
+  const draw = (dt, people) => {
+    clock += dt; const { S } = m; for (const e of m.news.splice(0)) { const x = e.x - AT; if (e.e === 'gotovo') for (const s of [-10, 0, 10]) burst(X, 5, e.z + s, { color: t.color, more: '#f2c23c', up: 10, wide: 7, n: 24, life: 1.8 }); else if (e.e === 'zvezda') burst(x, e.y, e.z, { color: '#f2c23c', more: '#ffffff', up: 5, wide: 7, n: 26 }); else if (e.e === 'krug') burst(x, .3, e.z, { color: t.color, up: 5, wide: 3, n: 8 }); }
+    if (S.n !== had || !m.line.length || m.line.at(-1).t < .5) strip(); had = S.n;
+    // Карандаш едет за кончиком линии и клонится против хода. Не рисуют: стоит в стороне у мольберта
+    const busy = S.tip && S.by && (!S.end || S.busy > 0); away += ((busy ? 0 : 1) - away) * min(1, dt * (busy ? 16 : 3)); const rest = m.stands.find(p => p.by) ?? m.stands[people[0] && people[0].hero.z > Z + 21 ? 1 : 0]; if (busy) to.set(X, S.tip.y + .05, -(Z + S.tip.w)); else to.set(rest.x - AT - 1.7, .02, -(rest.z + 1.2)); way.copy(tip); tip.lerp(to, 1 - exp(-dt * (busy ? 30 : 4))); way.subVectors(tip, way).divideScalar(max(dt, .004)); lean.lerp(way.multiplyScalar(busy ? .022 : 0), min(1, dt * 9)); pencil.position.copy(tip); if (!busy) pencil.position.y += sin(min(1, tip.distanceTo(to) / 6) * PI) * 1.6; const lx = -.34 * (1 - away) - lean.x, lz = max(-.5, min(.5, -lean.z)); pencil.rotation.set(-lz * .8 - .16 * (1 - away), clock * 0, lx); pose.copy(pencil.quaternion);
+    if (busy && way.lengthSq() > 0 && (crumb += dt) > .05) { crumb = 0; burst(tip.x, tip.y + .1, -tip.z, { n: 1, color: t.color, more: '#3b3f4c', size: .1, up: 3, wide: 2, life: .7 }); }
+    rings.forEach((r, i) => { r.rotation.y = clock * .5; r.scale.setScalar(m.stands[i].by ? 1.06 : 1 + .03 * sin(clock * 3)); }); m.stars.forEach((s, i) => { const v = stars[i]; v.visible = !s.got; v.position.set(X, s.y + sin(clock * 2 + i) * .12, -s.z); });
+  };
+  return Object.assign(draw, { half(hero, camera) {
+    // Рисующему карандаш стоит, как в руке, а бегуну лежит вбок от взгляда: иначе камера за спиной оказывается внутри него, и весь экран одного цвета
+    if (m.stands.some(p => p.by === hero)) pencil.quaternion.copy(pose); else { side.set(1, 0, 0).applyQuaternion(camera.quaternion); side.y = 0; side.normalize().multiplyScalar(.9); side.y = .44; pencil.quaternion.copy(lie.setFromUnitVectors(Up, side.normalize())).slerp(pose, away); }
+    stars.forEach((v, i) => { v.visible = !m.stars[i].got && Math.hypot(camera.position.x - AT - X, camera.position.y - v.position.y, camera.position.z + m.stars[i].z) > 3.2; /* звезда у самого объектива закрыла бы полэкрана */ v.rotation.y = Math.atan2(camera.position.x - AT - X, camera.position.z + m.stars[i].z) + sin(clock * 1.4 + i * 2) * .25; }); } });
+}

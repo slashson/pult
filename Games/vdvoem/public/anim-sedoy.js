@@ -4,7 +4,7 @@
 // Подошва и ладонь на опоре стоят в точке мира, ногу и руку к ним тянет обратная кинематика, поэтому они не едут.
 import * as T from './lib/three.js';
 
-const TAU = Math.PI * 2, { sin, cos, abs, min, max, exp, sqrt, PI, hypot, atan2 } = Math, V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0);
+const TAU = Math.PI * 2, { sin, cos, abs, min, max, exp, sqrt, PI, hypot, atan2, ceil, floor, round } = Math, V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0);
 const mix = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => max(a, min(b, x)), soft = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, frac = x => x - Math.floor(x), wrap = a => a - TAU * Math.round(a / TAU);
 const near = (dt, k) => 1 - exp(-dt * k); // доля пути к цели за кадр, одинаковая при любой частоте
 
@@ -12,10 +12,10 @@ const near = (dt, k) => 1 - exp(-dt * k); // доля пути к цели за 
 // Повороты в радианах, сдвиги в единицах модели. На конце 0 сторона x < 0, 1 сторона x > 0.
 // Таз: x y z, наклон hp, набок hr, поворот hw. Поясница sp sr, грудь cp cr cw, шея np, голова ep er ew, вперёд ez, вверх ey. st рост всего тела, jaw рот, lid веки, gy взгляд вверх
 // Рука: sw вперёд от отвеса, out в сторону, tw локтем внутрь, el локоть, wr кисть, sh и sf плечо вверх и вперёд, fist кулак, hk держится за опору
-// Нога: lx lz где стоит, ly щиколотка, lp носок вниз, lw носок наружу, lt пальцы, kn колено наружу. brow брови
-const MID = ['x', 'y', 'z', 'hp', 'hr', 'hw', 'sp', 'sr', 'cp', 'cr', 'cw', 'np', 'ep', 'er', 'ew', 'ez', 'ey', 'st', 'jaw', 'lid', 'gy'], TWO = ['sw', 'out', 'tw', 'el', 'wr', 'sh', 'sf', 'fist', 'hk', 'lx', 'ly', 'lz', 'lp', 'lw', 'lt', 'kn', 'brow'];
+// Нога: lx lz где стоит, ly щиколотка, lp носок вниз, lw носок наружу, lt пальцы, kn колено наружу. brow брови, wk прищурил один глаз
+const MID = ['x', 'y', 'z', 'hp', 'hr', 'hw', 'sp', 'sr', 'cp', 'cr', 'cw', 'np', 'ep', 'er', 'ew', 'ez', 'ey', 'st', 'jaw', 'lid', 'gy'], TWO = ['sw', 'out', 'tw', 'el', 'wr', 'sh', 'sf', 'fist', 'hk', 'lx', 'ly', 'lz', 'lp', 'lw', 'lt', 'kn', 'brow', 'wk'];
 const KEYS = [...MID, ...TWO.flatMap(k => [k + 0, k + 1])], ODD = new Set(['x', 'hr', 'hw', 'sr', 'cr', 'cw', 'er', 'ew']);
-const ZERO = { x: 0, y: -.06, z: 0, hp: .04, hr: 0, hw: 0, sp: .07, sr: 0, cp: .06, cr: 0, cw: 0, np: .12, ep: -.24, er: 0, ew: 0, ez: .1, ey: 0, st: 1, jaw: 0, lid: 0, gy: 0, sw: 0, out: -.06, tw: .1, el: .3, wr: .02, sh: 0, sf: 0, fist: .3, hk: 0, lx: .9, ly: .45, lz: 0, lp: 0, lw: .22, lt: 0, kn: .25, brow: 0 };
+const ZERO = { x: 0, y: -.06, z: 0, hp: .04, hr: 0, hw: 0, sp: .07, sr: 0, cp: .06, cr: 0, cw: 0, np: .12, ep: -.24, er: 0, ew: 0, ez: .1, ey: 0, st: 1, jaw: 0, lid: 0, gy: 0, sw: 0, out: -.06, tw: .1, el: .3, wr: .02, sh: 0, sf: 0, fist: .3, hk: 0, lx: .9, ly: .45, lz: 0, lp: 0, lw: .22, lt: 0, kn: .25, brow: 0, wk: 0 };
 const pose = (o, base = ZERO) => { const p = {}; for (const k of KEYS) p[k] = o[k] ?? o[k.slice(0, -1)] ?? base[k] ?? base[k.slice(0, -1)]; return p; };
 const mirror = p => { const q = {}; for (const k of KEYS) { const c = k.at(-1), m = k.slice(0, -1); q[k] = c === '0' ? p[m + 1] : c === '1' ? p[m + 0] : ODD.has(k) ? -p[k] : p[k]; } return q; };
 const copy = (p, q) => { for (const k of KEYS) p[k] = q[k]; return p; }, over = (p, q, w) => { if (w > 0) for (const k of KEYS) p[k] += (q[k] - p[k]) * w; return p; };
@@ -87,6 +87,7 @@ const S = {
   stand: { x: .2, y: -.07, hr: .07, sr: -.07, cr: -.06, er: .05, hw: .06, cw: -.1, sw0: .1, sw1: -.06, out1: -.02, el0: .4, el1: .26, lx0: .98, lz0: .3, lw0: .34, lx1: .86, lz1: -.12, lw1: .2 },
   brake: { y: -.6, z: -.55, hp: .1, sp: .28, cp: .22, np: -.02, ep: -.42, sw0: .62, sw1: .3, out0: .95, out1: 1.1, el0: .55, el1: .7, wr: -.6, fist: -.2, sh: .12, brow: .15, jaw: .16, st: .94, kn: .35, lx: .95, lz0: 1.3, lz1: -.95, lw: .2 },
   skid: { y: -.5, z: -.1, hp: .3, hw: .1, sp: .2, cp: .14, cw: -.3, np: .02, ep: -.5, ew: .12, sw0: -.7, sw1: .75, out0: .7, out1: .45, el0: .9, el1: 1.2, fist: .1, sh: .1, lx: .95, ly0: .95, lz0: 1.35, lp0: -.2, ly1: 1.0, lz1: -1.75, lp1: .95, lw: .12, st: .96, jaw: .12, brow: .1 },
+  plow: { y: -.6, z: -.9, hp: -.2, hw: -.12, sp: .3, cp: .2, cw: .14, np: .04, ep: -.2, sw0: 1.35, sw1: 1.6, out0: .85, out1: .7, el: .3, wr: -.55, fist: -.25, sh: .22, lx: .92, ly: .5, lz0: 2.15, lz1: 1.55, lp0: -.55, lp1: -.42, lw: .3, kn: .4, st: .95, jaw: .42, brow: .34 }, // прилетел быстрее, чем бегает: едет на пятках
   land: { y: -1.0, z: -.3, hp: .34, sp: .3, cp: .26, np: .05, ep: -.5, sw: -.55, out: .75, el: .6, wr: -.7, fist: -.1, sh: .18, st: .84, lid: .75, brow: -.1, kn: .7, lx: 1.1, lw: .4 },
   hop: { y: .2, hp: -.02, sp: -.1, cp: -.12, np: -.05, ep: -.2, sw0: 2.95, sw1: 2.65, out: .5, el0: .35, el1: .6, wr: -.2, fist: .2, sh: .35, lx: .72, ly: .15, lz0: -.15, lz1: -.45, lp: 1.05, lt: -.2, st: 1.1, jaw: .2, brow: .2 },
   hang: { y: .05, hp: .22, sp: .16, cp: .08, np: .02, ep: -.34, sw0: 2.35, sw1: 2.0, out: .9, el: .6, wr: -.2, fist: -.1, sh: .25, lx: 1.05, ly0: 2.0, ly1: 1.6, lz0: .95, lz1: .25, lp0: .3, lp1: .9, kn: .8, st: .98, jaw: .16, brow: .15 },
@@ -109,16 +110,46 @@ const S = {
   back: { x: .24, y: -.1, z: .06, hr: .08, sr: -.09, cr: -.05, er: .04, hw: .08, cw: -.12, sp: .1, cp: .1, np: .14, ep: -.26, sf0: -.2, sh0: .05, hk0: 1, sw1: -.04, out1: -.02, el1: .28, lx0: .98, lz0: .3, lw0: .34, lx1: .86, lz1: -.12, lw1: .2 },
   bend: { x: 0, y: -.16, z: -.2, hp: .2, sp: .16, cp: .12, np: .1, ep: -.2, hk: 1, sf: -.1, lx0: .98, lz0: .3, lw0: .34, lx1: .86, lz1: -.12, lw1: .2 },
   stretch: { x: 0, y: .02, z: .42, hp: -.14, sp: -.17, cp: -.15, np: -.05, ep: -.26, hk: 1, sf: -.3, sh: .16, lid: 1, jaw: .2, brow: .14, lx0: .98, lz0: .3, lw0: .34, lx1: .86, lz1: -.12, lw1: .2 },
+  // зуб на нитке: отдирает, крутит над головой, кинул, ловит, вставляет, держит нитку, сорвалось
+  grab: { y: -.3, z: -.1, hp: .14, sp: .12, cp: .1, np: .08, ep: -.2, lx: 1.05, lz0: .35, lz1: -.25, lw: .42, kn: .55, sh: .1 },
+  aim: { x: .12, y: -.42, z: -.3, hp: .02, hr: -.05, hw: .34, sp: .06, sr: .06, cp: .02, cr: .12, cw: .26, np: .08, ep: -.2, sh1: .34, sh0: .1, sw0: 1.3, out0: .1, el0: .3, fist: .8, lx: .98, lz0: .95, lz1: -.75, lw0: .12, lw1: .8, kn: .55, jaw: .12, brow0: .14, brow1: -.12, wk1: 1 },
+  cast: { x: -.12, y: -.5, z: .62, hp: .32, hr: .03, hw: -.24, sp: .12, sr: .02, cp: .1, cr: -.06, cw: -.5, np: .02, ep: -.4, sh1: .2, sf1: .4, sw0: -.95, out0: .6, el0: .5, fist: .2, lx: .92, lz0: 1.25, lz1: -1.15, lw0: .1, lw1: .55, kn: .35, st: 1.04, jaw: .34, brow: .22 },
+  catch: { y: -.24, z: -.12, hp: .04, sp: .08, cp: .06, hw: .1, cw: .1, np: .08, ep: -.22, lx: .98, lz0: .6, lz1: -.35, lw: .3, kn: .45, brow: .16, jaw: .16 },
+  fix: { y: -.2, z: -.05, hp: .1, sp: .1, cp: .08, np: .08, ep: -.18, lx: .98, lz0: .35, lz1: -.2, lw: .34, kn: .45 },
+  taste: { x: .1, y: -.08, hr: .04, sr: -.04, hp: .03, sp: .06, cp: .04, np: .08, ep: -.2, er: -.1, hk1: 1, sh1: .16, sw0: .02, el0: .3, lx0: .98, lz0: .3, lw0: .34, lx1: .86, lz1: -.12, lw1: .2 }, // щупает челюсть: держится ли
+  reel: { y: -.5, z: -1.15, hp: -.6, sp: .16, cp: .12, np: .3, ep: .12, sw0: 1.9, sw1: 1.6, out: .85, el: .35, wr: -.4, fist: -.25, sh: .3, lx: .95, lz0: .9, lz1: .1, lp0: -.5, kn: .4, st: 1.05, jaw: .5, brow: .4 },
+  // висит: просто болтается, ноги вперёд, ноги назад, летит к крюку стрелой
+  dangle: { hp: -.08, sp: -.02, cp: 0, np: -.1, ep: -.42, sh: .38, sf: .25, lx0: .72, lx1: .86, ly0: .42, ly1: .8, lz0: .12, lz1: -.42, lp0: .7, lp1: 1.0, kn: .28, st: 1.05, jaw: .16, brow: .24, fist: .95, hk: 1 },
+  fore: { hp: -.46, sp: .1, cp: .08, np: 0, ep: -.42, sh: .34, sf: .25, lx0: .7, lx1: .86, ly0: .95, ly1: 1.45, lz0: 2.0, lz1: 1.35, lp0: -.25, lp1: .1, kn0: .1, kn1: .35, st: 1.05, jaw: .3, brow: .26, fist: .95, hk: 1 },
+  aft: { hp: .34, sp: .06, cp: -.02, np: -.16, ep: -.5, sh: .38, sf: .25, lx0: .78, lx1: .88, ly0: 1.05, ly1: 1.7, lz0: -1.15, lz1: -1.75, lp0: 1.1, lp1: 1.45, kn: .3, st: 1.01, jaw: .12, brow: .12, fist: .95, hk: 1 },
+  zip: { hp: .04, sp: -.08, cp: -.08, np: -.2, ep: -.5, sh: .45, sf: .35, lx: .6, ly: .5, lz: -.7, lp: 1.35, kn: .05, st: 1.14, jaw: .55, brow: .42, fist: .95, hk: 1 },
+  // рывок вверх по нитке: вытянулся стрелой, ноги отстали; поджал колени; повис на вытянутых, ноги упали и качнулись вперёд
+  heist: { hp: .06, hr: .1, sp: -.1, sr: .1, cp: -.14, cr: .12, cw: -.12, np: -.1, ep: -.36, er: .06, ew: -.62, sh: -.14, sf: .3, lx: .6, ly0: .3, ly1: .48, lz0: -.9, lz1: -1.4, lp: 1.45, kn: .05, st: 1.12, jaw: 0, lid: .3, brow: -.32, fist: 1, hk: 1 },
+  tucked: { hp: -.34, hr: .06, sp: .26, sr: .06, cp: .16, cr: .06, np: -.04, ep: -.42, er: .05, ew: -.34, sh: .22, sf: .3, lx: .82, ly0: 3.0, ly1: 2.5, lz0: 2.1, lz1: 1.45, lp: .25, kn: .5, st: .94, jaw: .28, brow: .12, fist: 1, hk: 1 },
+  drop: { hp: -.1, sp: 0, cp: 0, np: -.04, ep: -.42, sh: .46, sf: .25, lx0: .7, lx1: .84, ly0: .3, ly1: .46, lz0: 1.25, lz1: .6, lp0: .75, lp1: 1.0, kn: .12, st: 1.12, jaw: .34, brow: .34, fist: 1, hk: 1 },
+  climb: { hp: .1, sp: .12, cp: .06, np: -.12, ep: -.45, sh: .3, sf: .25, lx: .9, ly: 1.7, lz: .7, lp: .5, kn: .9, st: .98, jaw: .06, brow: -.06, fist: .95, hk: 1 },
+  // отпустил крюк на лету: раскрылся и пошёл в сальто. Приземлился: руки вверх, как гимнаст, и тут же схватился за поясницу
+  fling: { y: .1, hp: -.3, sp: -.12, cp: -.16, np: 0, ep: -.42, sw: 2.7, out: .75, el: .25, wr: -.3, fist: -.25, sh: .36, lx: .8, ly0: 1.2, ly1: 1.5, lz0: 1.95, lz1: 1.5, lp: .5, kn: .15, st: 1.08, jaw: .5, brow: .36 },
+  ball: { y: .15, z: 0, hp: -.72, sp: .14, cp: .16, np: .26, ep: .3, sw: 1.25, out: .1, el: 1.7, hk: 1, lx: .72, ly: 3.05, lz: 2.3, lp: -.1, kn: .4, st: .96, lid: .9, fist: .6 }, // в сальто назад подтягивает колени к груди, а не грудь к коленям
+  tada: { y: .06, z: .08, hp: -.06, sp: -.12, cp: -.18, np: -.02, ep: -.34, sw: 3.1, out: 1.02, tw: 0, el: .1, wr: -.2, fist: -.25, sh: .34, lx: .62, lz: .12, lw: .5, kn: .12, st: 1.05, lid: .55, jaw: .24, brow: .3 },
+  twinge: { x: .1, y: -.5, z: -.25, hp: .38, hr: .06, sp: .26, cp: .16, cw: -.14, np: .08, ep: -.36, er: .14, hk1: 1, sf1: -.2, sw0: .55, out0: .5, el0: .7, fist0: -.1, sh: .22, lx0: 1.0, lz0: .35, lw0: .34, lx1: .9, lz1: -.15, lw1: .25, kn: .55, st: .97, lid0: 0, lid: .7, wk1: 1, jaw: .3, brow0: .16, brow1: -.2 },
+  // сдуло: спиной вперёд, руки и ноги тянутся туда, откуда дунуло; и животом вперёд
+  gustB: { y: .1, z: -.4, hp: .42, sp: .3, cp: .16, np: -.12, ep: -.72, sw: 1.6, out: .55, el: .15, wr: -.3, fist: -.25, sh: .1, sf: .3, lx: .95, ly0: 1.5, ly1: 1.1, lz0: 2.1, lz1: 1.6, lp: -.35, st: 1.02, lid: .55, jaw: .6, brow: .3 },
+  gustF: { y: .15, z: .3, hp: -.16, sp: -.16, cp: -.14, np: -.1, ep: -.3, sw: -.7, out: 1.0, el: .3, fist: -.25, sh: .2, sf: -.2, lx: .9, ly0: 1.6, ly1: 1.2, lz0: -1.7, lz1: -1.1, lp: 1.3, st: 1.06, jaw: .45, brow: .35 },
   scratch: { x: -.2, y: -.08, hr: -.07, sr: .08, cr: .04, hw: -.05, cw: .1, er: .16, ep: -.12, hk1: 1, sh1: .3, sw0: 0, el0: .3, gy: .2, brow0: .12, brow1: -.05, lx0: .98, lz0: .3, lw0: .34, lx1: .86, lz1: -.12, lw1: .2 },
 };
 for (const k in S) S[k] = pose(S[k]); const OTHER = {}; for (const k in S) OTHER[k] = mirror(S[k]);
 // Стоит без дела: поза и сколько секунд
 const IDLE = [['stand', 1.2], ['back', 4.4], ['bend', .4], ['stretch', 1.5], ['stand', 2.6, 1], ['back', 3.8, 1], ['stand', 1.4], ['scratch', 2.2], ['stand', 2, 1]];
 // Насколько резко входит в позу
-const PACE = { run: 1, sneak: 1, crawl: 1.1, lie: 1.05, squat: 1.05, air: 1.25, flip: 1.5, skid: 1.25, bomb: 2.2, splat: 2.6, sit: 1, rise: 1.1, land: 1.9, brake: 1.35, haul: 1.15, puff: .7, wipe: .75, stand: .62, back: .4, bend: .45, stretch: .3, scratch: .5 };
+const PACE = { run: 1, sneak: 1, crawl: 1.1, lie: 1.05, squat: 1.05, air: 1.25, flip: 1.5, skid: 1.25, plow: 1.9, bomb: 2.2, splat: 2.6, sit: 1, rise: 1.1, land: 1.9, brake: 1.35, haul: 1.15, puff: .7, wipe: .75, stand: .62, back: .4, bend: .45, stretch: .3, scratch: .5, grab: 1.7, aim: 1.15, cast: 2.6, catch: 1.4, fix: 1.6, taste: .9, tug: 1.2, reel: 2.2, zip: 2.4, dangle: 1.1, gust: 2, tada: 1.7, twinge: 2.1, crank: 2.1, pump: 2.1 };
+// Во сколько раз быстрее руки и голова переходят к делу с зубом
+const DEFT = { out: 2.3, aim: 1.6, fly: 3, pull: 1.5, zip: 2.4, hang: 1.2, back: 1.8, ouch: 2, in: 2.2 };
 // Чем дальше от таза, тем мягче пружина: рад/с и доля затухания
 const TIE = { hips: [26, .74], trunk: [19, .62], head: [15, .52], arm: [15, .5], fore: [12.5, .44], quick: [26, .98], leg: [30, .9] };
 const PART = {}; for (const k of KEYS) { const m = k.slice(0, -1); PART[k] = ['x', 'y', 'z', 'hp', 'hr', 'hw', 'st'].includes(k) ? 'hips' : ['sp', 'sr', 'cp', 'cr', 'cw'].includes(k) ? 'trunk' : ['np', 'ep', 'er', 'ew', 'ez', 'ey'].includes(k) ? 'head' : ['sw', 'out', 'tw', 'sh', 'sf'].includes(m) ? 'arm' : ['el', 'wr'].includes(m) ? 'fore' : ['lx', 'ly', 'lz', 'lp', 'lw', 'lt', 'kn'].includes(m) ? 'leg' : 'quick'; }
+
+const ARM = ['sw', 'out', 'tw', 'el', 'wr', 'sh', 'sf', 'fist', 'hk'], ARMS = new Set(ARM.flatMap(k => [k + 0, k + 1]));
 
 /* ---------- шаги ---------- */
 // f кругов в секунду, long путь опорной стопы под телом, front где касается (щиколотка), wide насколько в стороны, touch наклон стопы при касании, roll с какого места поднимается пятка, base вечный наклон на носок
@@ -136,8 +167,87 @@ const pick = (keys, k, w) => keys[w[0]][k] * w[4] + keys[w[1]][k] * w[5] + keys[
 // Плавная кривая через точки [t, ...], столбец k
 const through = (pts, k, t) => { let j = 0; while (j < pts.length - 2 && pts[j + 1][0] < t) j++; const p = pts[j], q = pts[j + 1], o = pts[j - 1] ?? p, r = pts[j + 2] ?? q, h = q[0] - p[0], u = clamp((t - p[0]) / h), u2 = u * u, u3 = u2 * u, m1 = (q[k] - o[k]) / (q[0] - o[0]) * h, m2 = (r[k] - p[k]) / (r[0] - p[0]) * h; return (2 * u3 - 3 * u2 + 1) * p[k] + (u3 - 2 * u2 + u) * m1 + (3 * u2 - 2 * u3) * q[k] + (u3 - u2) * m2; };
 
+/* ---------- зуб на нитке ---------- */
+// Дорожка: добавки к позе по времени. Каналы и строки [когда, значения], между строками сплайн. body: доля для таза и спины, на бегу она меньше
+const track = (names, ...rows) => ({ names: names.split(' '), rows }), play = (p, { names, rows }, t, w = 1, body = w) => names.forEach((n, j) => { const g = PART[n] ?? PART[n + 0], v = through(rows, j + 1, t) * (g === 'hips' || g === 'trunk' ? body : w); if (n in p) p[n] += v; else { p[n + 0] += v; p[n + 1] += v; } });
+// Отдирает, доли: схватился, качнул туда, сюда, упёрся. Потом секунды: выдернул, голову отбросило, опомнился
+const RIP = track('y z hp sp cp cr cw ep er ew jaw lid brow st', [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [.2, -.16, -.04, .0, .06, .04, 0, .08, .02, -.14, .04, .52, .15, .16, -.01], [.42, -.34, -.12, -.02, .1, .08, .1, .16, -.04, .3, -.2, .46, .95, -.16, -.03], [.64, -.3, -.16, -.04, .1, .08, -.12, .16, -.02, -.3, .2, .54, 1, -.24, -.01], [.86, -.6, -.3, -.12, .18, .14, .1, .28, .08, .26, -.1, .42, 1, -.32, -.07], [1, -.56, -.28, -.12, .14, .12, .1, .32, -.02, .28, -.12, .54, 1, -.32, -.05]);
+const YANK = track('y z hp sp cp cr cw ep er ew jaw lid brow st', [0, -.56, -.28, -.12, .14, .12, .1, .32, -.02, .28, -.12, .54, 1, -.32, -.05], [.05, .2, -.1, -.1, -.16, -.16, .06, -.12, -.5, .3, -.16, .64, 0, .38, .08], [.14, .04, -.05, -.05, -.07, -.06, .02, -.04, -.22, .12, -.04, .46, -.1, .32, .02], [.32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .04, 0, .06, 0]);
+// Бросок, секунды: корпус пролетает дальше руки и возвращается
+const CAST = track('y z hp cp cw ep jaw brow st', [0, -.1, -.2, -.06, .06, .3, .05, .1, 0, -.02], [.06, .06, .16, .06, .04, -.16, -.06, .2, .12, .04], [.16, -.06, .1, .05, .06, -.1, 0, .1, .08, 0], [.4, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+// Вставляет, доли: поднёс, вдавил, стукнул кулаком под челюсть, клацнул
+const FIX = track('y z sp cp ep er ey jaw lid brow st', [0, 0, 0, 0, 0, 0, 0, 0, .1, 0, .1, 0], [.28, -.1, 0, .08, .06, .12, -.1, 0, .56, 0, .16, 0], [.5, -.16, -.06, .06, .04, -.1, -.06, 0, .5, .5, -.12, -.01], [.62, -.24, 0, .14, .1, .14, 0, -.06, .3, .3, 0, -.03], [.74, .06, -.02, -.06, -.08, -.3, .02, .16, 0, 1, .26, .04], [1, 0, 0, 0, 0, -.04, 0, 0, .02, .2, .2, 0]);
+// Прилетело в лоб, секунды
+const BONK = track('hp sp cp np ep ew jaw lid brow', [0, 0, 0, 0, 0, 0, 0, .2, .2, .2], [.035, -.24, -.2, -.2, -.3, -.75, .1, .5, 1, .3], [.13, -.06, -.02, -.02, -.02, -.16, -.12, .3, 1, .1], [.26, 0, .02, .02, .06, .12, 0, .2, .6, .1], [.6, 0, 0, 0, 0, 0, 0, .06, 0, .1]);
+// Тянет нитку, перебирая руками. Ключи: рука 0 схватила далеко, потянула, дотянула, рука 1 пошла вперёд. Лёгкое сматывает быстро, тяжёлое выдирает всем телом
+const REELS = [
+  cycle({ np: .1, ep: -.2, sh: .14, sf: .25, fist: .95, jaw: .16, brow: .16, kn: .55, hk: 1 },
+    { x: -.12, y: -.18, z: .02, hp: .12, hr: .05, hw: .26, sp: .12, sr: .03, cp: .08, cr: -.07, cw: .5, sf0: .5, sf1: -.1, er: -.06 }, { x: -.02, y: -.4, z: -.3, hp: -.04, hr: .02, hw: .14, sp: .08, sr: 0, cp: .04, cr: -.02, cw: .22, sf0: .2 }, { x: .12, y: -.34, z: -.62, hp: -.24, hr: -.05, hw: -.1, sp: 0, sr: -.03, cp: -.05, cr: .06, cw: -.24, sf0: -.2, sf1: .3 }, { x: .1, y: -.2, z: -.34, hp: -.06, hr: -.06, hw: -.2, sp: .06, sr: -.03, cp: .02, cr: .08, cw: -.42, sf0: -.15, sf1: .45 }),
+  cycle({ np: .16, ep: -.26, sh: .22, sf: .35, fist: 1, kn: .6, hk: 1 },
+    { x: -.1, y: -.5, z: -.2, hp: .14, hr: .05, hw: .22, sp: .24, sr: .03, cp: .18, cr: -.07, cw: .42, ep: -.5, lid: .1, jaw: .34, brow: .14 }, { x: -.05, y: -1.0, z: -.75, hp: -.14, hr: .03, hw: .16, sp: .2, sr: .01, cp: .15, cr: -.04, cw: .3, np: .2, ep: -.24, lid: .8, jaw: .03, brow: -.24, st: .96 }, { x: .06, y: -.74, z: -1.42, hp: -.72, hr: -.04, hw: -.04, sp: 0, sr: -.02, cp: -.04, cr: .04, cw: -.14, np: .34, ep: .1, lid: 1, jaw: .02, brow: -.34, st: 1.04 }, { x: .1, y: -.55, z: -.95, hp: -.4, hr: -.06, hw: -.16, sp: .08, sr: -.03, cp: .06, cr: .07, cw: -.32, np: .24, ep: -.08, lid: .4, jaw: .3, brow: 0 })];
+// Смахнул вниз: рывок, секунды от смаха. Замаха нет, он уже в стойке: стоит низко, подался к грузу, руки вытянуты. Первый же кадр это рывок, самое сильное место на 60 мс, потом отпускает и снова тянется вперёд.
+// Таз первым, грудь за ним, голова отстаёт и хлещет назад. arms: кулаки от вытянутых рук до бедра. Тяжёлое: сел в пятки и рванул всем весом. Лёгкое: руками и плечом, и сам чуть не улетел
+const strike = (t, o) => ({ names: Object.keys(o), rows: t.map((x, i) => [x, ...Object.values(o).map(v => v[i])]) }), BEATS = [0, .017, .035, .06, .1, .16, .24, .34, .5];
+const HEAVE = strike(BEATS, { y: [0, -.14, -.26, -.34, -.3, -.12, -.02, -.04, 0], z: [0, -.55, -.95, -1.15, -1.12, -.7, -.25, .05, 0], hp: [0, -.34, -.58, -.7, -.66, -.36, -.08, .06, 0], sp: [0, -.08, -.14, -.17, -.2, -.1, 0, .03, 0], cp: [0, -.1, -.18, -.22, -.24, -.1, .02, .04, 0], cw: [0, .28, .46, .55, .52, .3, .05, -.08, 0], sf: [0, -.3, -.5, -.6, -.55, -.25, .05, .15, 0], st: [0, .01, .02, .03, .05, .05, .02, -.01, 0], nod: [0, .16, .28, .26, -.1, -.26, -.12, .02, 0], jaw: [0, -.04, -.04, -.02, .18, .34, .22, .06, 0], lid: [0, .5, .8, .95, .9, .4, .1, 0, 0], brow: [0, -.2, -.3, -.34, -.28, 0, .06, .02, 0], arms: [0, .5, .82, 1, 1, .72, .25, 0, 0] });
+const FLICK = strike(BEATS, { y: [0, -.05, -.08, -.06, .08, .16, .04, 0, 0], z: [0, -.4, -.7, -.86, -.85, -.55, -.2, 0, 0], hp: [0, -.2, -.34, -.42, -.4, -.22, -.05, .02, 0], sp: [0, -.06, -.12, -.16, -.18, -.1, 0, .02, 0], cp: [0, -.1, -.18, -.24, -.26, -.14, -.02, .02, 0], cw: [0, .32, .56, .7, .72, .45, .12, -.04, 0], sf: [0, -.35, -.6, -.7, -.6, -.25, 0, .1, 0], st: [0, .01, .03, .05, .07, .05, .01, 0, 0], nod: [0, .14, .22, .16, -.16, -.24, -.08, 0, 0], jaw: [0, 0, 0, .06, .26, .32, .16, .04, 0], lid: [0, .3, .5, .4, .1, 0, 0, 0, 0], brow: [0, -.1, -.12, 0, .16, .2, .1, 0, 0], arms: [0, .55, .88, 1, .95, .5, .1, 0, 0] });
+// То же на крюке: дёрнул нитку к поясу и взлетел, поджал колени, перехватился выше, повис, ноги качнулись. low: насколько кулаки ниже обычного, а сам он выше. up0 up1: кулак перелетает вверх. Остальное доли поз heist, tucked и drop
+const HOIST = strike([0, .017, .035, .06, .1, .15, .21, .28, .36, .46, .6, .8], { low: [0, 1.5, 2.7, 3.6, 3.9, 3.3, 1.9, .3, -.75, -.45, .1, 0], up0: [0, 0, 0, 0, 0, 0, .8, 1.6, .9, .1, 0, 0], up1: [0, 0, 0, 0, .3, 2.2, 2.2, .8, 0, 0, 0, 0], heist: [0, .55, .9, 1, .7, .15, 0, 0, 0, 0, 0, 0], tucked: [0, 0, 0, .08, .5, .95, 1, .8, .25, 0, 0, 0], drop: [0, 0, 0, 0, 0, 0, 0, .25, .85, .9, .4, 0] });
+for (const [k, o] of Object.entries({
+  hold: { y: -.5, z: .22, hp: .2, sp: .13, cp: .08, np: .06, ep: -.4, sh: .16, sf: .5, fist: .95, hk: 1, kn: .6, jaw: .06, brow: .1 }, // держит, готов рвануть: в этой стойке уже весь замах
+  dig: { y: -.95, z: -.7, hp: -.06, sp: .24, cp: .18, np: .18, ep: -.36, sh: .22, sf: .4, fist: 1, hk: 1, kn: .75, st: .95, lid: .75, jaw: .02, brow: -.22 }, // не идёт: сел, упёрся пятками
+  lean: { y: -.86, z: -1.5, hp: -.84, sp: 0, cp: -.05, np: .4, ep: .14, sh: .26, sf: .4, fist: 1, hk: 1, kn: .4, st: 1.05, lid: 1, jaw: .03, brow: -.32 }, // и повис на нитке всем весом
+})) { S[k] = pose(o); OTHER[k] = mirror(S[k]); }
+const STANCE = [[-1.05, .85, -.14, -.6, .95, .3], [1.05, -.5, .62, .5, -.72, 1.35]], ASIDE = 1.2; // ноги, когда тянет, от груза: вбок, вперёд, носок; лицом к нему и боком. ASIDE: насколько он развёрнут боком
+// Поза записана лицом к грузу, а стоит он боком: сдвиг и наклоны остаются к грузу и от груза. b: где груз, если смотреть от тела
+const veer = (p, b) => { const c = cos(b), n = sin(b), { x, z } = p; p.x = x * c + z * n; p.z = z * c - x * n; for (const g of 'hsc') { const a = p[g + 'p'], r = p[g + 'r']; p[g + 'p'] = a * c + r * n; p[g + 'r'] = r * c - a * n; } };
+
+/* ---------- точка: ворот и ручная дрезина ---------- */
+// Палка вдоль x, хват сверху. Ворот: поза по углу ручки, через каждые 45°. Вверху привстал на носки и переваливается через ручку, впереди повис на прямых руках, внизу сел в пятки, потом тянет ногами и спиной, локти выше ушей
+const ROD = .5, AXLE = [4.7, 12.5, 8.1], HOLD = { hk: 1, fist: .5, sw: 1.4, el: .6, wr: 0, tw: 0, out: .2, np: .05, kn: .5, lw: .34, ly: .45 }, LAP = { lx0: 1.0, lx1: .95, lz0: -.35, lz1: 1.0, lp1: 0 }, CRANK = [
+  { y: .4, z: 1.2, hp: .07, sp: .03, cp: 0, cr: -.03, hw: .04, cw: -.04, ep: -.3, sh: .4, sf: .2, st: 1.06, jaw: .14, lid: .15, brow: .15, lp0: .9, lp1: .55 },
+  { y: .2, z: 1.4, hp: .26, sp: .1, cp: .06, cr: -.05, hw: -.05, cw: .1, ep: -.46, sh: .2, sf: .4, st: 1.05, jaw: .25, lid: 0, brow: .25, lp0: 1.0, lp1: .3 },
+  { y: -.2, z: 1.35, hp: .36, sp: .17, cp: .1, cr: -.03, hw: -.1, cw: .16, ep: -.62, sh: .05, sf: .5, st: 1.0, jaw: .16, lid: 0, brow: .12, lp0: .9, lp1: 0 },
+  { y: -.75, z: .75, hp: .36, sp: .2, cp: .13, cr: 0, hw: -.08, cw: .1, ep: -.68, sh: 0, sf: .45, st: .95, lid: .3, jaw: .05, brow: -.1, lp0: .6, kn: .75 },
+  { y: -1.15, z: -.1, hp: .3, sp: .2, cp: .12, cr: .03, hw: 0, cw: 0, ep: -.6, sh: 0, sf: .4, st: .9, lid: .85, jaw: 0, brow: -.28, lp0: .35, kn: 1.0 },
+  { y: -.95, z: -.7, hp: 0, sp: .06, cp: .02, cr: .05, hw: .07, cw: -.1, np: .06, ep: -.24, sh: .12, sf: .25, st: .95, lid: 1, jaw: 0, brow: -.34, lp0: 0, lp1: -.15, kn: .85 },
+  { y: -.42, z: -.2, hp: -.26, sp: -.03, cp: -.09, cr: .03, hw: .1, cw: -.15, np: .12, ep: -.02, sh: .34, sf: .05, st: 1.0, lid: 1, jaw: .06, brow: -.32, lp0: 0, lp1: -.45, kn: .6 },
+  { y: -.02, z: .75, hp: -.1, sp: -.03, cp: -.07, cr: 0, hw: .08, cw: -.12, ep: -.2, sh: .42, sf: 0, st: 1.03, lid: .5, jaw: .12, brow: -.1, lp0: .35, lp1: 0 },
+].map(o => pose({ ...HOLD, ...LAP, ...o }));
+// Качалка: поза по высоте палки, 1 вверху, −1 внизу. Дальше концов его уносит по инерции: вверх в струну, вниз в комок
+const RUNGS = [-2, -1.4, -1, -.35, .35, 1, 1.5, 2.1], PUMP = [
+  { y: -1.3, z: -.3, hp: .36, sp: .24, cp: .18, np: .12, ep: -.42, sh: .12, sf: .4, st: .82, lid: 1, jaw: 0, brow: -.3, kn: 1.3, lp: .35 },
+  { y: -1.2, z: -.1, hp: .3, sp: .2, cp: .13, np: .04, ep: -.6, sh: .05, sf: .4, st: .9, lid: .4, jaw: .02, brow: -.08, kn: 1.15, lp: .25 },
+  { y: -.74, z: .42, hp: .32, sp: .15, cp: .09, np: 0, ep: -.55, sh: .1, sf: .38, st: .97, lid: .2, jaw: .08, brow: 0, kn: .95, lp: .2 },
+  { y: -.1, z: .8, hp: .22, sp: .08, cp: .05, np: 0, ep: -.42, sh: .28, sf: .35, st: 1.03, lid: 0, jaw: .18, brow: .16, kn: .5, lp: .5 },
+  { y: .42, z: 1.0, hp: .05, sp: -.02, cp: -.07, np: -.05, ep: -.42, sh: .5, sf: .3, st: 1.07, lid: 0, jaw: .3, brow: .32, kn: .3, lp: 1 },
+  { y: 1.55, z: .55, hp: .2, sp: -.1, cp: -.18, np: -.08, ep: -.56, sh: .55, sf: .3, st: 1.15, lid: 0, jaw: .55, brow: .5, kn: .2, lp: 1.1 },
+].map(o => pose({ ...HOLD, lx0: 1.05, lx1: 1.0, lz0: -.05, lz1: .5, lw: .42, ...o })); PUMP.unshift(PUMP[0]); PUMP.push(PUMP.at(-1));
+// Доли соседних ключей, когда они не по кругу, а на отрезке: крайние два только для наклона кривой
+const rungs = (at, x) => { x = clamp(x, at[1], at.at(-2) - 1e-4); let j = 1; while (at[j + 1] <= x) j++; const a = at[j - 1], b = at[j], c = at[j + 1], d = at[j + 2], h = c - b, u = (x - b) / h, u2 = u * u, u3 = u2 * u, g1 = (u3 - 2 * u2 + u) * h / (c - a), g2 = (u3 - u2) * h / (d - b); return [j - 1, j, j + 1, j + 2, -g1, 2 * u3 - 3 * u2 + 1 - g2, 3 * u2 - 2 * u3 + g1, g2]; };
+// Свой толчок: подпрыгнул и упал на рычаг животом. Первый же кадр это уже прыжок. tuck: поджал ноги
+const DUNK = strike(BEATS, { y: [0, .3, .52, .62, .45, .08, -.22, -.05, 0], z: [0, .16, .32, .42, .36, .1, -.1, 0, 0], hp: [0, .08, .18, .27, .26, .1, -.03, 0, 0], cp: [0, .04, .08, .12, .14, .08, 0, 0, 0], ep: [0, .02, 0, -.08, -.16, -.1, .1, .04, 0], sh: [0, .1, .2, .28, .3, .16, 0, 0, 0], st: [0, .02, .04, .03, 0, -.03, -.03, .01, 0], lid: [0, .2, .5, .9, 1, .8, .3, 0, 0], brow: [0, -.05, -.12, -.24, -.28, -.15, 0, 0, 0], jaw: [0, .06, .04, -.04, -.06, 0, .04, 0, 0], tuck: [0, .25, .55, .9, 1, .5, .05, 0, 0] });
+// Давил, а палка и так внизу: стукнулся об неё, подбросило
+const CLUNK = strike(BEATS, { y: [0, -.12, -.16, .02, .34, .46, .2, 0, 0], hp: [0, .05, .08, .02, -.1, -.12, -.03, 0, 0], ep: [0, .1, .2, .14, -.16, -.26, -.06, .04, 0], st: [0, -.05, -.07, -.02, .06, .06, .01, 0, 0], jaw: [0, 0, 0, .12, .3, .26, .1, 0, 0], brow: [0, -.1, -.1, .1, .3, .3, .1, 0, 0], tuck: [0, 0, 0, .1, .35, .4, .1, 0, 0] });
+// Приземлился вместе с дрезиной: в пол, колени в стороны, голова в плечи, и отскочил
+const THUMP = strike([0, .017, .035, .06, .1, .15, .22, .32, .46, .62], { y: [0, -.3, -.6, -.9, -1.0, -.75, -.05, .3, .04, 0], z: [0, -.05, -.1, -.2, -.25, -.2, -.05, 0, 0, 0], hp: [0, .06, .12, .18, .2, .14, 0, -.04, 0, 0], sp: [0, .06, .12, .2, .22, .14, 0, -.03, 0, 0], cp: [0, .06, .12, .18, .2, .1, -.02, -.03, 0, 0], ep: [0, .06, .14, .26, .3, .1, -.16, -.12, .03, 0], ey: [0, -.06, -.14, -.22, -.22, -.1, .04, .05, 0, 0], st: [0, -.05, -.1, -.15, -.16, -.1, .02, .06, .01, 0], lid: [0, .6, 1, 1, 1, .8, .2, 0, 0, 0], brow: [0, -.15, -.25, -.3, -.3, -.15, .2, .3, .1, 0], jaw: [0, .0, .02, .1, .14, .1, .2, .24, .08, 0], kn: [0, .2, .4, .6, .6, .4, .1, 0, 0, 0] });
+for (const [k, o] of Object.entries({
+  flag: { y: 2.9, z: -1.0, hp: 1.0, sp: .06, cp: -.12, np: -.28, ep: -.86, sh: .42, sf: .45, st: 1.1, jaw: .5, lid: 0, brow: .46, kn: .15, lx: .85, lz: -2.4, ly: 3.2, lp: 1.3 }, // невесомость: держится руками, остальное полощется сзади, как флаг
+})) S[k] = pose({ ...HOLD, ...o });
+// Как части тела догоняют ручку, рад/с и доля затухания. На вороте крепко, на качалке его мотает: пролетает дальше и возвращается
+const BOW = new Set(['hp', 'sp', 'cp', 'ep']); // наклоны: когда палка внизу, на посадке он садится, а не клюёт в неё носом
+const LAND = [.5, .3]; // посадка, когда палка вверху: насколько приседает и кланяется
+const LEAD = { hips: .026, trunk: .02, head: 0 }, CHASE = { hips: [31, .68], trunk: [23, .56], head: [13.5, .44] }, FLUNG = { hips: [27, .42], trunk: [23, .5], head: [13.5, .4] };
+
 // Пружина: w рад/с, z доля затухания. Решение точное, от частоты кадров не зависит
 class Spring { x = 0; v = 0; constructor(w, z) { this.w = w; this.z = z; } step(dt, to = 0) { const { w, z, v } = this, x = this.x - to, d = w * sqrt(1 - z * z), e = exp(-z * w * dt), c = cos(d * dt), s = sin(d * dt) / d; this.x = to + e * (x * (c + z * w * s) + v * s); this.v = e * (v * (c - z * w * s) - x * w * w * s); return this.x; } }
+
+// Удар поверх позы: начинается в том же кадре. Новый посреди прежнего: остаток прежнего тает под ним, поза не прыгает и каждый удар виден отдельно
+class Burst {
+  t = 99; now = {}; left = {};
+  go() { Object.assign(this.left, this.now); this.t = 0; }
+  // a и b: дорожки с одними и теми же каналами, k: доля второй
+  step(dt, a, b = a, k = 0) { this.t += dt; const { t } = this, melt = exp(-t * 26); a.names.forEach((n, j) => { this.now[n] = (k < 1 ? through(a.rows, j + 1, t) * (1 - k) : 0) + (k > 0 ? through(b.rows, j + 1, t) * k : 0) + (this.left[n] ?? 0) * melt; }); return this.now; }
+}
 
 /* ---------- рука или нога из двух костей ---------- */
 const E = new T.Euler(), A = V(), B = V(), C = V(), D = V(), F = V(), N = V(), m1 = new T.Matrix4(), m2 = new T.Matrix4(), q1 = new T.Quaternion(), q2 = new T.Quaternion(), q3 = new T.Quaternion();
@@ -173,11 +283,23 @@ class Foot {
 }
 /* ---------- ладонь ---------- */
 class Hand {
-  constructor(b, i, palm) { const s = i ? 1 : -1; Object.assign(this, { i, s, limb: new Limb(b['arm' + i], b['fore' + i], b['hand' + i], V(s, 0, -.35)), hand: b['hand' + i], grip: b['grip' + i], tips: b['tips' + i], palm, own: new T.Matrix4().makeBasis(palm.side, palm.f, palm.n).invert(), at: V(), flat: V(), down: false, p: 1, from: V(), f: V(), n: V(), pole: V(), quat: new T.Quaternion(), gap: V(), show: V(), showQuat: new T.Quaternion(), fromQuat: new T.Quaternion(), fade: 0, kept: null }); }
-  // Сменила опору: разница со старым местом гаснет, кисть перелетает, а не прыгает
-  glide(dt, anew) { if (this.kept !== this.kind || anew) { if (this.kept) { this.gap.copy(this.show).sub(this.at); this.fromQuat.copy(this.showQuat); this.fade = 1; } this.kept = this.kind; } else this.fade *= exp(-dt * 11); if (this.fade > .01) { const k = this.fade, e = k * k * (3 - 2 * k); this.at.addScaledVector(this.gap, e); this.at.x += this.s * .5 * sin(PI * e) * min(1, this.gap.length() / 3); this.quat.slerp(this.fromQuat, e); } this.show.copy(this.at); this.showQuat.copy(this.quat); }
+  constructor(b, i, palm) { const s = i ? 1 : -1; Object.assign(this, { i, s, limb: new Limb(b['arm' + i], b['fore' + i], b['hand' + i], V(s, 0, -.35)), hand: b['hand' + i], grip: b['grip' + i], tips: b['tips' + i], palm, own: new T.Matrix4().makeBasis(palm.side, palm.f, palm.n).invert(), at: V(), flat: V(), down: false, p: 1, from: V(), f: V(), n: V(), pole: V(), quat: new T.Quaternion(), gap: V(), show: V(), showQuat: new T.Quaternion(), fromQuat: new T.Quaternion(), fade: 0, kept: null, real: V(), w: 0, raw: V() }); }
+  // real и w: где кисть на самом деле и насколько она держалась за старое место
+  // Сменила опору, или сама опора перескочила (raw: где она была): разница со старым местом гаснет, кисть перелетает, а не прыгает. own: держит зуб или нитку, эта опора часть его самого и ходит быстро
+  glide(dt, anew, rate = 11, own = false) { const skips = !own && this.raw.distanceTo(this.at) > .6 + 45 * dt; this.raw.copy(this.at); if (this.kept !== this.kind || anew || skips) { if (this.kept) { this.show.lerpVectors(this.real, this.show, soft(.05, .35, this.w)); this.gap.copy(this.show).sub(this.at); this.fromQuat.copy(this.showQuat); this.fade = 1; } this.kept = this.kind; } else this.fade *= exp(-dt * rate); if (this.fade > .01) { const k = this.fade, e = k * k * (3 - 2 * k); this.at.addScaledVector(this.gap, e); this.at.x += this.s * .5 * sin(PI * e) * min(1, this.gap.length() / 3) * (rate > 20 ? .2 : 1); this.quat.slerp(this.fromQuat, e); } this.show.copy(this.at); this.showQuat.copy(this.quat); }
   // Пальцы вдоль f, ладонь смотрит в n
   face(f, n) { this.f.copy(f).normalize(); this.n.copy(n).addScaledVector(this.f, -n.dot(this.f)).normalize(); A.crossVectors(this.f, this.n); return this.quat.setFromRotationMatrix(m1.makeBasis(A, this.f, this.n).multiply(this.own)); }
+}
+
+/* ---------- кожа ---------- */
+// Сколько от оси тела до поверхности: по кругу и по высоте, в покое. По ней хвост нитки ложится на щёку, подбородок и рубашку, а не идёт сквозь них
+const ROUND = 40, STEP = .3;
+function shell(ded, names, low, high) {
+  const rows = ceil((high - low) / STEP) + 1, R = new Float32Array(rows * ROUND), row = (j, a) => R[clamp(j, 0, rows - 1) * ROUND + (a + ROUND) % ROUND];
+  ded.traverse(m => { if (!m.isSkinnedMesh) return; const p = m.geometry.attributes.position, I = m.geometry.attributes.skinIndex, W = m.geometry.attributes.skinWeight, mine = m.skeleton.bones.map(q => names.some(n => ded.userData.bones[n] === q));
+    for (let i = 0; i < p.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (mine[I.getComponent(i, k)]) w += W.getComponent(i, k); const j = round((p.getY(i) - low) / STEP); if (w < .6 || j < 0 || j >= rows) continue; const x = p.getX(i), z = p.getZ(i), n = j * ROUND + (round(atan2(x, z) / TAU * ROUND) + ROUND) % ROUND; R[n] = max(R[n], hypot(x, z)); } });
+  const raw = R.slice(); for (let j = 0; j < rows; j++) for (let a = 0; a < ROUND; a++) { let sum = 0, all = 0; for (const [dj, da, w] of [[0, 0, 2], [0, 1, 1], [0, -1, 1], [1, 0, 1], [-1, 0, 1]]) { const v = raw[clamp(j + dj, 0, rows - 1) * ROUND + (a + da + ROUND) % ROUND]; if (v) { sum += v * w; all += w; } } R[j * ROUND + a] = all ? sum / all : 0; }
+  return (x, y, z) => { const v = (y - low) / STEP; if (v < 0 || v > rows - 1) return 0; const j = floor(v), a = atan2(x, z) / TAU * ROUND + ROUND, i = floor(a), f = v - j, g = a - i; return (row(j, i) * (1 - g) + row(j, i + 1) * g) * (1 - f) + (row(j + 1, i) * (1 - g) + row(j + 1, i + 1) * g) * f; };
 }
 
 export function makeAnim(ded) {
@@ -186,12 +308,25 @@ export function makeAnim(ded) {
   const now = pose(S.stand), aim = pose(S.stand), one = pose({}), off = {}, vel = {}, rate = {}; for (const k of KEYS) off[k] = vel[k] = rate[k] = 0;
   // Отклик на рывки: корпус, крен, руки, голова, просадка, волосы, платок, живот
   const sway = new Spring(12.5, .5), roll = new Spring(13, .62), swing = new Spring(9, .32), nod = new Spring(15, .42), dip = new Spring(19, .42), hairY = new Spring(21, .3), hairZ = new Spring(17, .32), rag = new Spring(13, .3), belly = new Spring(24, .35), look = new Spring(11, .8), turnin = new Spring(9, .7);
-  const toBody = new T.Matrix4(), chest = new T.Matrix4(), chestBack = new T.Matrix4(), hipsBack = new T.Matrix4(), world = V(), last = V(), face = new T.Quaternion(), go = V(0, 0, 1), away = V(0, 0, 1);
+  const toBody = new T.Matrix4(), chest = new T.Matrix4(), chestBack = new T.Matrix4(), hipsBack = new T.Matrix4(), world = V(), last = V(), face = new T.Quaternion(), go = V(0, 0, 1), press0 = V(0, 0, 1), away = V(0, 0, 1);
   let state = 'stand', since = 0, plan = [], idle = 0, side = 0, phase = 0, D0 = .4, lead = 0, running = false, fled = 0, flip = -1, spin = 0, spare = 0, first = true, was = { vx: 0, vz: 0, vy: 0, speed: 0 }, blink = 2, shut = 0, skid = 0, keep = 0, gaze = 0, wait = 2, headV = V(), old = V(), wound = 0;
   // Что под руками: предмет из s.shove или стена, в которую упёрся. use усилие, about насколько повернулся спиной, spell сколько толкает так, cheek каким боком лицо, work сколько наработал
   const turner = new Spring(13, .86), facing = new Spring(9, .8), frame = new T.Matrix4(), RY = new T.Matrix4(), wallLoad = { time: 0, mass: Infinity, shape: 'box', top: 99, effort: 1, speed: 0, stuck: 1, both: false, roll: 0, gap: 4, face: (x, y) => ({ x, y, z: wallLoad.gap, nx: 0, ny: 0, nz: -1 }) };
   let L = null, use = 0, about = 0, rearing = false, way = 1, spell = 0, spells = 0, cheek = 1, peekT = 0, work = 0, hit = 0, H = null, rise = 0, lunge = 0, twist = 0, tip = 0, tipHead = 0, boot = 0, booter = 0, held = 0, stiff = 1, pair = 0, bow = 0; // pair: толкают вдвоём, плечом к плечу // lunge и twist: на сколько подался к предмету и довернул плечи, чтобы достать. tip: насколько предмет нависает у рук и у головы
+  // Зуб на нитке. own: чем заняты руки вместо позы, loop: как крутится зуб над головой, все точки в осях корня. haul: доля круга, когда перебирает нитку, load: как сильно налёг, tow: тащит за собой через плечо
+  const own = [null, null], owned = [null, null], loop = { a: 0, side: 0, hand: V(), tooth: V(), way: V(), from: V() }, wag = V(), tilt = new T.Quaternion(), tiltX = new Spring(15, .6), tiltZ = new Spring(15, .6), tailX = new Spring(7, .3), tailZ = new Spring(7, .3), hung = new Spring(16, .95), spool = V(), wind = V(), gale3 = V(), swung = V(), mine = {}, zto = V(), zwind = V(), gapT = V(), wasT = V(), zin = V(), rootBack = new T.Matrix4();
+  let Z = null, zs = '', hanging = false, haul = 0, load = 0, tow = 0, whipped = false, gust = false, rope0 = 0, grip = 0, bounce = 0, origin = 0, facing0 = 0, veered = 0, main = 1, mained = 1, sling = 1, twirl = 0, bob = 0, slung = 0, brushed = 0, climbed = 0, bound = 0, popped = 0, yanked = true, deft0 = false, DT = 0, readied = 0, seen = V(0, 9, 30);
+  // Точка: Q то, за что держится (s.seat). slack: таз, корпус и голова догоняют ручку каждый по-своему. pulled и ducked: насколько тело подтянулось к палке и отвело от неё голову
+  const slack = { hips: new Spring(31, .68), trunk: new Spring(23, .56), head: new Spring(13.5, .44) }, loft = new Spring(9.5, .42), dunk = new Burst(), clunk = new Burst(), thump = new Burst(), pulled = V(), hold3 = V(), wrist3 = [V(), V()], hip3 = V(), loose3 = V(), barBack = new T.Matrix4(); let Q = null, jam = 0, sense = 1, calm = 0, joy = 0, toil = 0, strain = 0, gale = 0, rose = 0, ducked = 0, wild = 0, s0time = 0, still0 = 0, lull = 0, quiet = 0, slammed = 0;
+  // Рывок: jerk стоя и на ходу, lift на крюке. plus: что он добавил к позе в этом кадре, mass: насколько тяжёлое на нитке, odd: через раз чуть по-другому, flow и rein: сколько уже прошло после рывка, чтобы снова тянуть или лезть как обычно
+  const jerk = new Burst(), lift = new Burst(), plus = {}, tug0 = { low: 0, up: 0, hook: 0, c: 1, n: 0, d: 1 }; let mass = 0, odd = 0, flow = 1, rein = 1;
+  const eased = (was, t, a, b, dt) => { const f = soft(a, b, t); return was + (f - was) * (f < was ? near(dt, 28) : 1); }; // новый рывок: прежнее дело бросает за пару кадров, а возвращается к нему плавно
   const bodyYaw = () => { ded.getWorldQuaternion(face); return E.setFromQuaternion(face, 'YXZ').y; }, inBody = v => world.copy(v).applyMatrix4(toBody), jitter = n => frac(sin(n * 12.9898) * 43758.5453);
+  const unflip = () => { if (flip >= 0) spare = wrap(spin); flip = -1; }; // кувырок оборвался: докручивает остаток, а не встаёт сразу
+  // Кувырок: из угла from ещё на all за time секунд. salto: отпустил крюк, и его крутит туда же, куда качало
+  const curl = { from: 0, all: TAU, time: .47, salto: false }, tumble = (from, all, time, salto = false) => { flip = 0; Object.assign(curl, { from, all, time, salto }); }, slide = V(), middle = V(); let slid = 9, flown = false, proud = 0;
+  // Сколько секунд ещё лететь до пола: вверх тяжесть слабее, чем вниз
+  const aloft = s => { const up = max(0, s.vy); return up / 450 + (sqrt(max(0, s.vy < 0 ? s.vy * s.vy : 0) + 1200 * (s.high + up * up / 900)) + min(0, s.vy)) / 600; };
   const back0 = () => about > .8 || about < -.8; // спиной к предмету
   const plant = (l, x, z, yaw) => { l.down = true; l.p = 1; l.flat.set(x, 0, z).applyMatrix4(frame); l.spin = yaw + l.yaw; };
   // Поверхность под рукой в осях корпуса: он может стоять к предмету и спиной
@@ -200,11 +335,11 @@ export function makeAnim(ded) {
   const tread = (e, v) => { const [, long, front, wide, swing, touch, roll, base] = about > 1.5 || about < -1.5 ? REARED : table(TREAD, e), f = v / (long + swing * v), heavy = soft(0, .6, e); return { f, stay: 1 - f * swing, long, front: front + lunge * .7 * (back0() ? 0 : 1), wide, touch, roll, base, swing: SWING[0].map((a, j) => a.map((q, k) => mix(q, SWING[1][j][k], heavy))) }; };
 
   function step(s, dt) {
-    if (!dt && !first) return; dt = min(dt, .05); ded.updateWorldMatrix(true, false); const speed = s.speed, moving = s.ground && speed > 5, t = s.t;
+    if (!dt && !first) return; dt = DT = min(dt, .05); ded.updateWorldMatrix(true, false); const mounted = !!s.seat && !Q; Q = s.seat ?? null; s0time = s.t; if (mounted) for (const u of [dunk, clunk, thump]) { u.t = 99; u.now = {}; u.left = {}; } const speed = Q ? 0 : s.speed, moving = s.ground && speed > 5, t = s.t, zwas = zs; const raw = Q ? null : s.tooth ?? null; Z = raw ? Object.assign(mine, raw) : null; zs = Z?.state ?? ''; const deft = deft0 = zs !== zwas; hanging = zs === 'hang' || zs === 'zip';
     const at = V().setFromMatrixPosition(ded.matrixWorld), jumped = first || at.distanceTo(last) > 2.5; last.copy(at); // перенесли на другое место
 
     /* ---------- что в руках ---------- */
-    const was_ = L, heldBefore = held, stuckWall = !s.shove && s.ground && !s.low && s.wall < 5.6 && s.push > .3 && speed < 9; L = s.ground && !s.slam ? s.shove ?? (stuckWall ? Object.assign(wallLoad, { gap: s.wall, time: was_ === wallLoad ? wallLoad.time + dt : 0 }) : null) : null;
+    const was_ = L, heldBefore = held, stuckWall = !Q && !Z && !s.shove && s.ground && !s.low && s.wall < 5.6 && s.push > .3 && speed < 9; L = s.ground && !s.slam && !Q ? s.shove ?? (stuckWall ? Object.assign(wallLoad, { gap: s.wall, time: was_ === wallLoad ? wallLoad.time + dt : 0 }) : null) : null;
     const regrip = !!L && !!was_ && L.time < heldBefore; held = L ? L.time : 0; // тут же взялся за другое
     if (L) {
       if (!was_) { hit = clamp(was.speed / 70); use = L.effort; spell = 0; spells = 0; cheek = frac(phase) < .5 ? 1 : -1; peekT = 1.1; }
@@ -212,45 +347,76 @@ export function makeAnim(ded) {
       // Не едет или еле ползёт: разворачивается и толкает спиной, потом снова руками
       const hard = use > .62 && !s.low && s.roof > 12.5 && L.top > 7 && L.shape !== 'ball' && !L.roll && !L.both; if (!hard) { if (rearing) spell = 0; rearing = false; } else if (spell > (rearing ? 4.6 : spells ? 2.6 : L === wallLoad ? 1.9 : mix(2.5, 1.35, L.stuck))) { rearing = !rearing; spell = 0; spells++; if (rearing) way = cheek; else cheek = -cheek; }
     } else { rearing = false; use *= exp(-dt * 6); work = max(0, work - dt * .35); }
-    turner.w = L ? 12 : 21; if (dt > 0) turner.step(dt, rearing ? PI * way : 0); about = turner.x; if (!rearing && abs(about) < .004 && abs(turner.v) < .05) about = turner.x = turner.v = 0; const back = abs(about) / PI, reared = back > .5;
-    frame.copy(ded.matrixWorld).multiply(RY.makeRotationY(about)); toBody.copy(frame).invert(); const yaw = bodyYaw() + about, ca = cos(about), sa = sin(about), bx = s.vx * ca - s.vz * sa, bz = s.vx * sa + s.vz * ca;
-    away.set(-sa, 0, ca); if (L && !s.low) go.set(-sa, 0, ca); else if (moving) { const k = near(dt, running ? 25 : 1e3); go.set(mix(go.x, bx / speed, k), 0, mix(go.z, bz / speed, k)); }
+    // тянет стоя: поворачивается к зубу, если тот сбоку или за спиной. Пока зуб летит назад, так и стоит
+    let toward = 0; if (Z && s.ground && !moving && !L && (state === 'tug' || state === 'catch' || state === 'fix' || state === 'reel')) { if (state === 'tug' && zs === 'pull') { const a = about + wrap(atan2(raw.to.x, raw.to.z) - about); facing0 = Math.sign(a) * max(0, abs(a) - .45); toward = a + mix(.95, ASIDE, soft(20, 160, Z.heavy)); } else toward = facing0; } else facing0 = about;
+    turner.w = L ? 12 : toward ? 10 : 21; if (dt > 0) turner.step(dt, rearing ? PI * way : toward); about = turner.x; if (!rearing && abs(about) < .004 && abs(turner.v) < .05) about = turner.x = turner.v = 0; const back = abs(about) / PI, reared = back > .5;
+    frame.copy(ded.matrixWorld).multiply(RY.makeRotationY(about)); toBody.copy(frame).invert(); const yaw = bodyYaw() + about, ca = cos(about), sa = sin(about), bx = Q ? 0 : s.vx * ca - s.vz * sa, bz = Q ? 0 : s.vx * sa + s.vz * ca;
+    if (Z) { if (raw.to) Z.to = zto.set(raw.to.x * ca - raw.to.z * sa, raw.to.y, raw.to.x * sa + raw.to.z * ca); if (raw.wind) Z.wind = zwind.set(raw.wind.x * ca - raw.wind.z * sa, raw.wind.y, raw.wind.x * sa + raw.wind.z * ca); }
+    away.set(-sa, 0, ca); if (L && !s.low) go.set(-sa, 0, ca); else if (moving) { const k = near(dt, running || Z ? 25 : 1e3); go.set(mix(go.x, bx / speed, k), 0, mix(go.z, bz / speed, k)); }
 
     /* ---------- новости ---------- */
-    const dvx = first ? 0 : clamp(bx - was.vx, -60, 60), dvz = first ? 0 : clamp(bz - was.vz, -60, 60), dvy = first ? 0 : s.vy - was.vy, slowing = moving && speed < was.speed - 5 && s.vz > 0; was.vx = bx; was.vz = bz; was.vy = s.vy;
+    const dvx = first ? 0 : clamp(bx - was.vx, -60, 60), dvz = first ? 0 : clamp(bz - was.vz, -60, 60), dvy = first ? 0 : s.vy - was.vy, slowing = moving && speed < was.speed - 5 && s.vz > 0 && !(Z && s.push > .3); was.vx = bx; was.vz = bz; was.vy = s.vy;
     for (const e of s.events) {
-      if (e === 'jump') { flip = -1; running = was.speed > 12 || speed > 12; lead = running ? (frac(phase) < .5 ? 1 : 0) : side; fled = 0; dip.v += 3; }
-      if (e === 'second') { flip = 0; fled = 0; dip.v += 2; }
-      if (e === 'slam') { if (flip >= 0) { spare = spin > PI ? spin - TAU : spin; flip = -1; } }
-      if (e === 'land') { const k = clamp(s.hit / 270); nod.v += 2 + 5 * k; plan = [['land', .07 + .07 * k]]; dip.v -= moving ? 7 + 15 * k : 3 + 6 * k; shut = max(shut, .12); wound = k; }
+      if (e === 'jump') { unflip(); running = was.speed > 12 || speed > 12; lead = running ? (frac(phase) < .5 ? 1 : 0) : side; fled = 0; dip.v += 3; }
+      if (e === 'second') { const on = flip >= 0, d = on ? Math.sign(curl.all) : 1, at0 = on ? spin : spare; let all = on ? curl.from + curl.all - spin : TAU - spare; if (abs(all) < 2.6) all += d * TAU; tumble(at0, all, .47 * clamp(abs(all) / TAU, .85, 1.3)); fled = 0; dip.v += 2; }
+      if (e === 'slam') unflip();
+      if (e === 'land') { if (flown) proud = 1.3; const k = clamp(s.hit / 270); nod.v += 2 + 5 * k; plan = [['land', .07 + .07 * k]]; dip.v -= moving ? 7 + 15 * k : 3 + 6 * k; shut = max(shut, .12); wound = k; }
       if (e === 'thud') { plan = [['splat', .1], ['sit', .42], ['rise', .13]]; dip.v -= 9; nod.v += 5; shut = .3; wound = 1; }
       if (e === 'stand' && !moving) plan = [];
       if (e === 'kick' && moving && !s.low && boot <= 0) { boot = 1; booter = !feet[0].down && (feet[1].down || feet[0].p > feet[1].p) ? 0 : !feet[1].down ? 1 : feet[0].at.z < feet[1].at.z ? 0 : 1; } // поддал мяч ногой
       if (e === 'budge') { sway.v += 1.6; dip.v -= 2.5; }
       if (e === 'stall') { hit = .5; nod.v += 3; }
+      if (e === 'yank') { sway.v += 2; hairY.v += 3; }
+      if (e === 'bite') nod.v += 1.6;
+      if (e === 'tug') { odd = 1 - odd; if (hanging) { lift.go(); tailX.v += odd ? 2.6 : 1.5; tailZ.v += odd ? 1.1 : -1.3; hairY.v -= 5; belly.v -= 2; } else { jerk.go(); hairY.v += 3.5; rag.v += 5; belly.v += 2.5; } }
+      if (e === 'pop') { popped = .45; sway.v -= 2; dip.v += 3; hairY.v += 3; } // клин выскочил: полетел назад вместе с ним
+      if (e === 'bump') { nod.v += 4; dip.v -= 4; shut = .16; hairZ.v += 3; } // качнулся в стену
+      if (e === 'snap') { whipped = true; sway.v += 3; }
+      if (e === 'bonk') { whipped = false; plan = [['splat', .12], ['sit', .5], ['rise', .16]]; dip.v -= 8; shut = .3; wound = 1; bounce = 0; }
+      if (e === 'home' && s.ground && !moving && !s.low) { plan = [['taste', 1.25]]; }
+      if (e === 'letgo') { unflip(); running = hypot(s.vx, s.vz) > 12; lead = side; fled = 0; const d = s.vz < 0 ? 1 : -1, a = tiltX.x, T0 = aloft(s); // гимнаст с перекладины: качнуло вперёд, значит, сальто назад
+        if (hung.x > .6 && abs(s.vz) > max(42, abs(s.vx)) && a * d > -.2 && T0 > .48) { middle.set(0, 4.4, 0).applyMatrix4(b.root.matrix); slid = 0; tumble(a, d * TAU - a, clamp(T0 - .1, .4, .66), true); tiltX.x = tiltX.v = 0; flown = true; } }
+      if (e === 'take') { dip.v -= 5; hairY.v += 2.5; belly.v -= 1.5; plan = []; }
+      if (e === 'pump' && Q) { dunk.go(); hairY.v += 3; rag.v += 4; }
+      if (e === 'beat' || e === 'top' && Q) joy = 1;
+      if (e === 'clank' && Q) { clunk.go(); hairY.v += 4; belly.v += 3; shut = max(shut, .12); }
+      if (e === 'hop' && Q) { loft.v += 5; hairY.v += 4; }
+      if (e === 'clack' && Q) { thump.go(); slammed = .16; loft.v -= 6; slack.hips.v -= Q.kind === 'vorot' ? 0 : 5; hairY.v -= 9; belly.v -= 6; rag.v += 6; shut = max(shut, .16); }
+      if (e === 'blown') { gust = !hanging; wind.set(dvx, dvy, dvz); if (gust && wind.lengthSq() > 1) wind.normalize(); shut = max(shut, .16); hairZ.v += clamp(dvz, -60, 60) * .1; rag.v += clamp(dvz, -60, 60) * .12; }
     }
 
+    if (Q || still0 > .01) { dunk.step(dt, DUNK); clunk.step(dt, CLUNK); thump.step(dt, THUMP); still0 = Q ? 1 : still0 * exp(-dt * 20); }
+    if (Z?.heavy) mass = soft(15, 220, Z.heavy); jerk.step(dt, FLICK, HEAVE, mass); lift.step(dt, HOIST); flow = eased(flow, jerk.t, .2, .46, dt); rein = eased(rein, lift.t, .26, .44, dt);
+
     /* ---------- что делаем ---------- */
-    boot = max(0, boot - dt / .24); since += dt; const flat = s.roof < 9.2; let next; if (moving && !s.low && (s.vz < -12 || abs(s.turn) > 13)) { if (skid <= 0) lead = 1 - lead; skid = .07; } else skid = max(0, s.ground && !s.low ? skid - dt : 0);
-    if (!s.ground) next = s.slam ? 'bomb' : flip >= 0 && flip < .66 ? 'flip' : 'air';
+    if (s.ground || hanging || s.slam) flown = false; proud = s.push > .15 || !s.ground || s.low ? 0 : max(0, proud - dt); boot = max(0, boot - dt / .24); since += dt; const flat = s.roof < 9.2; let next; if (moving && !s.low && (s.vz < -12 || abs(s.turn) > 13)) { if (skid <= 0) lead = 1 - lead; skid = .07; } else skid = max(0, s.ground && !s.low ? skid - dt : 0);
+    if (s.ground && s.vy <= 0 || s.slam || flip >= 0) gust = false; if (!Z || zs === 'ouch' || zs === 'in') whipped = false;
+    // Нитка в руках: стоит и тянет, или уходит и тащит за собой через плечо
+    const pulls = moving || s.push > .3, behind = Z && zs === 'pull' && s.ground && pulls && Z.to.z < abs(Z.to.x) * .3; bound += ((behind && speed < 9 && s.push > .3 ? 1 : 0) - bound) * near(dt, 10); popped = max(0, popped - dt); tow += ((behind ? Z.taut * soft(8, 160, Z.heavy) : 0) - tow) * near(dt, 9);
+    if (Q) next = Q.kind === 'vorot' ? 'crank' : 'pump';
+    else if (hanging) next = zs === 'zip' ? 'zip' : 'dangle';
+    else if (!s.ground) next = s.slam ? 'bomb' : flip >= 0 && flip < (curl.salto ? .74 : .66) ? 'flip' : gust ? 'gust' : 'air';
     else if (s.low) next = flat ? moving || L ? 'crawl' : 'lie' : L ? 'haul' : moving ? 'sneak' : 'squat';
-    else if (L) next = 'haul';
+    else if (L || behind && tow > (state === 'haul' ? .1 : .16)) next = 'haul';
+    else if (Z && !moving && zs !== 'ouch') { next = whipped || popped > 0 ? 'reel' : zs === 'out' ? 'grab' : zs === 'aim' ? 'aim' : zs === 'fly' ? 'cast' : zs === 'pull' ? 'tug' : zs === 'in' ? 'fix' : 'catch'; plan = []; }
     else if (skid > 0) next = 'skid';
+    else if (speed > (state === 'plow' ? 20 : 84) && s.push < .3 && s.vz > speed * .7) next = 'plow';
     else if (moving && (state === 'brake' ? speed > was.speed + 1 : !slowing)) next = 'run';
     else {
       if (state === 'run' || state === 'skid' || (state === 'sneak' && was.speed > 20)) plan = [['brake', .15]];
+      if (state === 'plow') plan = proud > 0 ? [] : [['land', .1]];
       if (state === 'haul') { plan = work > 1.6 ? [['puff', 1.7], ['wipe', 1.25]] : was.speed > 25 ? [['brake', .15]] : []; work = 0; }
-      if (plan.length && plan[0][0] === state && since > plan[0][1]) plan.shift();
+      if (plan.length && plan[0][0] === state && since > plan[0][1]) plan.shift(); if (proud > 0 && !plan.length && !Z && s.push < .1) { plan = [['tada', .85], ['twinge', 1.15]]; proud = 0; }
       if (plan.length) next = plan[0][0];
       else { if (!(state in PACE) || !IDLE.some(q => q[0] === state)) { idle = 0; since = 0; } else if (since > IDLE[idle][1] * (.85 + .3 * jitter(idle + side * 7 + Math.floor(t)))) { idle = (idle + 1) % IDLE.length; since = 0; } next = IDLE[idle][0]; if (since === 0) side = IDLE[idle][2] ?? 0; }
     }
-    if (!s.ground || s.low || next === 'run' || next === 'haul') plan = [];
+    if (!s.ground || s.low || next === 'run' || next === 'haul' || Q) plan = [];
     const fresh = next !== state || (since === 0 && !first), came = state; if (next !== state) { state = next; if (next !== IDLE[idle][0]) since = 0; }
     if (state === 'air' && ['run', 'sneak', 'crawl', 'skid', 'haul'].includes(came) && !s.events.includes('jump')) { running = true; lead = frac(phase) < .5 ? 1 : 0; }
-    const loose = !s.ground || state === 'splat' || state === 'sit' || state === 'skid', hauling = state === 'haul', gait = state === 'run' || state === 'sneak' || state === 'crawl' || hauling;
+    const loose = !Q && !s.ground || state === 'splat' || state === 'sit' || state === 'skid' || state === 'plow' || hanging, hauling = state === 'haul', gait = state === 'run' || state === 'sneak' || state === 'crawl' || hauling;
 
     /* ---------- шаг: фаза ---------- */
-    const fast = clamp((speed - 24) / 46); let G = GAIT[state === 'run' ? 'walk' : state], stride = 1, beat = 1, stay = .4; const R = GAIT.run, r = state === 'run' ? fast : 0, stuck = L ? L.stuck : 0, slip = L ? 1.6 * soft(.5, .75, use) + 4.6 * stuck : 0, walk = speed + slip, of = k => hauling ? H[k] : mix(G[k], R[k], r);
+    const fast = clamp((speed - 24) / 46); let G = GAIT[state === 'run' ? 'walk' : state], stride = 1, beat = 1, stay = .4; const R = GAIT.run, r = state === 'run' ? fast : 0, stuck = L ? L.stuck : state === 'haul' ? bound : 0, slip = L || stuck > .01 ? 1.6 * soft(.5, .75, use) + 4.6 * stuck : 0, walk = speed + slip, of = k => hauling ? H[k] : mix(G[k], R[k], r);
     if (hauling) H = tread(use, max(walk, 1.2)); // слиппер скользит: на месте ноги перебирают, а стопа едет назад
     if (gait) {
       beat = of('f'); if (hauling) stay = H.stay; else { stay = of('long') * beat / max(walk, 1); if (stay > .47) { stride = .47 / stay; stay = .47; } }
@@ -258,11 +424,16 @@ export function makeAnim(ded) {
         let best = 1e9; const at0 = phase + (came === 'haul' ? beat * dt : 0); for (let j = 0; j < 24; j++) { const q = frac(at0 + j / 24); let c = came === 'run' || came === 'haul' ? min(j, 24 - j) * .12 : 0; for (const l of feet) { const f = frac(q + l.i / 2), z = f < stay ? H.front - H.long * f / stay : mix(H.front - H.long, H.front, (f - stay) / (1 - stay)); c += abs(l.at.x * go.x + l.at.z * go.z - z) + (f < stay ? 0 : .4); } if (c < best) { best = c; phase = q; } }
       } else if (!['run', 'sneak', 'crawl', 'haul'].includes(came)) { // первым идёт тот, кто дальше сзади; с прыжка первой касается передняя
         if (came === 'air' || came === 'flip' || came === 'bomb') phase = feet[0].at.z > feet[1].at.z ? 0 : .5; else if (came === 'skid') phase = lead ? .36 : .86; else phase = feet[0].at.z < feet[1].at.z ? stay : .5 + stay;
-      } else phase = frac(phase + beat * dt);
+      } else {
+        // Разгоняется: доля опоры в круге меняется, а место в самом шаге должно остаться тем же, иначе руки перескакивают через полшага
+        if (!hauling && came !== 'haul' && dt > 0) { const a = min(D0, .4), c = min(stay, .4), h = frac(phase * 2) / 2; phase = frac(phase + (h < a ? h * c / a : c + (h - a) * (.5 - c) / (.5 - a)) - h); }
+        phase = frac(phase + beat * dt);
+      }
     }
-    D0 = stay; const times = hauling ? EVEN : [0, stay / 2, stay, (stay + .5) / 2, .5, .5 + stay / 2, .5 + stay, .75 + stay / 2];
+    D0 = stay; const st = state === 'crawl' ? stay : min(stay, .4), times = hauling ? EVEN : [0, st / 2, st, (st + .5) / 2, .5, .5 + st / 2, .5 + st, .75 + st / 2]; // на медленном шаге полёта почти нет, но руки и корпус не проскакивают его позы за один кадр
 
     /* ---------- поза, к которой идём ---------- */
+    if (!L && state === 'haul') use += (.12 + tow * .75 + bound * .25 - use) * near(dt, 12); // тащит за нитку
     const breath = sin(t * 2.1), slow = sin(t * .9);
     rise = 0; if (hauling) {
       const w = around(times, phase), late = around(times, phase - .03), later = around(times, phase - .06), e = use * 2.5, j = e < 1 ? 0 : 1, m = clamp(e - j), b = soft(.2, .8, back);
@@ -272,7 +443,7 @@ export function makeAnim(ded) {
       const press = soft(0, .05, L ? L.time : 9) * soft(.32, .1, L ? L.time : 9) * (.35 + .65 * hit), heft = soft(.1, .26, L ? L.time : 9) * soft(.75, .4, L ? L.time : 9) * heavy; add(aim, PRESS, press * k); add(aim, HEFT, heft * k);
       const pull = .5 + .5 * sin(phase * TAU * 2 - .9); add(aim, HEFT, stuck * .5 * pull); aim.lid = clamp(aim.lid + stuck * .4 * pull);
       const shake = max(heft, stuck * pull) * .045; aim.z += shake * sin(t * 71); aim.er += shake * .6 * sin(t * 63 + 1); aim.sw0 += shake * sin(t * 67); aim.sw1 += shake * sin(t * 59 + 2); // дрожит от натуги
-      if (dt > 0) facing.step(dt, cheek); aim.ew += facing.x * mix(.82, 1.18, soft(.1, .7, use)) * (1 - soft(.15, .6, back)); aim.er -= facing.x * .1 * k; aim.x += facing.x * .12 * k * (1 - heavy);
+      if (dt > 0) facing.step(dt, L ? cheek : 0); aim.ew += facing.x * mix(.82, 1.18, soft(.1, .7, use)) * (1 - soft(.15, .6, back)); aim.er -= facing.x * .1 * k; aim.x += facing.x * .12 * k * (1 - heavy);
       const hangs = y => L ? Math.asin(clamp(-(L.face(0, y)?.ny ?? 0), 0, 1)) : 0, slow = near(dt, 10); tip += (hangs(5.5) - tip) * slow; tipHead += (hangs(9) - tipHead) * slow; aim.np -= tipHead * .3 * k; aim.ep -= tipHead * .75 * k; aim.jaw += tipHead * .18 * k; aim.brow0 += tipHead * .25 * k; aim.brow1 += tipHead * .25 * k; // большой шар нависает: закидывает голову и смотрит, какой он огромный
       if (b > 0) aim.ew += b * .22 * sin(t * 1.7); if (s.low) { aim.y -= .4; aim.hp += .12; }
       const grab = 1 - soft(.04, .22, back) + soft(.78, .94, back); aim.hk0 = aim.hk1 = grab; // пока поворачивается, руки не держат
@@ -288,53 +459,69 @@ export function makeAnim(ded) {
       if (running) { copy(aim, P.leap); over(aim, P.fly, soft(-.92, -.4, u)); over(aim, P.swap, soft(-.35, .2, u)); over(aim, P.dive, soft(.05, .7, u)); }
       else { copy(aim, P.hop); over(aim, P.hang, soft(-.82, -.3, u)); over(aim, P.fall, soft(.02, .78, u)); }
       const flap = running ? soft(.6, 1.1, u) : soft(.05, .42, u), a = t * 23; aim.out0 += .26 * flap * sin(a); aim.out1 += .26 * flap * sin(a + .5); aim.sw0 += .3 * flap * cos(a); aim.sw1 += .3 * flap * cos(a + .5); aim.lz0 += .22 * flap * sin(a * .8); aim.lz1 -= .22 * flap * sin(a * .8); aim.ly0 += .1 * flap * cos(a * .8); aim.ly1 -= .1 * flap * cos(a * .8);
-    } else if (state === 'flip') copy(aim, S.tuck);
+    } else if (state === 'flip') { copy(aim, S.tuck); if (curl.salto) { if (curl.all < 0) over(aim, S.ball, soft(.95, .5, flip)); over(aim, S.fling, soft(.3, .06, flip)); } }
+    else if (state === 'gust') { copy(aim, S.gustB); over(aim, S.gustF, soft(-.35, .35, wind.z)); const a = t * 26, side = clamp(wind.x, -1, 1); aim.hr -= side * .4; aim.cr -= side * .3; aim.lz0 += .3 * sin(a); aim.lz1 -= .3 * sin(a); aim.sw0 += .25 * cos(a); aim.sw1 += .25 * cos(a + .7); }
+    else if (Q) seated(s, dt, t, mounted || jumped);
+    else if (hanging) dangle(s, dt, t);
+    else if (state === 'tug') tug(s, dt, t);
     else {
       copy(aim, (side && S[state] && IDLE.some(q => q[0] === state) ? OTHER : S)[state]);
       if (state === 'land') { copy(one, side ? OTHER.stand : S.stand); over(one, aim, .5 + .5 * wound); for (const k of KEYS) if (PART[k] !== 'leg') aim[k] = one[k]; }
       if ((state === 'brake' || state === 'skid') && lead) copy(aim, OTHER[state]);
       if (state === 'puff') { const k = sin(since * 8.6 - 1.2) * mix(1, .55, soft(.3, 1.7, since)); aim.cp += .13 * k; aim.sp += .08 * k; aim.y -= .1 * k; aim.sh0 -= .26 * k; aim.sh1 -= .26 * k; aim.ep -= .2 * k; aim.jaw += .13 * k; } // дышит всей спиной
       if (['stand', 'back', 'scratch', 'squat', 'lie'].includes(state)) { aim.y -= .025 * breath; aim.cp -= .025 * breath; aim.ep += .02 * breath; aim.sh0 += .045 * breath; aim.sh1 += .045 * breath; aim.x += .05 * slow; aim.cr += .015 * slow; }
+      if (state === 'tada') { const k = since, w = exp(-k * 2.2), a = sin(k * 13); aim.out0 += .16 * w * a; aim.out1 += .16 * w * a; aim.y += .1 * w * max(0, a); aim.cp -= .05 * soft(0, .5, k); aim.er += .07 * sin(k * 4.2); aim.ew += .1 * sin(k * 3.1); aim.x += .07 * sin(k * 5.5) * soft(.2, .5, k); aim.wr0 += .22 * sin(k * 15) * w; aim.wr1 += .22 * sin(k * 15) * w; } // стоит, а самого пошатывает
+      if (state === 'twinge') { const k = soft(.3, .5, since) * soft(1.15, .9, since); aim.ew += .16 * k * sin(since * 19); aim.y -= .05 * k; aim.jaw -= .16 * k; } // мотает головой: ох, спина
       if (state === 'stretch') { const k = soft(.1, 1.1, since); aim.cp -= .06 * k; aim.z += .06 * k; aim.ep -= .05 * k; }
       if (state === 'sit') { const k = soft(.06, .16, since) * soft(.5, .3, since); aim.ew += .42 * k * sin(since * 34); aim.er += .1 * k * cos(since * 34); }
     }
 
     // Предмет впереди: руки поднимаются до касания
-    const ready = state === 'run' && s.ahead < 14 && s.vz > 15 ? soft(13, 5.6, s.ahead) : 0; if (ready > 0) for (const k of KEYS) { const g = PART[k]; if (g === 'arm' || g === 'fore' || g === 'quick') aim[k] = mix(aim[k], S.reach[k], ready); else if (g === 'head' || g === 'trunk') aim[k] = mix(aim[k], S.reach[k], ready * .5); }
+    const ahead = state === 'run' && s.ahead < 14 && s.vz > 15 ? soft(13, 5.6, s.ahead) : 0, ready = readied = state !== 'run' || came !== 'run' ? ahead : readied + clamp(ahead - readied, -9 * dt, 16 * dt); if (ready > 0) for (const k of KEYS) { const g = PART[k]; if (g === 'arm' || g === 'fore' || g === 'quick') aim[k] = mix(aim[k], S.reach[k], ready); else if (g === 'head' || g === 'trunk') aim[k] = mix(aim[k], S.reach[k], ready * .5); }
+
+    own[0] = own[1] = null; if (state === 'taste') { own[1] = 'jaw'; const k = since, bite = soft(.12, .2, k) * soft(.78, .7, k); aim.jaw += .3 * bite * abs(sin((k - .12) * PI / .19)); aim.lid += .45 * bite; aim.er -= .06 * bite * sin(k * 9); const grin = soft(.78, .92, k); aim.ep -= .14 * grin; aim.ey += .08 * grin; aim.er += .16 * grin; aim.brow0 += .3 * grin; aim.brow1 += .3 * grin; aim.jaw += .16 * grin; aim.y += .06 * grin; } // клацнул три раза, доволен
+    if (Z) deal(s, dt, t, !gait && !loose && s.ground); if (Q) own[0] = own[1] = 'bar';
 
     /* ---------- переход: разница гаснет ---------- */
-    if (fresh || jumped) for (const k of KEYS) { off[k] = jumped ? 0 : now[k] - aim[k]; vel[k] = jumped ? 0 : clamp(rate[k], -22, 22) * (gait ? .5 : .85); }
-    for (const h of hands) if (aim['hk' + h.i] > .5) h.kind = state === 'flip' ? 'shin' : state === 'lie' || state === 'crawl' ? 'floor' : state === 'scratch' ? 'head' : hauling ? reared ? 'knee' : 'load' : state === 'puff' ? 'knee' : state === 'wipe' ? 'brow' : 'back';
-    const pace = PACE[state] ?? 1, tie = {}; for (const g in TIE) { const [w0, z] = TIE[g], w = w0 * pace, d = w * sqrt(1 - z * z), e = exp(-z * w * dt), c = cos(d * dt), n = sin(d * dt) / d; tie[g] = [e * (c + z * w * n), e * n, -w * w * e * n, e * (c - z * w * n)]; }
-    for (const k of KEYS) { const m = tie[PART[k]], x = off[k], v = vel[k]; off[k] = m[0] * x + m[1] * v; vel[k] = m[2] * x + m[3] * v; const to = aim[k] + off[k]; if (dt > 0) rate[k] = (to - now[k]) / dt; now[k] = to; }
-    const p = now;
+    for (const h of hands) if (own[h.i]) aim['hk' + h.i] = 1;
+    const hop = state === 'air' && came === 'air' && (s.events.includes('jump') || abs(dvy) > 40); // прыгнул, едва коснувшись пола, подбросило или стукнулся о потолок: состояние то же, а поза другая
+    for (const k in plus) { now[k] -= plus[k]; plus[k] = 0; } // рывок лежит поверх позы и в переходы не попадает
+    if (fresh || jumped || deft || hop) for (const k of KEYS) { off[k] = jumped ? 0 : now[k] - aim[k]; vel[k] = jumped ? 0 : clamp(rate[k], -22, 22) * (gait ? .5 : .85); }
+    const swap = main !== mained; mained = main;
+    for (const h of hands) if (aim['hk' + h.i] > .5) h.kind = state === 'flip' ? 'shin' : state === 'lie' || state === 'crawl' ? 'floor' : state === 'scratch' ? 'head' : hauling ? reared ? 'knee' : 'load' : state === 'puff' ? 'knee' : state === 'wipe' ? 'brow' : 'back'; for (const h of hands) { const i = h.i; if (own[i]) h.kind = own[i]; if (own[i] !== owned[i] && !fresh && !jumped && !deft && !hop) for (const m of ARM) { const k = m + i; off[k] = now[k] - aim[k]; vel[k] = clamp(rate[k], -22, 22) * .85; } owned[i] = own[i]; }
+    const pace = PACE[state] ?? 1, tie = {}, deftly = {}; for (const g in TIE) { const [w0, z] = TIE[g], how = f => { const w = w0 * f, d = w * sqrt(1 - z * z), e = exp(-z * w * dt), c = cos(d * dt), n = sin(d * dt) / d; return [e * (c + z * w * n), e * n, -w * w * e * n, e * (c - z * w * n)]; }; tie[g] = how(pace); deftly[g] = Z && g !== 'hips' && g !== 'leg' ? how(max(pace, DEFT[zs] * (g === 'trunk' ? .75 : 1))) : tie[g]; }
+    for (const k of KEYS) { const i = +k.at(-1), m = (i === i && ARMS.has(k) && !own[i] ? tie : deftly)[PART[k]], x = off[k], v = vel[k]; off[k] = m[0] * x + m[1] * v; vel[k] = m[2] * x + m[3] * v; const to = aim[k] + off[k]; if (dt > 0) rate[k] = jumped ? 0 : (to - now[k]) / dt; now[k] = to; }
+    lash(s, dt); const p = now;
 
     /* ---------- ступни ---------- */
-    for (const l of feet) {
+    if (!Q) for (const l of feet) {
       const i = l.i, o = feet[1 - i], old = B.copy(l.at).clone(), hadPitch = l.pitch, hadYaw = l.yaw, wasDown = l.down;
       if (jumped) { l.yaw = l.s * p['lw' + i]; l.pitch = 0; plant(l, l.s * p['lx' + i], p['lz' + i], yaw); }
-      if (loose) { l.down = false; l.p = 1; l.at.set(l.s * p['lx' + i], p['ly' + i], p['lz' + i]); l.pitch = p['lp' + i]; l.yaw = l.s * p['lw' + i]; l.bend = p['lt' + i]; l.gap.set(0, 0, 0); l.at.y = max(l.at.y, l.low(l.pitch) - s.high); }
+      if (loose) { l.down = false; l.p = 1; l.at.set(l.s * p['lx' + i], p['ly' + i], p['lz' + i]); l.pitch = p['lp' + i]; l.yaw = l.s * p['lw' + i]; l.bend = p['lt' + i]; l.gap.set(0, 0, 0); if (!hanging) l.at.y = max(l.at.y, l.low(l.pitch) - s.high); }
       else if (gait) {
-        const f = frac(phase + i / 2), front = of('front') * (state === 'crawl' ? 1 : stride), wide = of('wide'), touch = of('touch'), roll0 = of('roll'), base = of('base'), out = l.s * (state === 'crawl' ? .5 : hauling ? mix(.1, .34, use) : mix(.16, .07, r)); let jolt = false;
+        const f = frac(phase + i / 2), front = of('front') * (state === 'crawl' ? 1 : stride), wide = of('wide'), touch = of('touch'), roll0 = of('roll'), base = of('base'), out = l.s * (state === 'crawl' ? .5 : hauling ? mix(.1, .34, use) : mix(.16, .07, r)); let jolt = false; const enters = came !== state && !['run', 'sneak', 'crawl', 'haul'].includes(came); if (enters) { l.fresh = true; if (!l.down) { l.from.copy(old); l.fromPitch = l.pitch; l.fromYaw = l.yaw; } }
         if (l.down && slip > 0) { A.set(go.x, 0, go.z).transformDirection(frame); l.flat.addScaledVector(A, -slip * dt * .1); } // тапок проскальзывает
         if (l.down) { const w = inBody(l.flat); if (w.x * l.s < (hauling ? -.1 : -.35) || abs(wrap(l.spin - yaw - out)) > 1 || w.lengthSq() > 34) { l.down = false; jolt = true; } } // тело развернулось, нога осталась: переставить
-        if (f < stay) { if (!l.down) { l.yaw = out; const run = hauling ? H.long * f / stay : walk * f / beat; plant(l, l.s * wide + go.x * (front - run), go.z * (front - run), yaw); jolt ||= wasDown || l.p < .9; } }
+        if (f < stay) { if (!l.down) { l.yaw = out; const run = hauling ? H.long * f / stay : walk * f / beat; plant(l, l.s * wide + go.x * (front - run), go.z * (front - run), yaw); jolt ||= wasDown || l.p < .9; if (!enters) l.fresh = false; } }
         else if (l.down) l.lift();
         if (l.down) {
           const w = inBody(l.flat), x = w.x, z = w.z, ball = (x - l.s * wide) * go.x + z * go.z + .88 * go.z, back = roll0 - ball; l.yaw = clamp(wrap(l.spin - yaw), -1.1, 1.1); l.pitch = touch < 0 && base === 0 ? touch * soft(.35, 0, f / stay) : base; l.pitch += clamp(back / 2.5) ** 1.25 * (1.12 - base) * soft(0, .3, f / stay + (back > 0 ? .3 : 0)); if (hauling && go.z < -.3) l.pitch = mix(l.pitch, -.6 * soft(-1.6, .8, z), soft(-.3, -.8, go.z)); l.bend = -max(0, l.pitch) * .9; l.rest(l.at, x, z); l.p = 1;
         } else {
-          const q = l.p = (f - stay) / (1 - stay); l.rest(D, l.s * wide + go.x * front, go.z * front, touch, out); const end = D.clone(), pts = [[0, l.from.y, l.from.z * go.z + (l.from.x - l.s * wide) * go.x, l.fromPitch]]; for (let j = 0; j < 4; j++) { if (hauling) { const a = H.swing[j]; pts.push([a[0], a[1], front - H.long + H.long * a[2], a[3] * (go.z < 0 ? .3 : 1)]); continue; } const a = G.swing[j], c = R.swing[j]; pts.push([a[0], mix(a[1], c[1], r), (state === 'crawl' ? a[2] : mix(a[2], c[2], r) * stride), mix(a[3], c[3], r)]); } pts.push([1, end.y, front + (end.z - go.z * front) * go.z, touch]);
-          const y = through(pts, 1, q), z = through(pts, 2, q); l.pitch = through(pts, 3, q); l.yaw = mix(l.fromYaw, out, soft(0, .8, q)); l.at.set(mix(l.from.x - go.x * pts[0][2], l.s * wide, soft(0, .9, q)) + go.x * z, y + .5 * max(0, rise), go.z * z); l.bend = mix(-l.fromPitch * .9, l.pitch > .7 ? .12 : 0, soft(0, .25, q)); l.at.y = max(l.at.y, l.low(l.pitch));
+          // stray: первый шаг начинается не там, где на бегу. Ногу, что впереди, не забрасывает назад
+          const q = l.p = (f - stay) / (1 - stay); l.rest(D, l.s * wide + go.x * front, go.z * front, touch, out); const end = D.clone(), pts = [[0, l.from.y, l.from.z * go.z + (l.from.x - l.s * wide) * go.x, l.fromPitch]], stray = l.fresh && state !== 'crawl' ? clamp(pts[0][2] - front + (hauling ? H.long - .3 : of('long') * stride - .9), -2.5, 4) : 0; for (let j = 0; j < 4; j++) { if (hauling) { const a = H.swing[j]; pts.push([a[0], a[1], front - H.long + H.long * a[2] + stray * (1 - a[0]) ** 2, a[3] * (go.z < 0 ? .3 : 1)]); continue; } const a = G.swing[j], c = R.swing[j]; pts.push([a[0], mix(a[1], c[1], r), (state === 'crawl' ? a[2] : mix(a[2], c[2], r) * stride) + stray * (1 - a[0]) ** 2, mix(a[3], c[3], r)]); } pts.push([1, end.y, front + (end.z - go.z * front) * go.z, touch]);
+          const y = through(pts, 1, q), z = through(pts, 2, q); l.pitch = through(pts, 3, q); l.yaw = mix(l.fromYaw, out, soft(0, .8, q)); l.at.set(mix(l.from.x - go.x * pts[0][2], l.s * wide, soft(0, .9, q)) + go.x * z, y + .5 * max(0, rise), go.z * z + mix(l.from.z - go.z * pts[0][2], 0, soft(0, .9, q))); l.bend = mix(-l.fromPitch * .9, l.pitch > .7 ? .12 : 0, soft(0, .25, q)); l.at.y = max(l.at.y, l.low(l.pitch));
         }
-        if (!jumped && (jolt || (came !== state && !['run', 'sneak', 'crawl', 'haul'].includes(came)) || (wasDown === false && l.down && old.distanceTo(l.at) > .5 + speed * dt))) { l.gap.copy(old).sub(l.at); }
+        if (!jumped && (jolt || came !== state || (wasDown === false && l.down && old.distanceTo(l.at) > .5 + speed * dt))) { l.gap.copy(old).sub(l.at); }
       } else { // стоит: ступня остаётся, где была, пока не окажется далеко от своего места; тогда шаг
-        const wx = l.s * aim['lx' + i], wz = aim['lz' + i], wy = l.s * aim['lw' + i], base = aim['lp' + i], quick = state === 'brake' ? i === lead ? .075 : .12 : state === 'lie' || state === 'squat' ? .1 : state === 'rise' || state === 'land' ? .09 : .2;
+        const wx = l.s * aim['lx' + i], wz = aim['lz' + i], wy = l.s * aim['lw' + i], base = aim['lp' + i], quick = state === 'brake' ? i === lead ? .075 : .12 : state === 'lie' || state === 'squat' ? .1 : state === 'rise' || state === 'land' ? .09 : Z || whipped ? .11 : .2;
         if (came !== state || first) l.quiet = 0; l.quiet = (l.quiet ?? 0) + dt;
-        if (!l.down && (came === 'air' || came === 'flip' || came === 'bomb') && fresh) { l.yaw = clamp(l.yaw, -.7, .7); l.pitch = 0; plant(l, l.at.x, clamp(l.at.z, -1.2, 1.4), yaw); l.gap.copy(old).sub(l.at.set(l.at.x, ANKLE, clamp(l.at.z, -1.2, 1.4))); }
+        if (!l.down && (came === 'air' || came === 'flip' || came === 'bomb' || came === 'plow') && fresh) { l.yaw = clamp(l.yaw, -.7, .7); l.pitch = 0; plant(l, l.at.x, clamp(l.at.z, -1.2, 1.4), yaw); l.gap.copy(old).sub(l.at.set(l.at.x, ANKLE, clamp(l.at.z, -1.2, 1.4))); }
         else if (!l.down && (l.p >= 1 || (fresh && ['run', 'sneak', 'crawl', 'haul'].includes(came)))) { l.lift(); l.time = quick; l.rise = .25; }
         else if (l.down && l.limb.pull > 1.27) { l.lift(); l.time = .1; l.rise = .3; } // нога кончилась: переставить
+        else if (!l.down && came !== state && l.p > .15 && l.p < 1) { const p0 = l.p; l.lift(); l.time = quick * max(.5, 1 - p0 * .5); l.rise = .12; } // шагала в прежнее место: шаг начинается заново оттуда, где она сейчас
+        if (l.down && state === 'tug' && Z.stuck * load > .3) { A.set(Z.to.x, 0, Z.to.z).normalize().transformDirection(frame); l.flat.addScaledVector(A, Z.stuck * load * (i ? 3.4 : 2.4) * dt * .1); } // не идёт: пятки едут
         if (l.down) { const w = inBody(l.flat), x = w.x, z = w.z, miss = hypot(x - wx, z - wz) + abs(wrap(l.spin - yaw - wy)) * .6, both = state === 'lie' || state === 'squat'; if (state !== 'land' && state !== 'brake' && miss > (l.quiet > .5 ? .3 : .55) && (both || (o.down && (l.at.z <= o.at.z || miss > 1.4 || hypot(inBody(o.flat).x - o.s * aim['lx' + o.i], inBody(o.flat).z - aim['lz' + o.i]) < .4)))) { l.lift(); l.time = quick * clamp(miss / 1.2, .8, 1.3); l.rise = min(.6, .22 + miss * .2); } }
-        if (l.down) { const w = inBody(l.flat), x = w.x, z = w.z, back = -.35 - (z + .88); l.yaw = clamp(wrap(l.spin - yaw), -1.1, 1.1); l.pitch += (max(base, clamp(back / 2) ** 1.1 * 1.1) - l.pitch) * near(dt, 45); l.bend = -max(0, l.pitch) * .9; l.rest(l.at, x, z); }
+        if (l.down) { const w = inBody(l.flat), x = w.x, z = w.z, back = -.35 - (z + .88); l.yaw = clamp(wrap(l.spin - yaw), -1.1, 1.1); l.pitch += ((back > 0 ? max(base, clamp(back / 2) ** 1.1 * 1.1) : base) - l.pitch) * near(dt, 45); l.bend = -max(0, l.pitch) * .9; l.rest(l.at, x, z); }
         else {
           l.p = min(1, l.p + dt / l.time); const e = soft(0, 1, l.p); l.pitch = mix(l.fromPitch, base, e) + .55 * sin(PI * l.p) * (1 - l.p) - .15 * sin(PI * l.p) * l.p; l.yaw = mix(l.fromYaw, wy, e); l.rest(D, wx, wz, base, wy); l.at.set(mix(l.from.x, D.x, e), mix(l.from.y, D.y, e) + l.rise * sin(PI * l.p), mix(l.from.z, D.z, e)); l.bend = 0; l.at.y = max(l.at.y, l.low(l.pitch));
           if (l.p >= 1) { l.pitch = base; plant(l, wx, wz, yaw); }
@@ -348,20 +535,29 @@ export function makeAnim(ded) {
     /* ---------- отклик на рывки ---------- */
     stiff += ((state === 'lie' || state === 'crawl' ? .3 : hauling ? .5 : 1) - stiff) * (first ? 1 : near(dt, 18)); const low = stiff;
     if (dt > 0) {
-      sway.v += dvz > 0 ? dvz * .065 : -dvz * .085; roll.v += dvx * .045; swing.v -= dvz * (dvz < 0 ? .045 : .13); nod.v -= dvz * .05; sway.step(dt); roll.step(dt, -clamp(s.turn, -10, 10) * min(speed, 70) * .0007); swing.step(dt); nod.step(dt); dip.step(dt); turnin.step(dt, clamp(s.turn, -9, 9) * .05);
+      const ease = state === 'plow' ? .3 : 1; sway.v += dvz > 0 ? dvz * .065 : -dvz * .085 * ease; roll.v += dvx * .045; swing.v -= dvz * (dvz < 0 ? .045 * ease : .13); nod.v -= dvz * .05 * ease; sway.step(dt); roll.step(dt, -clamp(s.turn, -10, 10) * min(speed, 70) * .0007); swing.step(dt); nod.step(dt); dip.step(dt); turnin.step(dt, clamp(s.turn, -9, 9) * .05);
     }
     const lean = sway.x * low, bank = roll.x * low, hang = swing.x * low, drop = clamp(dip.x, -1, .4);
 
     /* ---------- тело ---------- */
-    if (flip >= 0) { flip += dt / .47 * (s.ground ? 3 : 1); if (flip >= 1) flip = -1; } spare *= exp(-dt * 30); const u = flip < 0 ? 0 : flip; spin = flip < 0 ? spare : TAU * mix(u, u * u * (3 - 2 * u), .75);
+    if (flip >= 0) { flip += dt / curl.time * (s.ground ? 3 : curl.salto ? clamp((1 - flip) * curl.time / max(.05, aloft(s) - .06), 1, 2.4) : 1); if (flip >= 1) flip = -1; } spare *= exp(-dt * 30); const u = flip < 0 ? 0 : flip; spin = flip < 0 ? spare : curl.from + curl.all * mix(u, u * u * (3 - 2 * u), curl.salto ? .55 : .75);
     const tall = clamp(p.st + drop * .1, .74, 1.16), fat = 1 / sqrt(tall), mid = 4.4; b.root.scale.set(fat, tall, fat); b.root.rotation.set(spin, about, 0); b.root.position.set(0, mid - mid * cos(spin), -mid * sin(spin));
+    if (dt > 0) { hung.w = hanging ? 17 : 9; hung.step(dt, hanging ? 1 : 0); if (!hanging) { tiltX.w = tiltZ.w = 9; tiltX.step(dt); tiltZ.step(dt); } }
+    if (abs(hung.x) > .001 || abs(tiltX.x) > .001 || abs(tiltZ.x) > .001) { twirl += ((hanging ? (zs === 'zip' ? 0 : .3 * sin(t * 1.35) * (1 - .6 * clamp(hypot(s.vx, s.vz) / 60))) : 0) - twirl) * near(dt, 6); tilt.setFromEuler(E.set(tiltX.x, twirl, tiltZ.x, 'XZY')); E.order = 'XYZ'; A.copy(ROPE); A.y += bob; A.multiply(b.root.scale); b.root.position.addScaledVector(A.negate().add(PIVOT), hung.x).sub(PIVOT).applyQuaternion(tilt).add(PIVOT); b.root.quaternion.premultiply(tilt); } // висит: кулаки в точке подвеса, тело наклоняется вокруг них
+    if (slid < .45) { if (slid === 0) { b.root.updateMatrix(); slide.set(0, 4.4, 0).applyMatrix4(b.root.matrix).sub(middle).negate(); } slid += dt; b.root.position.addScaledVector(slide, 1 - soft(0, .45, slid)); } // висел за руки, крутится вокруг живота
+    if (Z?.to) { b.root.updateMatrix(); zin.copy(Z.to).applyAxisAngle(UP, about).applyMatrix4(rootBack.copy(b.root.matrix).invert()); } // где зуб, если смотреть из самого тела: оно бывает вверх ногами
     b.hips.position.set(p.x, max(s.ground ? 1.12 : 0, HOME.hips.y + p.y + drop * .55), p.z); b.hips.rotation.set(p.hp + lean * .16, p.hw, p.hr + bank * .5); b.spine.rotation.set(p.sp + lean * .4, 0, p.sr + bank * .35); b.chest.rotation.set(p.cp + lean * .44, p.cw, p.cr + bank * .3);
     b.neck.rotation.set(p.np + nod.x * .4, p.ew * .4, 0); b.head.rotation.set(p.ep + nod.x * .6 - lean * .35, p.ew * .6 + turnin.x + look.x, p.er - bank * .6); b.head.position.set(HOME.head.x, HOME.head.y + p.ey - drop * .12, HOME.head.z + p.ez);
     { // руки коротки: подаётся к предмету всем телом, а если одна рука не достаёт, доворачивает плечи
       let go0 = 0, turn0 = 0; if (hauling && L && !reared && !s.low) { body(); const [q, w] = hands.map(h => short(h, fat, tall)); go0 = clamp(max(q, w) * .6 + (q + w) * .2, 0, 2.6); turn0 = clamp((q - w) * .3, -.5, .5); }
-      const k = near(dt, 13); lunge += (go0 - lunge) * k; twist += (turn0 - twist) * k; const w = 1 - soft(0, .3, back); b.hips.position.x += go.x * lunge * w; b.hips.position.z += go.z * lunge * w; b.chest.rotation.y += twist * w; b.neck.rotation.y -= twist * w * .7;
+      const k = near(dt, 13); lunge += (go0 - lunge) * k; twist += (turn0 - twist) * k; const w = 1 - soft(0, .3, back); if (hauling && L) press0.copy(go); b.hips.position.x += press0.x * lunge * w; b.hips.position.z += press0.z * lunge * w; // отпустил и побежал вбок: подавался он всё ещё к предмету
+      b.chest.rotation.y += twist * w; b.neck.rotation.y -= twist * w * .7;
     }
-    const near0 = keep, front = L ? 0 : min(s.wall, s.ahead); keep = 0; if ((L || front < 12) && flip < 0) for (let n = 0; n < 3 && (!n || intrude(front, fat, tall) > .02); n++) keep += lean0(max(0, intrude(front, fat, tall) + .1)); else body(); if (keep < near0) { const k = keep + (near0 - keep) * exp(-dt * 12); lean0(k - keep); keep = k; body(); }
+    const near0 = keep, front = L ? 0 : Q ? 99 : min(s.wall, s.ahead), most = jumped ? 4 : min(4, near0 + dt * 100); keep = 0; // most: предмет или стена могут взяться перед носом сразу, а голова за один кадр не отпрыгивает
+    if ((L || front < 12) && flip < 0 && !hanging && most > .01) for (let n = 0; n < 3 && (!n || keep < most - .01 && intrude(front, fat, tall) > .02); n++) keep += lean0(clamp(intrude(front, fat, tall) + .1, 0, most - keep)); else body(); if (keep < near0) { const k = keep + (near0 - keep) * exp(-dt * 12); lean0(k - keep, 9); keep = k; body(); }
+    brushed += ((hanging ? brush() : 0) - brushed) * near(dt, hanging ? 15 : 9); if (brushed > .01) { lean0(brushed); body(); }
+    if (Q || pulled.lengthSq() > 1e-5 || ducked > .002) cling(dt, fat, tall);
+    if (Q) treads(dt, fat, tall, fresh, jumped);
     hipsBack.copy(b.hips.matrix).invert(); chestBack.copy(chest).invert(); q3.setFromRotationMatrix(chest);
     for (const l of feet) { const { x, z } = l.at; l.at.x /= fat; l.at.z /= fat; l.solve(b.hips.matrix, hipsBack, p['kn' + l.i]); l.at.x = x; l.at.z = z; }
 
@@ -370,28 +566,29 @@ export function makeAnim(ded) {
     for (const h of hands) {
       const i = h.i, d = h.s, l = h.limb, w = clamp(p['hk' + i]), arm = b['arm' + i], fore = b['fore' + i];
       arm.position.set(HOME['arm' + i].x, HOME['arm' + i].y + p['sh' + i], HOME['arm' + i].z + p['sf' + i]); arm.rotation.set(-(p['sw' + i] + hang + total), -d * p['tw' + i], d * (p['out' + i] + abs(hang) * .12 - drop * .25)); fore.rotation.set(BENT - max(.04, p['el' + i] + abs(hang) * .2), 0, 0); h.hand.rotation.set(p['wr' + i] - swing.v * .015, 0, 0); fore.position.copy(l.u); h.hand.position.copy(l.w);
-      if (w > .001 && holds(h, s, dt, yaw, fat, tall)) {
-        h.glide(dt, regrip);
+      if (w > .001 && (own[i] ? strings(h, s, dt, fat, tall) : h.kind in QUICK ? (h.at.copy(h.show), h.quat.copy(h.showQuat), true) : holds(h, s, dt, yaw, fat, tall))) {
+        if (!own[i] && !L && !(h.kind in QUICK)) within(h, 1.14); h.glide(dt, regrip || swap, own[i] ? QUICK[h.kind] ?? 16 : 11, h.kind in QUICK && h.kind !== 'point' && (h.kind !== 'reel' || jerk.t < .4));
         if (w < .999) { // между свободным махом и опорой ведём саму кисть, а не углы: рука идёт прямо, а не кругом через затылок
           const e = w * w * (3 - 2 * w), free = m2.compose(arm.position, arm.quaternion, UNIT).premultiply(chest); A.copy(l.u).applyMatrix4(free); B.copy(l.w).applyMatrix4(free.multiply(m1.compose(l.u, fore.quaternion, UNIT))); C.copy(arm.position).applyMatrix4(chest).add(B).multiplyScalar(-.5).add(A).normalize();
           h.at.lerpVectors(B, h.at, e); h.pole.normalize().lerpVectors(C, h.pole, e); h.quat.copy(q2.copy(q3).multiply(arm.quaternion).multiply(fore.quaternion).multiply(h.hand.quaternion).slerp(h.quat, e));
         }
-        l.solve(chest, chestBack, h.at, h.pole, 1.14); arm.quaternion.copy(l.first); fore.quaternion.copy(q1.copy(l.first).invert().multiply(l.turn)); h.hand.quaternion.copy(q2.copy(q3).multiply(l.turn).invert().multiply(h.quat)); fore.position.multiplyScalar(l.pull); h.hand.position.multiplyScalar(l.pull);
+        h.real.copy(h.at); h.w = w;
+        l.solve(chest, chestBack, h.at, h.pole, h.kind === 'rope' ? 1.36 : h.kind === 'bar' ? 1.24 : own[i] ? 1.18 : 1.14); arm.quaternion.copy(l.first); fore.quaternion.copy(q1.copy(l.first).invert().multiply(l.turn)); h.hand.quaternion.copy(q2.copy(q3).multiply(l.turn).invert().multiply(h.quat)); fore.position.multiplyScalar(l.pull); h.hand.position.multiplyScalar(l.pull);
       } else { h.kept = null; h.fade = 0; if (w <= .001) h.down = false; }
       const f = p['fist' + i]; h.grip.quaternion.setFromAxisAngle(h.palm.side, f * 1.1); h.tips.quaternion.setFromAxisAngle(h.palm.side, f * 1.3);
     }
 
     /* ---------- лицо, волосы, платок ---------- */
     if (dt > 0) {
-      const idleNow = !gait && !loose; wait -= dt; if (idleNow && wait < 0) { wait = 1.2 + 2.6 * jitter(t); gaze = jitter(t + 3) < .35 ? 0 : (jitter(t + 1) - .5) * (state === 'lie' || state === 'squat' ? 1.9 : 1.3); } if (!idleNow) gaze = 0; look.step(dt, gaze * .75);
+      const idleNow = !gait && !loose && (!Q || calm > 1.1); wait -= dt; if (idleNow && wait < 0) { wait = 1.2 + 2.6 * jitter(t); gaze = jitter(t + 3) < .35 ? 0 : (jitter(t + 1) - .5) * (state === 'lie' || state === 'squat' ? 1.9 : 1.3); } if (!idleNow) gaze = 0; look.step(dt, gaze * .75);
       blink -= dt; if (blink < 0) { shut = .1; blink = 1.8 + 3 * jitter(t + 5); } shut = max(0, shut - dt);
-      const flap = min(1, speed / 60); hairY.v -= clamp(dvy, -200, 200) * .035 + (rate.y - headV.y) * .035; headV.y = rate.y; hairZ.v -= dvz * .06; hairY.step(dt, clamp(-s.vy * .0016, -.2, .4)); hairZ.step(dt, -.22 * flap); belly.v -= (dvy * .02 + dvz * .01); belly.step(dt);
-      rag.v += clamp(dvz * .16 + rate.hp * .25, -12, 12); rag.step(dt, clamp(speed * .011 - s.vy * .0055, 0, 1.5) + (flap * .22 + (s.ground ? 0 : .12)) * sin(t * 34) * min(1, speed / 40 + abs(s.vy) / 150) - .25 * p.hp);
+      const flap = Q ? min(1, abs(gale) / 90) : min(1, speed / 60), blow = Q ? clamp(gale / 90, -1, 1) : flap; hairY.v -= clamp(dvy, -200, 200) * .035 + (rate.y - headV.y) * .035; headV.y = rate.y; hairZ.v -= dvz * .06; hairY.step(dt, clamp(-s.vy * .0016, -.2, .4)); hairZ.step(dt, -.22 * blow + (Q ? .06 * flap * sin(t * 33) : 0)); belly.v -= (dvy * .02 + dvz * .01); belly.step(dt);
+      rag.v += clamp(dvz * .16 + rate.hp * .25, -12, 12); rag.step(dt, clamp((Q ? max(0, gale) : speed) * .011 - s.vy * .0055 + (Q ? 1.1 * max(0, loft.x) : 0), 0, 1.5) + (flap * .22 + (s.ground ? 0 : .12)) * sin(t * 34) * min(1, (Q ? abs(gale) : speed) / 40 + abs(s.vy) / 150) - .25 * p.hp);
     }
     b.hair.position.set(HOME.hair.x, HOME.hair.y + clamp(hairY.x, -.25, .45), HOME.hair.z + clamp(hairZ.x, -.3, .25)); b.rag.rotation.x = clamp(rag.x, -.15, 1.9); b.belly.position.set(HOME.belly.x, HOME.belly.y + clamp(belly.x, -.15, .15), HOME.belly.z);
-    const lid = clamp(max(p.lid, shut > 0 ? 1 : 0)), gx = clamp((gaze - look.x) * .9 + turnin.x * .8, -.42, .42); for (const i of [0, 1]) { const q = b['lid' + i].rotation; q.x += (mix(-.06 - p['brow' + i] * .4, 1.15, lid) - q.x) * (first ? 1 : near(dt, 60)); b['eye' + i].rotation.set(-p.gy, gx, 0); b['brow' + i].position.copy(HOME['brow' + i]); b['brow' + i].position.y += p['brow' + i]; }
+    const lid = clamp(max(p.lid, shut > 0 ? 1 : 0)), gx = clamp((gaze - look.x) * .9 + turnin.x * .8, -.42, .42); for (const i of [0, 1]) { const q = b['lid' + i].rotation; q.x += (mix(-.06 - p['brow' + i] * .4, 1.15, max(lid, clamp(p['wk' + i]))) - q.x) * (first ? 1 : near(dt, 60)); b['eye' + i].rotation.set(-p.gy, gx, 0); b['brow' + i].position.copy(HOME['brow' + i]); b['brow' + i].position.y += p['brow' + i]; }
     b.jaw.rotation.x = p.jaw + (state === 'run' ? .05 * sin(phase * TAU) : 0);
-    was.speed = speed; first = false;
+    show(fat, tall); was.speed = speed; first = false;
   }
 
   /* ---------- голова и спина не входят в предмет ---------- */
@@ -403,8 +600,11 @@ export function makeAnim(ded) {
     body(); const c = cos(about), n = sin(about); let far = -9; const over = q => { const x = q.x * fat, z = q.z * fat, X = x * c + z * n, Z = z * c - x * n; if (!L) { far = max(far, Z - gap); return; } if (Z < 1.5) return; const y = q.y * tall, f = L.face(X, y); if (f && abs(f.x - X) + abs(f.y - y) < .3) far = max(far, Z - f.z); };
     for (const q of FACE) over(A.copy(q).applyMatrix4(skull)); if (back0()) { for (const q of NAPE) over(A.copy(q).applyMatrix4(skull)); over(A.set(0, .8, -1.5).applyMatrix4(chest)); over(A.set(0, .1, -1.5).applyMatrix4(b.hips.matrix)); over(A.set(0, .5, -1.45).applyMatrix4(b.hips.matrix)); } return far;
   }
+  // Нитка идёт вверх перед лицом: на сколько голова на неё налезла
+  const skullBack = new T.Matrix4();
+  function brush() { skullBack.copy(skull).invert(); let far = 0; for (let y = 8.2; y < 12.6; y += .55) { A.set(0, y, ROPE.z).applyMatrix4(skullBack); const e = sqrt((A.x / 2.45) ** 2 + ((A.y - 2.2) / 3.35) ** 2 + (A.z / 2.62) ** 2), e2 = hypot(A.x, A.y - 1.5, A.z - 3) / .7; if (e < 1) far = max(far, (1 - e) * 2.6); if (e2 < 1) far = max(far, (1 - e2) * .7); } return far; }
   // Отклоняется от предмета на k у головы: половину тазом, половину спиной
-  function lean0(k) { k = min(k, 3.5); const g = L ? away.z : 1; if (L) b.hips.position.x -= away.x * k * .5; b.hips.position.z -= g * k * .5; b.hips.rotation.x -= g * k * .5 / 4.6; return k; }
+  function lean0(k, most = 3.5) { k = min(k, most); const g = L ? away.z : 1; if (L) b.hips.position.x -= away.x * k * .5; b.hips.position.z -= g * k * .5; b.hips.rotation.x -= g * k * .5 / 4.6; return k; }
 
   // Куда ложится ладонь: на высоту груди, на нависающем выше. По шару и бочке руки перебирают: одна держит и едет с поверхностью, другая перехватывает
   function spot(h) {
@@ -448,6 +648,252 @@ export function makeAnim(ded) {
     // ладонь на пояснице
     h.at.set(d * 1.15, .95, -1.62).applyMatrix4(b.hips.matrix); h.face(V(-d * .75, -.65, -.05), V(-d * .1, .05, 1)); h.pole.set(d, .1, -.7); return true;
   }
+  /* ---------- зуб на нитке ---------- */
+  // На сколько повернуться к точке сбоку. Точно за спиной ноль: иначе слева она или справа решал бы один кадр
+  const sideways = (x, z, most) => { const a = atan2(x, z); return clamp(a, -most, most) * soft(PI, 2.3, abs(a)); };
+  // Куда смотрит: точка в осях тела
+  // Смотрит вбок, через плечо: наклоны корпуса для повёрнутой головы это уже и кивок, и крен. bow и tilt: какими они были бы, стой он к цели лицом
+  function askew(q, w, bow, tilt) {
+    seen.lerp(q, near(DT, 26)); const yaw = sideways(seen.x, seen.z, 1.45), up = clamp(atan2(seen.y - 8.8, hypot(seen.x, seen.z)), -.7, .85), y = aim.ew = clamp(yaw - aim.hw - aim.cw, -1.1, 1.1), nodTo = mix(bow, .05 - up, w), P = aim.hp + aim.sp + aim.cp + aim.np, R = aim.hr + aim.sr + aim.cr, d = cos(.6 * y);
+    aim.ep = clamp((nodTo - P * cos(y) + R * sin(y)) / d, -1.1, .7); aim.er = clamp((-nodTo * sin(.6 * y) - R * cos(.4 * y) - P * sin(.4 * y)) / d + tilt, -.8, .8);
+  }
+  function watch(q, w) {
+    seen.lerp(q, near(DT, 26)); const yaw = sideways(seen.x, seen.z, 1.35), up = clamp(atan2(seen.y - 8.8, hypot(seen.x, seen.z)), -.7, .85);
+    aim.ew += (clamp(yaw - aim.hw - aim.cw, -1.1, 1.1) - aim.ew) * w; aim.ep += (clamp(.05 - up - aim.hp - aim.sp - aim.cp - aim.np, -1.05, .55) - aim.ep) * w;
+  }
+  // Что поверх ног и корпуса, пока зуб не во рту. still: стоит, можно работать и ногами
+  function deal(s, dt, t, still) {
+    const u = Z.full < 9 ? clamp(Z.time / Z.full) : 0, sec = Z.time, body = still ? 1 : s.ground ? .4 : .55, to = Z.to, crawls = state === 'crawl' || state === 'lie';
+    if (zs === 'out') { play(aim, RIP, u, 1, body); own[1] = 'bite'; own[0] = crawls ? null : 'jaw'; }
+    if (zs === 'aim') {
+      if (deft0) yanked = s.events.includes('yank'); if (yanked) play(aim, YANK, sec, 1, body); const on = soft(.1, .3, sec), a = loop.a; if (!still) { aim.cw += (.3 - aim.cw) * .55 * on; aim.hw *= 1 - .3 * on; aim.cr += .1 * on; aim.sh1 += .3 * on; aim.wk1 = on; aim.brow0 += .12 * on; aim.brow1 -= .12 * on; } else aim.wk1 *= on;
+      const q = still ? 1 : .6; aim.cr -= .09 * on * q * cos(a); aim.sr -= .04 * on * q * cos(a); aim.cp += .08 * on * q * sin(a); aim.x -= .13 * on * q * cos(a); aim.z -= .12 * on * q * sin(a); aim.y += .07 * on * q * sin(a * 2); aim.cw += .07 * on * q * sin(a); // раскручивает всем корпусом, зуб тянет его за собой
+      watch(to ? A.set(to.x, to.y, to.z) : A.set(0, 10, 40), on * .85); own[1] = 'whirl'; if (still) own[0] = 'point'; whirl(s, dt, sec);
+    } else loop.a = 1.1;
+    if (zs === 'fly') { play(aim, CAST, sec, 1, still ? 1 : .7); if (!still) { const k = soft(.4, .1, sec); aim.cw += (-.42 - aim.cw) * .75 * k; aim.sf1 += .35; aim.sh1 += .2; } watch(A.set(to.x, to.y, to.z), .8); own[1] = 'cast'; }
+    if (zs === 'back') { if (!whipped) { if (flip < 0) watch(A.set(to.x, to.y, to.z), .7); own[1] = 'catch'; if (still) own[0] = 'draw'; } }
+    if (zs === 'pull') {
+      if (state === 'tug') { own[0] = own[1] = 'reel'; main = 1; } else if (state === 'reel') own[1] = null;
+      else { if (to.x < -.18 * abs(to.z) - 1) main = 0; else if (to.x > .18 * abs(to.z) + 1) main = 1; const past = to.z < abs(to.x) * .3; own[main] = past ? 'strap' : 'lead'; aim['fist' + main] = 1; if (past && tow > .1) { own[1 - main] = 'strap'; aim['fist' + (1 - main)] = 1; aim.np -= .06; } if (!still && s.ground) aim.cw *= .75; }
+    }
+    if (hanging) own[0] = own[1] = 'rope';
+    if (zs === 'ouch') { if (sec < .7) play(aim, BONK, sec); bounce = sec; own[1] = 'lap'; if (sec > .12) { const k = soft(.12, .2, sec) * soft(.72, .5, sec); aim.er += .3 * k * sin(sec * 13); aim.ep += .16 * k * cos(sec * 13) + .12 * soft(.45, .6, sec); aim.ew += .3 * soft(.45, .6, sec); } }
+    if (zs === 'in') { play(aim, FIX, u, 1, body); own[1] = 'gum'; if (!crawls) own[0] = 'chin'; }
+    // куда ушёл зуб во рту, пока его шатают
+    const k = zs === 'out' ? soft(.18, .3, u) : 0, w = zs === 'out' ? sin(u * 21) : 0; wag.set(.13 * k * w, -.05 * k, (.1 + .34 * soft(.5, 1, u)) * k); if (zs === 'in') wag.set(0, -.12, .5).multiplyScalar(1 - soft(.42, .62, u));
+  }
+  // Лассо: кулак ходит малым кругом и ведёт зуб за собой. Под низким потолком крутит сбоку, как пращу
+  const AX = V(), E1 = V(), E2 = V(), P1 = V(), P2 = V(), P3 = V(), PIVOT = V(0, 8.5, 0), ROPE = V(0, 7.75, 2.4), QUICK = { bite: 26, jaw: 24, whirl: 17, point: 13, cast: 30, catch: 20, draw: 15, reel: 17, strap: 14, lead: 15, rope: 24, gum: 26, chin: 22, lap: 14, bar: 34 };
+  function whirl(s, dt, sec) {
+    const on = soft(0, .24, sec), side = loop.side = deft0 ? soft(19, 15.5, s.roof) : loop.side + (soft(19, 15.5, s.roof) - loop.side) * near(dt, 11), len = mix(mix(2, 7.4, soft(0, .3, sec)), 3.3, side) * (1 - .45 * sin(PI * (flip < 0 ? 0 : flip))), wide = mix(mix(.2, .58, on), 1.35, side) + .04 * sin(loop.a * 2 + 1); loop.a += dt * mix(9, mix(14.5, 17, side), soft(.05, .5, sec));
+    AX.set(mix(.17, 1, side), mix(1, .12, side), mix(-.06 - min(s.speed, 90) * .0022, 0, side)).normalize(); E1.set(1, 0, 0); if (side > .5) E1.set(0, 0, 1); E1.addScaledVector(AX, -E1.dot(AX)).normalize(); E2.crossVectors(E1, AX); const c = cos(loop.a), n = sin(loop.a);
+    loop.way.copy(AX).multiplyScalar(cos(wide)).addScaledVector(E1, c * sin(wide)).addScaledVector(E2, n * sin(wide)); loop.len = len; loop.on = on; loop.lead = [E1.x * cos(loop.a + 1.25) + E2.x * sin(loop.a + 1.25), E1.y * cos(loop.a + 1.25) + E2.y * sin(loop.a + 1.25), E1.z * cos(loop.a + 1.25) + E2.z * sin(loop.a + 1.25)];
+  }
+  // Кулак в точке q: пальцы вдоль f, ладонь к n. reach: от запястья до того, что держит
+  const FIST = .66, PINCH = 1.12, clench = (h, q, f, n, reach = FIST) => { // дальше вытянутой руки кулака нет: иначе цель за спиной или за головой перекидывает руку за один кадр
+    P2.copy(f).normalize(); h.at.copy(q).addScaledVector(P2, -reach); h.face(P2, n); return within(h, h.kind === 'rope' ? 1.36 : 1.18);
+  }, within = (h, k) => { B.copy(h.at).sub(shoulder(h, F)); const l = B.length(), most = (h.limb.a + h.limb.b) * k; if (l > most) h.at.copy(F).addScaledVector(B, most / l); return true; };
+  const shoulder = (h, out) => out.set(HOME['arm' + h.i].x, HOME['arm' + h.i].y + now['sh' + h.i], HOME['arm' + h.i].z + now['sf' + h.i]).applyMatrix4(chest);
+  // Куда вытянута рука: поворачивается за целью, а не перескакивает
+  const aimed = (h, f) => { const d = h.dir ??= V(); if (h.dirKind !== h.kind || d.lengthSq() < .5) { h.dirKind = h.kind; d.copy(f); } else { const a = d.angleTo(f); if (a > 1e-3) d.lerp(f, min(1, max(near(DT, 26), .02) , DT * 14 / a)).normalize(); } return d; };
+  // Точка на нитке, до которой рука ещё достаёт: от a вдоль d
+  const along = (h, a, d, most) => { const S = shoulder(h, P3).sub(a).negate(), k = S.dot(d), c = S.lengthSq() - most * most, q = k * k - c; return q > 0 ? max(.4, -k + sqrt(q)) : max(.4, -k); };
+  function strings(h, s, dt, fat, tall) {
+    const { i, s: d, kind } = h, u = Z && Z.full < 9 ? clamp(Z.time / Z.full) : 0, sec = Z ? Z.time : 9, q = P1, f = AX, n = E1; h.pole.set(d, -.6, -.3);
+    const inHead = () => { q.applyMatrix4(skull); f.transformDirection(skull); n.transformDirection(skull); };
+    if (kind === 'bite' || kind === 'gum') { // щепотью за зуб
+      const away = kind === 'gum' ? 1.5 * soft(.3, .0, u) + 2.2 * soft(.6, .95, u) : 0; q.set(.56 + wag.x + away * .5, .36 + wag.y - away * .35, 2.86 + wag.z * (kind === 'gum' ? .4 : 1) + away * .35); f.set(-.84, .46, -.3); n.set(-.25, -.15, -1); inHead(); return clench(h, q, f, n, PINCH);
+    }
+    if (kind === 'jaw') { q.set(-1.25, -.05, 2.25); f.set(.2, .95, .1); n.set(.55, .1, -.85); inHead(); return clench(h, q, f, n, .75); } // ладонью держит себя за щёку
+    if (kind === 'chin') { const k = soft(.3, .5, u) * soft(.5, .66, u) - soft(.8, 1, u) * .9; q.set(-.12, -1.75 + .95 * soft(.52, .66, u) - 1.2 * soft(.78, 1, u) - .3 * soft(.3, .5, u) * (1 - soft(.52, .66, u)), 1.95 + .3 * soft(.8, 1, u)); f.set(.45, .1, -.5); n.set(-.1, .3, -1); inHead(); return clench(h, q, f, n); } // кулаком под челюсть
+    if (kind === 'whirl') {
+      const { on, side, lead, way } = loop; q.set(mix(3.35, 3.0, side), mix(3.05, .9, side), mix(-.1, .5, side)).applyMatrix4(chest); f.set(lead[0], lead[1], lead[2]).multiplyScalar(mix(.2, .45, on)); q.add(f); f.copy(way).multiplyScalar(.75).add(UP).normalize(); n.set(-1, 0, .35);
+      if (sec < .12) { const k = soft(.12, .0, sec); q.lerp(P3.set(3.1, 7.6, 3.0), k * .8); } h.pole.set(d, -.35, -.5); return clench(h, q, f, n);
+    }
+    if (kind === 'point') { // целится: рука вытянута к цели
+      shoulder(h, P3); if (Z.to) f.copy(zin); else f.set(0, 10, 40); f.sub(P3).normalize(); if (f.z < .35) f.z = .35; f.x = min(f.x, .3); f.y = clamp(f.y - .12, -.5, .55); f.normalize(); q.copy(P3).addScaledVector(f, 2.98); n.set(.25, -1, 0); return clench(h, q, f, n, 0);
+    }
+    if (kind === 'cast' || kind === 'catch' || kind === 'lead') {
+      shoulder(h, P3); f.copy(zin).sub(P3); const far = f.length(); f.normalize(); if (kind !== 'catch' && f.z < 0) f.z = 0; f.normalize(); let L = 3.1;
+      if (kind === 'cast') { L = mix(3.25, 2.95, soft(.06, .2, sec)); f.y -= .22 * soft(.1, .3, sec); f.x -= .1 * soft(.08, .3, sec); f.normalize(); }
+      if (kind === 'catch') { L = mix(2.0, 2.9, soft(26, 9, far)) - .5 * soft(.12, 0, sec); if (f.z < -.2) f.z = -.2; f.normalize(); }
+      if (kind === 'lead') { L = mix(2.55, 1.2, clamp(jerk.now.arms)); f.y -= .25; f.normalize(); }
+      if (kind === 'catch') { const k = soft(4, 13, far) * (flip < 0 ? 1 : soft(.86, 1, flip)); f.lerp(P2.set(-.12, .42, 1).normalize(), 1 - k); f.y = min(f.y, .72); f.normalize(); L = mix(2.55, L, k); } // у самой руки зуб уже не догоняет: ладонь ждёт его перед грудью
+      f.copy(aimed(h, f)); q.copy(P3).addScaledVector(f, L); n.set(-.45, kind === 'catch' ? .2 : -1, kind === 'catch' ? 1 : 0); return clench(h, q, f, n, 0);
+    }
+    if (kind === 'draw') { const a = frac(sec * 3.4), k = a < .55 ? soft(0, .55, a) : 1 - soft(.55, 1, a), off = a < .55 ? 0 : sin(PI * (a - .55) / .45); shoulder(hands[1], P3); q.set(-.5, 5.6, 2.7).lerp(P3.set(-1.9, 4.2, 1.2), k); q.z += off * .7; q.y += off * .4; f.set(.5, .35, 1); n.set(1, -.3, -.2); return clench(h, q, f, n); } // подматывает нитку
+    if (kind === 'bar') return gripped(h);
+    if (kind === 'lap') { q.set(1.5, 3.3, 2.5); q.y += .5 * soft(.4, .6, sec); f.set(-.35, .15, 1); n.set(0, 1, -.1); h.pole.set(d, -.3, -.6); return clench(h, q, f, n, .5); } // ладонь ждёт зуб
+    if (kind === 'strap') { // через плечо, как бурлак
+      const m = main ? 1 : -1; if (i === main) { q.set(m * 1.75, 1.5, 1.25); f.set(-m * .35, .75, -.55); n.set(m * .2, -.35, -1); } else { q.set(m * .85, .72, 2.0); f.set(m * .75, .5, -.1); n.set(m * .1, .1, -1); } q.y += sin(phase * TAU) * .12 - .45 * jerk.now.arms; q.applyMatrix4(chest); f.transformDirection(chest); n.transformDirection(chest); h.pole.set(d, -1, .1); return clench(h, q, f, n);
+    }
+    if (kind === 'reel') { // перебирает нитку. Руки идут по ней самой
+      const e = veered; spool.set(mix(.1, .75, e), mix(.15, -.4, e), mix(1.75, 1.45, e)).applyMatrix4(chest); f.copy(zin).sub(spool); f.normalize(); const far = along(h, spool, f, 3.05), v = clamp((Z.speed - 1.5) / 4) * flow, hit = clamp(jerk.now.arms, 0, 1.1), a = frac(haul + i / 2), hold = .6, back = a < hold ? 0 : (a - hold) / (1 - hold);
+      const run = a < hold ? 1 - soft(0, 1, a / hold) : soft(0, 1, back), rest = i ? .6 : .97, near0 = mix(.55, .3, v), k = mix(mix(rest, mix(near0 / far, .98, run), v), i ? .1 : .3, hit); h.held1 = a < hold ? 1 : 1 - v; q.copy(spool).addScaledVector(f, k * far); const off = sin(PI * back) * v, side = d * soft(.75, .1, k) * mix(.35, 1.25, v), sx = side * (1 - e); q.addScaledVector(f, -abs(side) * e * (i ? .9 : .2)); q.x += d * (.12 + .7 * off) * (1 - e) + sx; q.y += mix(.35, .55, e) * off - .3 * abs(sx); q.z += (.75 * off + d * .1) * e - .75 * abs(sx); h.k = k;
+      P3.copy(f); f.set(-d * mix(.45, i ? .35 : 0, e), mix(.3, .25, e), mix(.55, i ? .8 : .15, e)).addScaledVector(P3, mix(.35, i ? .1 : .9, e)); n.set(-d * mix(1, i ? .9 : .2, e), mix(-.35, i ? -.45 : -.9, e), mix(-.2, i ? 0 : .35, e)); h.pole.set(d * mix(1, i ? 1 : .25, e), mix(-.3, i ? .25 : -1, e), mix(-.55 - .4 * (1 - run), i ? -.5 : -.35, e)); return clench(h, q, f, n);
+    }
+    // висит: кулак над кулаком
+    const a = frac(grip + i / 2), hold = .62, back = a < hold ? 0 : (a - hold) / (1 - hold), v = climbed * rein, run = a < hold ? 1 - a / hold : soft(0, 1, back), up = (lift.now['up' + i] ?? 0) * tug0.hook, off = sin(PI * back) * v + min(1, up * .7); q.copy(ROPE); q.y += bob + mix(d * .42, mix(-1.15, 1.55, run), v) + up; q.x += d * (.1 + .5 * off); q.z += .5 * off; f.set(-d * .42, .5, .8); n.set(-d, -.1, -.45); h.pole.set(d * 1.2, mix(-.3, .1, clamp(-bob / 3)), mix(-.2, -.9, clamp(-bob / 3))); return clench(h, q, f, n);
+  }
+  // Рывок поверх готовой позы, пружины его не сглаживают: первый же кадр это уже рывок. c и n: куда груз, от него он и откидывается
+  function lash(s, dt) {
+    const j = jerk.now, l = lift.now, w = tug0, anew = jerk.t <= dt || lift.t <= dt, k = anew ? 1 : near(dt, 20), low = state === 'tug' ? 1 : !s.ground ? .3 : s.low ? 0 : .45, up = state === 'tug' ? 1 : s.low ? .3 : .75; w.low += (low - w.low) * k; w.up += (up - w.up) * k; w.hook += ((!hanging ? 0 : zs === 'zip' ? .6 : 1) - w.hook) * (hanging ? k : near(dt, 20));
+    if (jerk.t < 1) {
+      if (Z?.to && zs === 'pull') { const r = hypot(Z.to.x, Z.to.z) || 1, q = jerk.t <= dt ? 1 : near(dt, 20); w.c += (Z.to.z / r - w.c) * q; w.n += (Z.to.x / r - w.n) * q; w.d += ((main ? 1 : -1) - w.d) * q; } const { c, n, d } = w, tip = (odd ? .1 : -.08) * j.arms, y = clamp(now.ew, -1.1, 1.1) * .6, nods = j.nod / cos(y);
+      Object.assign(plus, { x: j.z * n * w.low, y: j.y * w.low, z: j.z * c * w.low, hp: j.hp * c * w.low, hr: -j.hp * n * w.low, sp: j.sp * c * w.up, sr: -j.sp * n * w.up, cp: j.cp * c * w.up, cr: -j.cp * n * w.up, cw: j.cw * d * w.up, sf0: j.sf * c * w.up, sf1: j.sf * c * w.up, st: j.st * w.low, ep: nods * w.up, er: (tip - nods * sin(y)) * w.up, jaw: j.jaw, lid: j.lid, brow0: j.brow, brow1: j.brow });
+    }
+    if (w.hook > .01 && lift.t < 1.2) for (const q of KEYS) plus[q] = (plus[q] ?? 0) + w.hook * (l.heist * (S.heist[q] - now[q]) + l.tucked * ((odd ? S : OTHER).tucked[q] - now[q]) + l.drop * ((odd ? S : OTHER).drop[q] - now[q]));
+    if (still0 > .01) { lay(dunk.now, still0 * (1 - clamp(loft.x))); lay(clunk.now, still0); const top = Q?.kind === 'kachalka' ? Q.phase : 9; lay(thump.now, still0 * mix(1, LAND[0], soft(-.7, .7, top)), still0 * (top > 8 ? .6 : mix(.15, LAND[1], soft(-1, .7, top)))); }
+    for (const q in plus) now[q] += plus[q];
+  }
+  // Тянет на себя. Чем тяжелее, тем сильнее откидывается; не идёт: садится и рвёт рывками
+  function tug(s, dt) {
+    const heavy = soft(15, 220, Z.heavy), v = max(0, Z.speed); load += (Z.effort > .02 ? mix(.55, 1, Z.effort) : 0) * near(dt, 15) - load * near(dt, 15); const moves = clamp((v - 1.5) / 4), stuck = Z.stuck * (1 - moves);
+    haul = jerk.t < .2 ? 0 : frac(haul + dt * (v > 1.5 ? clamp(v / mix(5.4, 6.6, heavy), .7, mix(2.35, 1.2, heavy)) : 0)); const w = around(EVEN, haul), late = around(EVEN, haul - .04), pull = .5 - .5 * cos(TAU * min(jerk.t * 1.25, 40)), work = load * flow, live = 1 - work;
+    copy(aim, S.hold); for (const k of KEYS) { const g = PART[k]; if (g === 'leg') continue; const q = g === 'head' ? late : w, m = mix(pick(REELS[0], k, q), pick(REELS[1], k, q), heavy), still = mix(S.hold[k], S.lean[k], heavy * .55), h = mix(S.dig[k], S.lean[k], pull); aim[k] = mix(S.hold[k], mix(mix(still, m, moves), h, stuck), work); }
+    aim.y += .05 * live * sin(s.t * 3.4); aim.z += .06 * live * sin(s.t * 3.4 + .9); aim.cp += .02 * live * sin(s.t * 3.4 + .5); // держит внатяг, переминается
+    const deep = heavy, dig = max(work, jerk.now.arms) * mix(.45, 1, heavy), b = sideways(Z.to.x, Z.to.z, 1.4); veered = clamp(-b / ASIDE); aim.lp0 = -.5 * dig; aim.lp1 = -.18 * dig * heavy; aim.kn0 = aim.kn1 = .5;
+    const shake = work * (stuck * .035 + Z.strain * .07); aim.z += shake * sin(s.t * 73); aim.er += shake * .8 * sin(s.t * 61 + 1); aim.cr += shake * .5 * sin(s.t * 67); aim.jaw += Z.strain * .1 * load; aim.brow0 -= .1 * Z.strain; aim.brow1 -= .1 * Z.strain;
+    // боком, как в перетягивании каната: из-за спины видно и нитку, и обе руки. Голова отклонилась от нитки
+    const bow = aim.hp + aim.sp + aim.cp + aim.np + aim.ep, tilt = aim.hr + aim.sr + aim.cr + aim.er, v0 = veered; aim.x -= .35 * v0; aim.hr += .1 * v0; aim.cr += .05 * v0; veer(aim, b); aim.sp += .05 * v0; aim.cp += .05 * v0; aim.hw += b * mix(.3, .06, v0); aim.cw = aim.cw * (1 - .45 * v0) + b * mix(.3, .14, v0); aim.sf0 += .38 * v0;
+    [[0, -.2 * deep, 0], [1, .45 * deep, -.3 * deep]].forEach(([i, far, toe]) => { const q = STANCE[i], x = mix(q[0], q[3], v0), z = mix(q[1], q[4], v0) + far, w = mix(q[2], q[5], v0) + toe, c = cos(b), n = sin(b), d = i ? 1 : -1; aim['lx' + i] = d * (x * c + z * n); aim['lz' + i] = z * c - x * n; aim['lw' + i] = d * (w + b); });
+    askew(A.set(Z.to.x, Z.to.y, Z.to.z), .55 * (1 - .4 * work * heavy), bow, tilt + .16 * v0);
+  }
+  /* ---------- за воротом и на дрезине ---------- */
+  // Поза идёт за ручкой: таз, корпус и голова догоняют её порознь, поэтому на рывке тело ломается по частям, а на остановке проскакивает и возвращается
+  function seated(s, dt, t, anew) {
+    const q = Q, crank = q.kind === 'vorot', v = q.speed, quick = abs(v);
+    if (anew) { for (const g in slack) { const [w, z] = (crank ? CHASE : FLUNG)[g]; Object.assign(slack[g], { x: q.phase, v: 0, w, z }); } calm = joy = toil = jam = 0; sense = 1; rose = q.rise; gale = q.ride; } else if (dt > 0) for (const g in slack) slack[g].step(dt, q.phase + v * LEAD[g]);
+    const push = crank && quick < 1 && q.effort > .85; jam += ((push ? 1 : 0) - jam) * near(dt, 16); if (quick > 1) sense = Math.sign(v); calm = quick > .4 || push ? 0 : calm + dt; if (calm > 0) lull = calm; quiet += ((calm > 0 ? 1 : 0) - quiet) * (anew ? 1 : near(dt, calm > 0 ? 60 : 21)); joy *= exp(-dt * 4.5); toil = clamp(toil + dt * (quick > .4 ? .09 + .1 * q.effort : -.2)); strain += (q.effort - strain) * near(dt, 18); wild += (soft(4.5, 10.5, crank ? quick : 0) - wild) * near(dt, 6);
+    gale += (q.ride - gale) * near(dt, 8);
+    // Дно уходит из-под ног: на спуске и в полёте он легче дрезины, на ухабе и посадке тяжелее
+    if (dt > 0) { loft.v -= clamp(q.rise - rose, -60, 60) * .05; rose = q.rise; slammed = max(0, slammed - dt); loft.w = slammed > 0 ? 40 : 9.5; loft.z = slammed > 0 ? .8 : .42; loft.step(dt, q.air ? 1 : clamp(-q.rise / 190, -.12, .5)); }
+    const at = crank ? EVEN : RUNGS, P = crank ? CRANK : PUMP, W = {}; for (const g in slack) W[g] = crank ? around(EVEN, slack[g].x / TAU) : rungs(RUNGS, slack[g].x);
+    for (const k of KEYS) { const g = PART[k]; aim[k] = pick(P, k, W[g === 'head' ? 'head' : g === 'hips' || g === 'leg' || g === 'quick' ? 'hips' : 'trunk']); }
+    if (crank) {
+      const heavy = strain * (1 - .6 * wild), up = .5 - .5 * sin(q.phase); aim.lid = clamp(aim.lid * mix(.35, 1, heavy * 1.6)); aim.sh0 += .12 * heavy * up; aim.sh1 += .12 * heavy * up;
+      const shake = .05 * heavy * up * soft(3.5, 1, quick); aim.z += shake * sin(t * 71); aim.er += shake * .7 * sin(t * 63 + 1); // дрожит, когда тянет еле-еле
+      // упёрся: ручка дальше не идёт, а он всё равно давит, рывками и весь дрожит
+      if (jam > .02) { const u = frac(t * 1.55), heave = soft(0, .2, u) * soft(1, .5, u), k = jam * heave, push = cos(q.phase) * sense, down = sin(q.phase) * sense; aim.z += (.42 * push - .1) * k + .05 * jam * sin(t * 73); aim.y += (-.42 * down - .14) * k; aim.hp += (.26 * push + .1 * max(0, down)) * k; aim.sp += .1 * push * k; aim.ep -= .16 * push * k; aim.x += .035 * jam * sin(t * 67); aim.hr += .05 * k * sin(t * 4.9); aim.er += .06 * jam * sin(t * 61 + 1) + .12 * k; aim.ew += .22 * jam * sin(t * 4.87); aim.sh0 += .16 * jam + .3 * k; aim.sh1 += .16 * jam + .3 * k; aim.lid = mix(aim.lid, .35 + .65 * heave, jam); aim.brow0 -= .12 * jam + .3 * k; aim.brow1 -= .12 * jam + .3 * k; aim.jaw = mix(aim.jaw, .2 - .14 * heave, jam); aim.lp1 = mix(aim.lp1, .95, k); aim.lz1 -= .5 * k; }
+      // раскрутил так, что крутит уже его: глаза на лоб, рот открыт, подскакивает на носках
+      aim.lid *= 1 - .8 * wild; aim.brow0 += .3 * wild; aim.brow1 += .3 * wild; aim.jaw += .1 * wild + .5 * wild * aim.jaw; aim.y += .1 * wild; aim.er += .07 * wild * sin(q.phase - .8); aim.x += .1 * wild * sin(q.phase * .5);
+    } else {
+      const down = soft(1, 7, -v), up = soft(1, 7, v); aim.ep += .3 * up; aim.np += .1 * up; aim.sh0 += .3 * up; aim.sh1 += .3 * up; aim.brow0 += .16 * up; aim.brow1 += .16 * up; aim.lid *= 1 - .7 * up; // дёрнуло вверх: сперва руки и плечи, голова ещё висит
+      aim.gy = clamp(-.34 * q.phase, -.4, .4); // смотрит на напарника: тот внизу, когда он вверху
+      aim.lid = clamp(aim.lid + .3 * down);
+    }
+    if (joy > .02) { aim.brow0 += .22 * joy; aim.brow1 += .22 * joy; aim.jaw += .16 * joy; aim.er += .16 * joy * sin(t * 15); aim.lid *= 1 - joy; }
+    // ручка стоит: отдыхает на ней, дышит всей спиной. Напарник не качает: ждёт его, каждый раз по-другому
+    const rest = soft(.25, .8, lull) * quiet, pant = sin(t * mix(2.3, 8.2, toil)), bored = crank || q.air ? 0 : soft(1.3, 1.7, lull) * quiet; aim.cp -= mix(.025, .1, toil) * pant * rest; aim.sh0 += mix(.04, .16, toil) * pant * rest; aim.sh1 += mix(.04, .16, toil) * pant * rest; aim.jaw += (.05 + .1 * pant) * toil * rest; aim.ep += .05 * toil * pant * rest; aim.lid *= 1 - .5 * rest; aim.jaw *= 1 - .75 * rest * (1 - toil * .5);
+    if (!crank && rest > 0) {
+      const top = soft(-.4, .4, q.phase), low = 1 - top; aim.y -= .34 * rest * top; aim.brow0 -= .26 * rest * top; aim.brow1 -= .26 * rest * top; aim.ep += .1 * rest * top; aim.jaw *= 1 - rest * (1 - toil); aim.lid += .12 * rest * top; aim.lp0 *= 1 - .8 * rest * top; aim.lp1 *= 1 - .9 * rest * top;
+      if (bored > 0) {
+        const u = lull - 1.3, wave = (v, a, b, c, d) => soft(a, b, v) * soft(d, c, v), act = (len, n) => [floor(u / len) % n, u - len * floor(u / len)];
+        { // вверху его черёд: притопывает и торопит, вздыхает и озирается, разминает шею
+          const [n, v] = act(3.1, 3), k = bored * top;
+          if (n === 0) { const on = wave(v, 0, .2, 2.5, 3), a = v * 12.8, tap = max(0, sin(a)) * on * k; aim.lp1 -= .6 * tap; aim.y -= .08 * tap; aim.ep += (.17 * sin(a - .7) + .04) * on * k; aim.np += .06 * sin(a - .5) * on * k; aim.er += .16 * on * k; aim.brow0 += .34 * on * k; aim.brow1 += .1 * on * k; aim.sh1 += .1 * tap; aim.x -= .16 * on * k; aim.hr -= .03 * on * k; }
+          if (n === 1) { const up = wave(v, 0, .6, .8, 1.15) * k, out = wave(v, .85, 1.15, 1.3, 2) * k, side = wave(v, 1.35, 1.75, 2.5, 2.95) * k; aim.sh0 += .42 * up - .12 * out; aim.sh1 += .42 * up - .12 * out; aim.cp -= .1 * up; aim.sp += .1 * out; aim.cp += .14 * out; aim.y += .12 * up - .22 * out; aim.ep -= .1 * up - .16 * out; aim.lid += .5 * up + .25 * out; aim.brow0 += .2 * up; aim.brow1 += .2 * up; aim.jaw += .2 * out; aim.ew += .62 * side; aim.er -= .08 * side; aim.cw += .14 * side; aim.brow0 += .2 * side; aim.brow1 += .2 * side; }
+          if (n === 2) { const on = wave(v, 0, .3, 2.6, 3.05) * k, a = v * 3.1; aim.er += .3 * on * sin(a); aim.ep += .1 * on * cos(a * 2); aim.cr -= .07 * on * sin(a); aim.x += .24 * on * sin(a - .4); aim.hr += .05 * on * sin(a - .4); aim.lid += .55 * on * (.5 + .5 * cos(a * 2)); aim.sh0 += .16 * on * max(0, sin(a)); aim.sh1 += .16 * on * max(0, -sin(a)); }
+        }
+        { // внизу черёд напарника: тянет рычаг вверх сам, не идёт, выдохнул. Или клюёт носом и вздрагивает
+          const [n, v] = act(2.5, 3), g = bored * low;
+          if (n !== 1) { const k = wave(v, .1, .35, 1.25, 1.4) * g, puff = wave(v, 1.3, 1.45, 1.8, 2.25) * g, shake = .06 * k * soft(.3, .9, v); aim.y += .42 * k - .12 * puff; aim.z -= .66 * k; aim.hp -= .32 * k; aim.sp -= .06 * k; aim.ep -= .12 * k - .18 * puff; aim.lid = max(aim.lid * (1 - k), k); aim.brow0 -= .34 * k - .22 * puff; aim.brow1 -= .34 * k - .22 * puff; aim.jaw += .24 * puff; aim.sh0 += .34 * k - .16 * puff; aim.sh1 += .34 * k - .16 * puff; aim.z += shake * sin(t * 73); aim.er += shake * sin(t * 61 + 1) + (n ? -.12 : .12) * k; }
+          else { const nod = wave(v, 0, 1.5, 1.72, 1.8) * g, jolt = wave(v, 1.74, 1.8, 1.95, 2.45) * g; aim.lid = max(aim.lid * (1 - jolt), .92 * nod); aim.ep += .16 * nod - .14 * jolt; aim.er += .14 * nod; aim.brow0 += .1 * nod + .42 * jolt; aim.brow1 += .1 * nod + .42 * jolt; aim.y += .26 * jolt; aim.sh0 += .3 * jolt; aim.sh1 += .3 * jolt; aim.jaw += .06 * nod + .1 * jolt; }
+        }
+      }
+    }
+    // ветер и невесомость
+    const wind = clamp(gale / 120, -1, 1), f = clamp(loft.x, 0, 1.15); aim.hp += .07 * max(0, wind); aim.lid = max(aim.lid, .22 * max(0, wind)); const rattle = min(1, abs(gale) / 100) * (q.air ? 0 : 1); aim.y += .022 * rattle * sin(t * 57); aim.jaw += .02 * rattle * sin(t * 47);
+    if (loft.x < 0) { aim.y += loft.x * 1.3; aim.st += loft.x * .1; }
+    if (f > 0) { const e = f * f * (3 - 2 * min(1, f)); over(aim, S.flag, e); aim.z -= .9 * e * wind; aim.hp += .22 * e * -min(0, wind); aim.hr += .13 * e * sin(t * 7.3); aim.cr -= .08 * e * sin(t * 7.3 - .7); aim.er += .1 * e * sin(t * 9 + 1); aim.ew += .09 * e * sin(t * 11.7); aim.y += .2 * e * sin(t * 8.6 + .6); aim.sp += .07 * e * sin(t * 8.6 - .8); aim.x += .16 * e * sin(t * 5.1); }
+  }
+  // Удары поверх позы: свой толчок, стук о палку, посадка. Отпустил посреди удара: остаток тает
+  function lay(o, w, bow = w) { if (w > .01) for (const k in o) if (k !== 'tuck') { const v = o[k] * (BOW.has(k) ? bow : w); if (TWO.includes(k)) { plus[k + 0] = (plus[k + 0] ?? 0) + v; plus[k + 1] = (plus[k + 1] ?? 0) + v; } else plus[k] = (plus[k] ?? 0) + v; } }
+  // Ладонь на толстой палке: лежит сверху, пальцы обнимают её спереди. Куда смотрит рука, туда и кисть, но она не выламывается. barBack: из осей тела в оси корня
+  function gripped(h) {
+    const c = shoulder(h, P2), r = Q.bar.r ?? ROD; hold3.fromArray(Q.hands[h.i]).applyMatrix4(barBack); const up = atan2(hold3.y - c.y, max(.6, hold3.z - c.z)), a = clamp(up * (up > 0 ? .9 : .6) + .1, -.6, .95); AX.set(0, sin(a), cos(a)); E1.set(0, -cos(a), sin(a)); h.at.copy(hold3).addScaledVector(AX, -.54).addScaledVector(E1, -r - .17); wrist3[h.i].copy(h.at);
+    h.face(AX, E1); const near0 = soft(3.9, 2.7, hold3.z), high = soft(3.6, 6.2, hold3.y); h.pole.set(h.s, mix(-.75, .55, near0 * high) , mix(-.25, -.75, near0)); return within(h, 1.22);
+  }
+  // Тело подтягивается к палке, пока обе руки не достанут, а голова отклоняется с её пути
+  function cling(dt, fat, tall) {
+    if (Q) {
+      b.root.updateMatrix(); barBack.copy(b.root.matrix).invert(); const w = soft(0, .12, Q.time); D.set(0, 0, 0); ducked *= exp(-dt * 13); duck(ducked);
+      for (let m = 0; m < 2; m++) {
+        for (let n = 0; n < 5; n++) { let far = 0; C.set(0, 0, 0); for (const h of hands) { gripped(h); B.copy(wrist3[h.i]).sub(shoulder(h, F)); const l = B.length(), over = l - (h.limb.a + h.limb.b) * 1.06; if (over > 0) { C.addScaledVector(B, over / l * .5); far = max(far, over); } } if (far < .01) break; D.add(C); b.hips.position.addScaledVector(C, w); body(); if (w < 1) break; }
+        let clear = true; for (let n = 0; n < 3; n++) { const k = barred() * w; if (k < .015) break; clear = false; const more = min(k * .9, 2.4 - ducked); if (more <= 0) break; ducked += more; duck(more); } if (clear) break;
+      }
+      pulled.copy(D).multiplyScalar(w);
+    } else { pulled.multiplyScalar(exp(-dt * 16)); ducked *= exp(-dt * 16); b.hips.position.add(pulled); duck(ducked); }
+  }
+  // Отклоняет голову: подбородок вверх, спина прямее, чуть назад и выше
+  function duck(k) { b.neck.rotation.x -= k * .2; b.head.rotation.x -= k * .12; b.spine.rotation.x -= k * .12; b.hips.position.z -= k * .22; b.hips.position.y += k * .12; body(); }
+  // Насколько палка, а у дрезины ещё и балка от неё вперёд, зашла в голову: череп, нос, подбородок на челюсти
+  function barred() {
+    skullBack.copy(skull).invert().multiply(barBack); const beam = Q.kind === 'kachalka', j = now.jaw, cy = 1.6 - 1.9 * cos(j) - 1.8 * sin(j), cz = -.1 + 1.8 * cos(j) - 1.9 * sin(j), a = beam ? Math.asin(clamp((AXLE[0] - Q.bar.y) / AXLE[2], -.9, .9)) : 0; let k = 0;
+    for (let n = 0; n < (beam ? 6 : 1); n++) {
+      A.set(0, Q.bar.y + sin(a) * n * .9, Q.bar.z + cos(a) * n * .9).applyMatrix4(skullBack); const r = n ? .9 : Q.bar.r ?? ROD, u = clamp(((A.y - .1) * (cy - .1) + (A.z + .2) * (cz + .2)) / ((cy - .1) ** 2 + (cz + .2) ** 2));
+      const d = min(hypot(A.y - 2.6, A.z) - 2.6, hypot(A.y - 1.5, A.z - 2.75) - .67, hypot(A.y - mix(.1, cy, u), A.z - mix(-.2, cz, u)) - .62, hypot(A.y - .8, A.z - 2.1) - .6); k = max(k, r + .1 - d);
+    }
+    return k;
+  }
+  // Ступни на настиле в осях тела: он едет. Таз выше, чем достают ноги: сперва пятки, потом и носки отрываются
+  function treads(dt, fat, tall, anew, jumped) {
+    const f = clamp(loft.x, 0, 1.1), e = f * f * (3 - 2 * min(1, f)), tuck = clamp((dunk.now.tuck ?? 0) + (clunk.now.tuck ?? 0));
+    for (const l of feet) {
+      const i = l.i, ox = l.at.x, oy = l.at.y, oz = l.at.z, op = l.pitch, ow = l.yaw; let pitch = now['lp' + i]; l.down = false; l.p = 1; l.yaw = l.s * now['lw' + i];
+      hip3.copy(HOME['leg' + i]).applyMatrix4(b.hips.matrix); hip3.x *= fat; hip3.y *= tall; hip3.z *= fat; const most = (l.limb.a + l.limb.b) * 1.1; l.rest(l.at, l.s * now['lx' + i], now['lz' + i], pitch, l.yaw);
+      for (let n = 0; n < 5; n++) { const over = l.at.distanceTo(hip3) - most; if (over < .01 || pitch >= 1.15) break; pitch = min(1.15, max(pitch, 0) + over * .7 + .03); l.rest(l.at, l.s * now['lx' + i], now['lz' + i], pitch, l.yaw); }
+      l.at.y += (max(0, now['ly' + i] - ANKLE) + tuck * .9) * (1 - e); l.at.z -= tuck * .7 * (1 - e); const d = l.at.distanceTo(hip3); if (d > most) { l.at.lerp(hip3, 1 - most / d); pitch = min(1.35, pitch + (d - most) * .4); }
+      if (e > 0) { const a = b.hips.rotation.x + .4 + .5 * sin(s0time * 15.5 + i * 2.7), n = (l.limb.a + l.limb.b) * (.9 + .1 * cos(s0time * 15.5 + i * 2.7)); loose3.set(hip3.x + l.s * .12, hip3.y - n * cos(a), hip3.z - n * sin(a)); l.at.lerp(loose3, e); pitch = mix(pitch, min(1.75, a + .4), e); } // полощутся за ним
+      l.at.y = max(l.at.y, l.low(pitch)); l.pitch = pitch; l.bend = -max(0, min(pitch, 1.1)) * .9 * (d > most ? soft(.5, 0, d - most) : 1);
+      if (!jumped && anew) l.gap.set(ox, oy, oz).sub(l.at); if (jumped) l.gap.set(0, 0, 0); if (l.gap.lengthSq() > 1e-5) { l.gap.multiplyScalar(exp(-dt * 24)); l.at.add(l.gap); l.at.y = max(l.at.y, l.low(l.pitch)); }
+      if (dt > 0) { const w = [l.at.x * l.s, l.at.y, l.at.z, l.pitch, l.yaw * l.s, l.bend], h = [ox * l.s, oy, oz, op, ow * l.s, l.bend]; ['lx', 'ly', 'lz', 'lp', 'lw', 'lt'].forEach((k, j) => { now[k + i] = w[j]; rate[k + i] = (w[j] - h[j]) / dt; }); }
+    }
+  }
+  // Висит. Тело вдоль нитки, низ тела опаздывает; вперёд летит ногами вперёд, назад подбирает их под себя
+  function dangle(s, dt, t) {
+    P1.set(Z.to.x, Z.to.y, Z.to.z).sub(PIVOT).normalize(); const tx = clamp(atan2(P1.z, P1.y), -1.35, 1.35), tz = -Math.asin(clamp(P1.x, -.95, .95));
+    if (dt > 0) { tiltX.w = tiltZ.w = zs === 'zip' ? 21 : 19; tiltX.step(dt, tx); tiltZ.step(dt, tz); if (s.events.includes('blown')) { tailX.v -= Z.wind.z * 9; tailZ.v += Z.wind.x * 9; } tailX.step(dt, tx); tailZ.step(dt, tz); climbed += ((Z.climb ?? 0) - climbed) * near(dt, 11); const v = clamp((rope0 - Z.rope) / dt, 0, 60) * climbed * rein; if (v > .5) grip = frac(grip + dt * clamp(v / 6, .8, 2.3)); rope0 = Z.rope; } bob = .3 * climbed * rein * cos(TAU * 2 * grip) - (lift.now.low ?? 0) * (zs === 'zip' ? .6 : 1);
+    copy(aim, S[state]); if (state === 'zip') { const a = t * 30; aim.lz0 += .3 * sin(a); aim.lz1 -= .3 * sin(a); aim.ly0 += .15 * cos(a); aim.ly1 -= .15 * cos(a); aim.er += .06 * sin(t * 23); return; }
+    swung.x += (clamp(hypot(s.vx, s.vz) / 60) - swung.x) * near(dt, 15); swung.y += (clamp(s.vz / 48, -1, 1) - swung.y) * near(dt, 15); const fast = swung.x, go = swung.y, pump = mix(.35, 1, clamp((s.push ?? 0) * 1.2 + fast * .5)), calm = soft(.45, .1, fast), climb = climbed * rein; over(aim, S.fore, max(0, go) * pump); over(aim, S.aft, max(0, -go) * pump);
+    const lagX = clamp(tailX.x - tiltX.x, -.7, .7), lagZ = clamp(tailZ.x - tiltZ.x, -.7, .7); aim.hp += lagX * .45; aim.sp += lagX * .25; aim.hr += lagZ * .45; aim.sr += lagZ * .25; aim.lz0 -= lagX * 1.7; aim.lz1 -= lagX * 1.5; aim.lx0 -= lagZ * 1.3; aim.lx1 += lagZ * 1.3;
+    const a = t * 8.5, kick = calm * (1 - climb); aim.lz0 += .42 * kick * sin(a); aim.lz1 -= .42 * kick * sin(a); aim.ly0 += .22 * kick * max(0, cos(a)); aim.ly1 += .22 * kick * max(0, -cos(a)); aim.lz0 += .16 * (1 - kick) * sin(t * 5.3); aim.lz1 += .16 * (1 - kick) * sin(t * 5.3 + 1.4); // дрыгает ногами
+    const down = soft(.55, .9, sin(t * 1.55)) * calm; aim.ep += .34 * down; aim.ew += (side ? 1 : -1) * mix(.42, .75, down); aim.gy -= .4 * down; aim.jaw += .14 * down; aim.er += .05 * sin(t * 2.1); // косится вниз
+    if (climb > .05) over(aim, S.climb, climb * (.25 + .75 * (.5 + .5 * cos(TAU * 2 * grip))));
+    const w = gale3.lerp(Z.wind, near(dt, 26)), gale = clamp(hypot(w.x, w.y, w.z)); if (gale > .02) { aim.hp -= w.z * .4; aim.sp -= w.z * .2; aim.hr += w.x * .4; aim.lz0 += w.z * 2.3; aim.lz1 += w.z * 1.8; aim.ly0 += .7 * gale; aim.ly1 += .5 * gale; aim.lx0 -= w.x * 1.2; aim.lx1 += w.x * 1.2; aim.lid = max(aim.lid, soft(.15, .5, gale)); aim.jaw += .3 * gale; aim.er += .12 * gale * sin(t * 47); }
+  }
+  // Зуб во рту и точки для нитки: кулак, сам зуб, рот. Всё в точках сцены
+  // tied: где нитка держится во рту, lip: где выходит между губами, skin: выталкивает точку нитки из головы и груди, slack: насколько хвост длиннее прямой, чтобы хватило обогнуть щёку
+  const out = { hand: V(), at: V(), mouth: V(), show: false, size: 1.6, fist: null, tied: V(), lip: V(), skin: null, slack: 1.16 }, held2 = V(), rooted = new T.Matrix4(), arc = V();
+  const HEAD0 = V(0, 6.7, -.1), CHEST0 = V(0, 4.4, 0), JAW0 = V(0, 8.3, -.2), LINE = 7.05, THICK = .2, jawed = new T.Matrix4(), fit = [0, 1, 2].map(() => ({ to: new T.Matrix4(), back: new T.Matrix4() })), S1 = V(); const faceMap = shell(ded, ['head', 'jaw', 'brow0', 'brow1', 'lid0', 'lid1', 'nose'], 5.7, 10.5), bodyMap = shell(ded, ['chest', 'spine', 'belly', 'neck', 'hips'], 2.4, 6.3); let lipX = .5;
+  const press = (q, k, map, y = S1.y) => { const r = hypot(S1.x, S1.z), R = map(S1.x, y, S1.z); if (!R || r >= R + THICK) return; if (r < .5) S1.z += .5; const e = (R + THICK) / max(.1, hypot(S1.x, S1.z)); S1.x *= e; S1.z *= e; S1.applyMatrix4(fit[k].to); q.x = S1.x; q.y = S1.y; q.z = S1.z; }, seenFrom = (q, k) => S1.copy(q).applyMatrix4(fit[k].back);
+  // Выше губ голова, ниже челюсть, между ними, когда рот открыт, растянутая щека. В самом рту нитке свободно
+  const skin = q => { if (seenFrom(q, 0).y >= LINE) press(q, 0, faceMap); else if (seenFrom(q, 1).y < LINE) press(q, 1, faceMap); else { seenFrom(q, 0); if (S1.z < 0 || abs(S1.x) > S1.z * .36) press(q, 0, faceMap, LINE); } seenFrom(q, 2); press(q, 2, bodyMap); };
+  // Откуда нитка выходит изо рта: между губами, у того угла, где кулак. Губы открываются вместе с челюстью
+  function thread(end) {
+    b.jaw.updateMatrix();
+    fit[0].to.multiplyMatrices(rooted, skull).multiply(m1.makeTranslation(-HEAD0.x, -HEAD0.y, -HEAD0.z)); fit[1].to.multiplyMatrices(rooted, skull).multiply(b.jaw.matrix).multiply(m1.makeTranslation(-JAW0.x, -JAW0.y, -JAW0.z)); fit[2].to.multiplyMatrices(rooted, chest).multiply(m1.makeTranslation(-CHEST0.x, -CHEST0.y, -CHEST0.z)); for (const f of fit) f.back.copy(f.to).invert();
+    lipX += (clamp(A.copy(end).applyMatrix4(fit[0].back).x * .8, -.74, .74) - lipX) * near(DT, 14); const R = faceMap(lipX, LINE + .15, 2.5), z = sqrt(max(1, R * R - lipX * lipX)) + THICK * .6; out.lip.set(lipX, LINE + .08, z).applyMatrix4(fit[0].to).add(A.set(lipX, LINE - .1, z).applyMatrix4(fit[1].to)).multiplyScalar(.5); out.tied.set(lipX * .45, LINE + .02, z - .42).applyMatrix4(fit[0].to).lerp(A.set(lipX * .45, LINE - .1, z - .42).applyMatrix4(fit[1].to), .35);
+    let long = 0; const all = out.lip.distanceTo(end); P1.copy(end); for (let i = 1; i <= 6; i++) { P2.lerpVectors(end, out.lip, i / 6); if (i < 6) skin(P2); long += P2.distanceTo(P1); P1.copy(P2); } out.slack = clamp(long / max(.01, all) * 1.08, 1.16, 1.9); out.skin = skin;
+  }
+  function show(fat, tall) {
+    const held = zs && !(zs === 'out' || zs === 'in' && Z.time / Z.full > .56), tooth = b.tooth; if (!zs) wag.set(0, 0, 0); if (tooth) { tooth.scale.setScalar(held ? 1e-4 : 1); tooth.position.copy(HOME.tooth).add(wag); tooth.rotation.set(wag.z * .5, 0, wag.x * 2.6); }
+    if (!Z) { ded.userData.tooth = null; origin = 1; return; } const yanked0 = zs === 'aim' && yanked; b.root.updateMatrix(); rooted.multiplyMatrices(ded.matrixWorld, b.root.matrix); const fist = (h, r = FIST) => A.copy(h.show).addScaledVector(h.f, r).applyMatrix4(rooted);
+    // у какой руки начинается нитка
+    const reel = own[1] === 'reel' ? hands[0].held1 && (!hands[1].held1 || hands[0].k < hands[1].k) ? 0 : 1 : zs === 'pull' ? main : 1; origin += clamp(reel - origin, -20 * DT, 20 * DT);
+    if (hanging && hung.x > .3) { out.hand.copy(ROPE); out.hand.y += bob; out.hand.applyMatrix4(rooted); } else { out.hand.copy(fist(hands[1])); if (origin < 1) out.hand.lerp(fist(hands[0]), 1 - origin); } slung += ((own[main] === 'strap' ? 1 : 0) - slung) * near(DT, 21); sling += ((main ? 1 : -1) - sling) * near(DT, 14); out.fist = slung > .5 ? held2.copy(fist(hands[main])) : null; if (slung > .01) out.hand.lerp(A.set(sling * 1.35, 1.72, -.15).applyMatrix4(chest).applyMatrix4(rooted), slung);
+    out.mouth.set(.5, .6, 2.55).applyMatrix4(skull).applyMatrix4(rooted); out.show = false; out.size = 1.6;
+    if (zs === 'out') out.at.set(.56 + wag.x, .4 + wag.y, 2.7 + wag.z).applyMatrix4(skull).applyMatrix4(rooted);
+    else if (zs === 'aim') { // от губ по дуге на круг над головой
+      const e = yanked ? loop.on : 1, h = hands[1]; P1.copy(h.show).addScaledVector(h.f, FIST).addScaledVector(loop.way, loop.len); if (e < 1) { P2.set(.6, .5, 3.0).applyMatrix4(skull); P3.set(2.6, 10.2, 5.6); P1.multiplyScalar(e * e).addScaledVector(P2, (1 - e) ** 2).addScaledVector(P3, 2 * e * (1 - e)); } out.at.copy(P1).applyMatrix4(rooted); out.show = true; out.size = mix(.7, 2.5, soft(0, .3, Z.time));
+    } else if (zs === 'in') { out.show = held; out.size = mix(1.6, .55, soft(.1, .45, Z.time / Z.full)); out.at.copy(fist(hands[1], PINCH * .92)); }
+    else if (zs === 'ouch') { // отскочил от лба и упал в ладонь
+      const x = Z.time, land = .52, h = hands[1]; if (x < .03) arc.set(0, 3.3, 2.75).applyMatrix4(skull); out.at.copy(h.show).addScaledVector(h.f, .75).addScaledVector(h.n, .35); if (x < land) { const k = x / land; P1.copy(out.at); out.at.copy(arc).lerp(P1, k); out.at.y += 13 * k * (1 - k); out.at.z += 3 * k * (1 - k); } out.at.applyMatrix4(rooted); out.show = true; out.size = 1.8;
+    }
+    // зуб переходит из рук нитке и обратно: место не прыгает
+    if (out.show) { if (deft0 && !yanked0) gapT.copy(wasT).sub(out.at); else if (deft0) gapT.set(0, 0, 0); gapT.multiplyScalar(exp(-DT * (zs === 'aim' ? 13 : 20))); if (gapT.lengthSq() < 4) out.at.add(gapT); wasT.copy(out.at); } else if (Z.to && zs !== 'out') wasT.copy(Z.to).applyMatrix4(frame); else wasT.copy(out.at);
+    thread(out.fist ?? out.hand); ded.userData.tooth = out;
+  }
   const UNIT = V(1, 1, 1);
-  return Object.defineProperty(Object.assign(step, { feet, hands, now }), 'state', { get: () => state });
+  return Object.defineProperty(Object.assign(step, { feet, hands, now, seat: true }), 'state', { get: () => state });
 }

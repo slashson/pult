@@ -1,8 +1,9 @@
 <!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/sdk/pult.css"><style>canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; }</style>
 <canvas id="view"></canvas><canvas id="words"></canvas>
+<script>window.bakeNow = true;</script>
 <script type="module">
 // Место игры без «Пульта»: деда ставят куда надо, он делает что велели, и сразу снимок. Зовёт look.mjs
-import { stepAll, makeHero } from '../public/sim.js'; import { makeLevel } from '../public/level.js'; import { Eye } from '../public/eye.js'; import { makeView } from '../public/view.js'; import { makeBot } from '../public/bot.js';
+import { stepAll, makeHero } from '../public/sim.js'; import { makeLevel } from '../public/level.js'; import { Eye } from '../public/eye.js'; import { makeView } from '../public/view.js'; import { makeBot } from '../public/bot.js'; import { seen } from '../public/fate.js';
 const DT = 1 / 60, $ = id => document.getElementById(id); let make = null, think = null; try { ({ makeThings: make } = await import('../public/things.js')); } catch (e) { if (!/fetch|import/.test(e.message)) throw e; }
 const level = makeLevel(); if (make) level.things = await make(level); const eye = new Eye(level), draw = makeView($('view'), $('words'), level, { shadows: !/noshadow/.test(location.search) });
 await document.fonts.load('800 30px Unbounded'); await document.fonts.load('700 30px "Golos Text"');
@@ -13,7 +14,7 @@ window.play = ({ poke = null, at = null, bot = null, yaw = 0, pitch = null, rese
   if (poke) { const t = level.things.list.filter(t => t.look === poke[0])[poke[1]], p = t.body.translation(); t.body.applyImpulseAtPoint({ x: poke[2][0], y: poke[2][1], z: poke[2][2] }, { x: p.x, y: p.y + t.size[1] * .4, z: p.z }, true); }
   const frame = (dt, events) => draw(heroes.map((hero, i) => ({ hero, color: ['#ff9d3c', '#a9adb8'][i], label: ['Вова', 'Бот'][i], bot: !!i, events: events[i] ?? [] })), eye, dt);
   for (const { stick = [0, 0], low = false, ask = null, secs = 0, turn = 0, shot = true, quiet = false, alive = false } of steps) {
-    if (ask) heroes[0].asked.push(ask); for (let t = 0; t < secs - 1e-6; t += DT) { if (turn) eye.turn(turn * DT, 0); const [x, z] = eye.steer(heroes[0], way, { x: stick[0], z: stick[1] }); stepAll(level, heroes, [{ x, z, low }, alive ? (think ??= makeBot(level))(heroes[1], heroes[0], DT) : { x: 0, z: 0 }], DT); eye.step([heroes[0]], DT); level.things?.frame(heroes, DT); const last = t + DT > secs - .3; if (last && !quiet) frame(DT, heroes.map(h => h.news.splice(0))); else for (const h of heroes) h.news.length = 0; }
+    if (ask) heroes[0].asked.push(ask); for (let t = 0; t < secs - 1e-6; t += DT) { if (turn) eye.turn(turn * DT, 0); const [x, z] = eye.steer(heroes[0], way, { x: stick[0], z: stick[1] }); stepAll(level, heroes, [{ x, z, low }, alive ? (think ??= makeBot(level))(heroes[1], heroes[0], DT) : { x: 0, z: 0 }], DT); eye.step([seen(heroes[0])], DT); level.things?.frame(heroes, DT); const last = t + DT > secs - .3; if (last && !quiet) frame(DT, heroes.map(h => h.news.splice(0))); else for (const h of heroes) h.news.length = 0; }
     if (!shot) continue; frame(DT, []); const c = document.createElement('canvas'); c.width = $('view').width; c.height = $('view').height; const q = c.getContext('2d'); q.drawImage($('view'), 0, 0, c.width, c.height); q.drawImage($('words'), 0, 0, c.width, c.height); out.push(c.toDataURL('image/jpeg', .9));
   } window.state = JSON.stringify({ hero: ['x', 'y', 'z', 'vx', 'vz', 'ground', 'low'].map(k => heroes[0][k]), arm: eye.arm, pitch: eye.pitch, yaw: eye.yaw }); return out;
 };

@@ -166,7 +166,17 @@ const EAR = {
   lobe: [[0, -.17], [.12, -.16], [.22, -.09], [.3, .0], [.38, .045], [.46, .05], [.56, .055], [.66, .07], [.76, .08], [.86, .07], [.95, .035], [1.0, -.03], [.96, -.1], [.82, -.14], [.62, -.17], [.45, -.26], [.42, -.42], [.34, -.95]],
   front: [[0, -.17], [.2, -.16], [.4, -.12], [.55, -.04], [.7, .05], [.85, .09], [1.0, .09], [1.15, .05], [1.28, -.02], [1.36, -.1], [1.4, -.18], [1.4, -.24], [1.35, -.3], [1.3, -.34], [1.2, -.38], [1.1, -.42], [1.0, -.46], [.8, -.95]],
 };
-function makeFace({ clay, wet, joints, hang, only, fine, rnd, pour, touch, byFace, skin }) {
+/* За чем идёт кожа лица. Щель рта делит её пополам: верх на голове, низ на челюсти. К углам рта разница сходит на нет, поэтому открытый рот овальный, без рваных краёв */
+const HALF = .56, smile = x => -1.56 - .1 * (x / .55) ** 2, yawn = x => abs(x) < HALF ? sqrt(1 - (abs(x) / HALF) ** 2.4) : 0; // полширины рта, линия губ и насколько рот раскрывается в этом месте
+const cheek = line([[.23, -1.664], [.6, -1.5], [1.1, -1.08], [1.5, -.62]]), stretch = line([[.23, .4], [.6, .52], [1.1, .62]]); // за углами рта линия уходит к уху, и полоса, где щека тянется, всё шире
+const jawOf = (x, y, z, low) => { const X = abs(x), az = atan2(X, max(z, .01)), b = stretch(az), s = soft(b, -b, y - (X < HALF ? smile(x) : cheek(az))), g = yawn(x); return (low ? 1 - (1 - s) * (1 - g) : s * (1 - g)) * soft(-.5, 1, z); };
+const beardOf = (y, z) => soft(-1.5, -2.7, y) * soft(.2, 1.6, z), noseOf = (x, y, z) => z < 1.6 || y > .6 || y < -1.5 ? 0 : soft(.30, .02, nose(x, y, z)) * soft(.55, -.25, y);
+const whose = (p, low, snout = 'nose') => { const y = p.y - HY, k = beardOf(y, p.z), j = (1 - k) * jawOf(p.x, y, p.z, low), s = noseOf(p.x, y, p.z); return ['head', max(0, 1 - k - j - s), 'beard', k, 'jaw', j, snout, s]; };
+
+// Горло: шея и горловина рубашки спрятаны под бородой, но в открытый рот они лезут. Доля челюсти с плюсом, столько же головы с минусом: пока рот закрыт, это ничего не меняет ни в одной позе, открылся, и горло отходит вместе с челюстью
+const throat = p => .9 * soft(5.95, 6.25, p.y) * soft(.3, .75, p.z) * soft(1.15, .75, abs(p.x));
+
+function makeFace({ clay, wet, joints, hang, only, fine, rnd, pour, touch, skin }) {
   const lift = new T.Matrix4().makeTranslation(0, HY, 0), P = V(), S = V(), S2 = V(), core = V(...HEART), under = [], more = (a, b) => round(a + b * fine), far = fine < .5, { r } = EYE;
   both(s => {
     const i = s > 0 ? 1 : 0, c = V(s * EYE.x, EYE.y + HY, EYE.z); joints['eye' + i] = ['head', c.clone()]; joints['lid' + i] = ['head', c.clone()];
@@ -179,7 +189,7 @@ function makeFace({ clay, wet, joints, hang, only, fine, rnd, pour, touch, byFac
     const nu = far ? 14 : more(18, 26), edges = over => [[1.0, 6], [1.012, 1], [over - .02, 0], [over + .005, 2.2], [over + .018, 6]], lid = (edge, d, slant, rows, tint, seat) => { const last = rows.length - 1;
       const place = (u, v) => { const j = round(v * last), f = d * mix(1.5, -1.5, u), [k, th] = rows[j], bow = cos(f) ** .55, a = (edge + slant * s * sin(f) + d * th) * PI / 180, fold = j > 4 ? .012 * bell((th - 17) / 3) + .009 * bell((th - 25) / 3) : 0, q = r * (1 + (k - 1 - fold) * bow), x = sin(f) * q; return V(x, cos(f) * sin(a) * q, cos(f) * cos(a) * q); };
       if (seat) under.push([clay.p.length / 3 + 5 * (nu + 1), clay.p.length / 3 + (last + 1) * (nu + 1)]);
-      clay.add(net(nu, last, place), (p, k) => { const j = floor(k / (nu + 1)); if (j < 3) return blend(TONE.blush, '#7d2f28', .25); const own = blend(tint, TONE.blush, j < 5 ? (seat ? .2 : .3) : 0); return seat ? blend(own, skin(p.x, p.y - HY, p.z, 0), soft(4.5, 4 + .75 * (last - 4), j)) : blend(own, TONE.skin, soft(8, 60, rows[j][1]) * .8); }, at(c.x, c.y, c.z), (p, k) => [KIND.skin, -.25 * (seat ? soft(last - 1, 5, floor(k / (nu + 1))) : 1)]); };
+      let j = 0; clay.add(net(nu, last, place), (p, k) => { j = floor(k / (nu + 1)); if (j < 3) return blend(TONE.blush, '#7d2f28', .25); const own = blend(tint, TONE.blush, j < 5 ? (seat ? .2 : .3) : 0); return seat ? blend(own, skin(p.x, p.y - HY, p.z, 0), soft(4.5, 4 + .75 * (last - 4), j)) : blend(own, TONE.skin, soft(8, 60, rows[j][1]) * .8); }, at(c.x, c.y, c.z), () => [KIND.skin, -.25 * (seat ? soft(last - 1, 5, j) : 1)]); };
     const R = far ? 4 : more(8, 10); hang(only('lid' + i)); lid(10, 1, -4, [...edges(1.13), ...Array.from({ length: R }, (_, j) => [1.15 + .07 * (j + 1) / R, mix(6, 94, (j + 1) / R)]), ...(far ? [128, 160] : [106, 118, 130, 145, 160]).map(t => [1.22, t])], blend(TONE.skin, TONE.deep, .3));
     hang(only('head')); const Q = far ? 4 : more(6, 8); lid(-25, -1, 2, [...edges(1.08), ...Array.from({ length: Q }, (_, j) => { const t = (j + 1) / Q; return [1.10 + .05 * soft(.5, 1, t), mix(6, 42, t)]; })], blend(TONE.skin, TONE.blush, .14), true);
     // Бровь: тёмная основа и пучки поверх неё
@@ -190,8 +200,9 @@ function makeFace({ clay, wet, joints, hang, only, fine, rnd, pour, touch, byFac
   });
 
   /* рот: щель под усами и нижняя губа */
-  hang(byFace); const smile = x => -1.56 - .1 * (x / .55) ** 2, xs = [-1, -.6, -.2, .2, .6, 1], taper = t => sin(PI * clamp(.03 + .94 * t)) ** .7;
-  clay.add(hose(xs.map(t => face(t * .52, smile(t * .52), .015)), t => [.05 * taper(t), .035 * taper(t)], { seg: more(8, 14), sides: 6, up: slope }), '#3a1210', lift, p => [KIND.skin, -.3]);
+  const lip = p => { const k = beardOf(p.y - HY, p.z), j = (1 - k) * jawOf(p.x, smile(p.x) - .02, p.z, true); return ['head', 1 - k - j, 'beard', k, 'jaw', j]; }, slit = p => { const q = lip(p), d = (p.y - HY - smile(p.x) + .085) / .9; q[5] += d; q[1] -= d; return q; }; hang(slit); const xs = [-1, -.6, -.2, .2, .6, 1], taper = t => sin(PI * clamp(.03 + .94 * t)) ** .7;
+  clay.add(hose(xs.map(t => face(t * .52, smile(t * .52), .015)), t => [.05 * taper(t), .035 * taper(t)], { seg: more(8, 14), sides: 6, up: slope }), '#3a1210', lift, p => [KIND.skin, -.3]); // верхний край щели едет чуть дальше нижнего: рот открывается, и она сплющивается за губой
+  hang(lip);
   clay.add(hose(xs.map(t => face(t * .47, smile(t * .47) - .115, .01)), t => [.095 * taper(t), .085 * taper(t)], { seg: more(10, 18), sides: more(8, 8), up: slope }), p => blend(blend('#b9695a', '#8f4438', .5 + .5 * noise(p.x * 16, p.y * 3, 1)), TONE.skin, soft(-1.68, -1.78, p.y)), lift, p => [KIND.skin, -.35]);
 
   /* уши */
@@ -202,6 +213,36 @@ function makeFace({ clay, wet, joints, hang, only, fine, rnd, pour, touch, byFac
       v => { const p = v.clone().applyMatrix4(back), d = hypot(p.x, p.y); return blend(blend(blend(TONE.skin, TONE.blush, .30 + .25 * soft(.5, .95, d)), TONE.deep, .75 * soft(.4, .1, d) * soft(.02, -.1, p.z)), TONE.deep, .3 * soft(-.02, -.2, p.z)); }, null, KIND.skin);
   });
   return under; // нижние веки: кожа под глазом, тень на неё ложится как на лицо
+}
+
+// Рот изнутри. Лепится последним, после теней: с закрытым ртом дед остаётся прежним.
+// Сетку головы режем по линии губ прямо по её рёбрам, и каждая точка разреза становится двумя: одна за головой, другая за челюстью. От краёв внутрь идёт мешок: губы, нёбо, дно, горло
+function openMouth({ clay, wet, hang, only, fine, tris }) {
+  if (!clay.bind) return; const { p, n, c, k, ix } = clay, far = fine < .5, side = i => p[i * 3 + 1] - HY - smile(p[i * 3]), near = i => p[i * 3 + 2] > 1.6 && abs(p[i * 3]) < 1 && abs(side(i)) < .5, name = (a, b) => min(a, b) + '_' + max(a, b), edges = new Map(), cut = [];
+  for (let t = 0; t < tris; t += 3) { const q = [ix[t], ix[t + 1], ix[t + 2]]; if (!q.every(near)) continue; let any = false; for (let e = 0; e < 3; e++) { const a = q[e], b = q[(e + 1) % 3], A = side(a), B = side(b); if (A >= 0 === B >= 0) continue; any = true; const f = clamp(A / (A - B), .02, .98); if (!edges.has(name(a, b))) edges.set(name(a, b), { a, b, f, x: mix(p[a * 3], p[b * 3], f) }); } if (any) cut.push(t); }
+  const row = [...edges.values()].sort((a, b) => a.x - b.x), from = row.length - 1 - row.slice().reverse().findIndex(e => e.x <= -HALF), rim = row.slice(from, row.findIndex(e => e.x >= HALF) + 1), v = V(); // за углами рта обе половины едут одинаково, там разрез и кончается
+  const add = (e, low) => { for (const [A, m] of [[p, 3], [n, 3], [c, 3], [k, 2]]) for (let i = 0; i < m; i++) A.push(mix(A[e.a * m + i], A[e.b * m + i], e.f)); const i = p.length / 3 - 1; v.fromArray(p, i * 3); clay.hang(v, q => whose(q, low)); return i; }; for (const e of rim) { e.up = add(e, false); e.low = add(e, true); const o = ink('#a04a40'), t = soft(.4, .26, abs(e.x)); ['r', 'g', 'b'].forEach((a, i) => c[e.low * 3 + i] = mix(c[e.low * 3 + i], o[a], t)); } // край нижней губы красный, пока рот закрыт, он под щелью
+  for (const t of cut) { const q = [ix[t], ix[t + 1], ix[t + 2]], g = q.map((a, e) => { const o = edges.get(name(a, q[(e + 1) % 3])); return o?.up ? o : null; }), many = g.filter(Boolean).length; if (!many) continue; const own = (o, i) => side(i) >= 0 ? o.up : o.low, put = (...l) => l.forEach((i, j) => j < 3 ? ix[t + j] = i : ix.push(i));
+    const e = many === 1 ? g.findIndex(Boolean) : g.findIndex(o => !o), a = q[e], b = q[(e + 1) % 3], d = q[(e + 2) % 3]; if (many === 1) { put(a, g[e].up, d, g[e].up, b, d); continue; } // конец разреза
+    const m = g[(e + 1) % 3], h = g[(e + 2) % 3]; put(own(m, d), d, own(h, d), a, b, own(m, a), a, own(m, a), own(h, a)); } // d по одну сторону губ, a и b по другую
+
+  /* мешок: колонки вдоль края, поверху слева направо и понизу обратно, ряды внутрь */
+  const loop = [...rim.map(e => [e, 1]), ...rim.slice().reverse().map(e => [e, -1])], wide = max(-rim[0].x, rim.at(-1).x), depth = far ? [0, .08, .2, .34, .34, .5, .68, .84, .95, 1] : [0, 1, 2, 3, 4, 5, 6, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map(i => i / 20), dry = depth.findIndex((t, i) => t === depth[i - 1]), D = [0, .08, .2, .34, .5, .68, .84, .95, 1], curve = l => line(D.map((t, i) => [t, l[i]]));
+  const inward = curve([0, .04, .10, .18, .33, .57, .80, .95, 1]), roof = curve([0, .035, .13, .25, .35, .39, .31, .15, 0]), floorY = curve([0, .045, .16, .29, .40, .45, .36, .17, 0]), swell = curve([1, 1, 1.03, 1.1, 1.2, 1.22, 1.05, .6, 0]), N = loop.length, pos = [], idx = [], share = [], tint = [];
+  for (const t of depth) for (const [e, s] of loop) { const i = s > 0 ? e.up : e.low, x = p[i * 3], y = p[i * 3 + 1] - HY, z = p[i * 3 + 2], high = sqrt(max(0, 1 - (x / wide) ** 2)); pos.push(x * swell(t), mix(y, -1.6, t) + HY + s * high * (s > 0 ? roof(t) : floorY(t)), mix(z, .76, inward(t)));
+    const j = mix(jawOf(x, y, z, s < 0), .5, soft(.6, 1, t)); share.push(t ? ['head', 1 - j, 'jaw', j] : whose(v.fromArray(p, i * 3), s < 0)); tint.push(t); }
+  for (let j = 1; j < depth.length; j++) for (let i = 0; i < N; i++) { const a = (j - 1) * N + i, b = (j - 1) * N + (i + 1) % N, d = a + N, e = b + N; idx.push(a, d, b, b, d, e); }
+  const bag = new T.BufferGeometry(); bag.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); bag.setIndex(idx); let hung = 0, last = 0; hang(() => share[hung++]); const red = [[0, '#a8564b'], [.14, '#94433c'], [.34, '#6e2a26'], [.6, '#3a1211'], [.85, '#160606'], [1, '#0c0303']];
+  clay.add(sleek(bag), (_, i) => { last = i; const t = tint[i], q = max(1, red.findIndex(r => r[0] >= t)); return blend(red[q - 1][1], red[q][1], (t - red[q - 1][0]) / (red[q][0] - red[q - 1][0])); }, null, () => last < dry * N ? [KIND.skin, -.5] : [KIND.plain, 0]); // губы изнутри влажные, глубже без блеска, иначе горло светится
+
+  // Верхняя губа изнутри: пока рот закрыт, она спрятана за щелью
+  hang(p => whose(V(p.x, HY + smile(p.x) + .01, p.z), false)); { const xs = [-1, -.6, -.2, .2, .6, 1], thin = t => sin(PI * clamp(.03 + .94 * t)) ** .6; clay.add(hose(xs.map(t => face(t * .54, smile(t * .54) - .005, -.062)), t => [.06 * thin(t), .055 * thin(t)], { seg: far ? 10 : 24, sides: far ? 6 : 10, up: slope }), '#a9574b', at(0, HY, 0), () => [KIND.skin, -.4]); }
+  /* зубы и язык. Верхние зубы чуть впереди нижних, одного внизу уже нет */
+  const tooth = (x, y, z, w, h, color, turn) => { const g = new T.SphereGeometry(1, far ? 8 : 16, far ? 6 : 12), q = g.attributes.position, f = a => sign(a) * abs(a) ** .5; for (let i = 0; i < q.count; i++) q.setXYZ(i, f(q.getX(i)) * w * (1 - .1 * q.getY(i) * sign(h)), f(q.getY(i)) * abs(h), q.getZ(i) * .07); g.computeVertexNormals(); wet.add(g, r => blend(color, '#8a6a3c', .5 * soft(.1, 1, (r.y - HY - y) / h)), at(x, HY + y, z, 0, turn, 0)); }; // h с плюсом: корень сверху
+  hang(only('head')); both(s => [[.079, .078, 0], [.222, .066, .015], [.355, .070, 0], [.482, .062, .03]].forEach(([x, w, up], i) => tooth(s * x, -1.54 + up, 2.26 - .62 * x * x, w, .19, ['#efe4c8', '#eadcbb', '#dfcda3', '#d8c598'][i], s * x * 1.2)));
+  hang(only('jaw')); both(s => [[.060, .057, 0], [.182, .060, .012], [.305, .062, -.006], [.422, .058, .02]].forEach(([x, w, up], i) => { if (s < 0 && i === 1) return; tooth(s * x, -1.78 - up, 2.12 - .62 * x * x, w, -.15, ['#ece0c2', '#e6d8b5', '#dfcfa8', '#d8c69b'][i], s * x * 1.2 + .06 * (i % 2)); }));
+  { const g = new T.SphereGeometry(1, far ? 14 : 30, far ? 9 : 20), q = g.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i); q.setXYZ(i, x * .37 * (1 - .12 * z), y * .14 - .045 * bell(x / .16) * soft(0, .6, y) + .05 * z * z, z * .52); } g.computeVertexNormals(); clay.add(g, r => blend(blend('#c8685f', '#8a3a38', soft(1.75, 1.05, r.z)), '#6a2624', .7 * soft(-1.8, -1.95, r.y - HY)), at(0, HY - 1.85, 1.5), () => [KIND.skin, -.9]); }
+  hang(only('head')); clay.add(orb(.075, .19, .07, far ? 8 : 16), r => blend('#a0443c', '#1c0807', soft(-1.46, -1.22, r.y - HY)), at(0, HY - 1.36, 1.16), () => [KIND.skin, -.8]); // язычок
 }
 
 /* ---------- рубашка ---------- */
@@ -234,8 +275,9 @@ function makeShirt({ clay, wet, hang, joints, fine, rnd, pour }) {
   const near = fine > .5; // издалека строчек не видно, в игре их не лепим
   const more = (a, b) => round(a + b * fine), CL = KIND.cloth, shade = (c, k = 1) => p => blend(c, '#0c0a14', k * (.10 * soft(3.3, 2.8, p.y)));
   const body = p => { const a = soft(2.8, 3.8, p.y), b = soft(3.7, 5, p.y), g = .8 * soft(.2, 1.3, p.z) * hill(p.y, 0, 3.8, 0, .82, 1) * soft(2.75, 3.4, p.y), m = armShare(p), k = (1 - g) * (1 - m); return m > .01 ? ['chest', k * b, 'spine', k * (1 - b), p.x < 0 ? 'arm0' : 'arm1', m] : ['hips', (1 - a) * k, 'spine', a * (1 - b) * k, 'chest', a * b * k, 'belly', g]; };
-  hang(body); const nu = near ? more(44, 130) : 56, nv = near ? more(26, 84) : 34, lay = (a, y) => tuck(torso(a, y, cloth(a, y)));
+  hang(p => { const q = body(p), j = throat(p); if (j) q.splice(0, 4, 'jaw', j, 'head', -j); return q; }); /* так высоко таза и поясницы в весах нет, их места свободны */ const nu = near ? more(44, 130) : 56, nv = near ? more(26, 84) : 34, lay = (a, y) => { const p = tuck(torso(a, y, cloth(a, y))), k = 1 - .3 * soft(5.92, 6.2, y) * soft(.45, .05, cos(a)); p.x *= k; p.z *= k; return p; }; // сзади и с боков горловина прячется внутрь шеи, иначе она чернеет над воротником
   { const deep = []; clay.add(net(nu, nv, (u, v) => { const a = u * 2 * PI - PI, y = mix(6.5, 2.5, v); deep.push(crumpled(a, y)); return lay(a, y); }), (p, i) => blend(shade(SHIRT)(p), '#0c0a14', .32 * soft(.01, -.035, deep[i])), null, CL); }
+  hang(body);
 
   // Полоса ткани на рубашке: path(t) = [поворот, высота]
   const strip = (path, w, color, o, n = 16, h = .03, sides = 6) => clay.add(hose(Array.from({ length: n + 1 }, (_, i) => { const [a, y] = path(i / n); return tuck(torso(a, y, cloth(a, y) + o)); }), () => [w, h], { seg: near ? more(n, n) : round(n * .6), sides: near ? sides : 4, up: p => V(p.x, 0, p.z), flat: .5 }), color, null, CL);
@@ -303,18 +345,24 @@ function makeArms({ clay, wet, hang, joints, palms, fine, rnd, stitch, note }) {
   });
 }
 
-function makeCollar({ clay, hang, fine, stitch, body }) {
+function makeCollar({ clay, hang, fine, stitch, body, note }) {
   const more = (a, b) => round(a + b * fine), CL = KIND.cloth, mirror = list => [...list.slice(1).reverse().map(([x, y, z]) => V(-x, y, z)), ...list.map(([x, y, z]) => V(x, y, z))];
-  const byNeck = p => { const a = .55 * soft(5.9, 6.6, p.y); return a > 0 ? ['chest', 1 - a, 'neck', a] : body(p); }; // концы лежат на груди и идут за ней
-  // Шея: видно её только сзади и сбоку, между складкой затылка и воротником
-  hang(p => { const a = soft(5.9, 6.6, p.y), b = soft(6.4, 7.1, p.y); return ['chest', 1 - a, 'neck', a * (1 - b), 'head', a * b]; });
-  clay.add(net(more(18, 30), more(6, 8), (u, v) => { const a = u * 2 * PI - PI, y = mix(6.8, 5.5, v), k = 1 + .02 * noise(sin(a) * 2, y * 4, cos(a) * 2); return V(sin(a) * 1.3 * k, y, (cos(a) > 0 ? .95 : 1.36) * cos(a) * k - .08); }), p => blend(blend(TONE.skin, TONE.blush, .22), TONE.deep, .35), null, KIND.skin);
+  const byNeck = p => { const a = .55 * soft(5.9, 6.6, p.y), m = armShare(p) * (1 - a); return a > 0 ? ['chest', 1 - a - m, 'neck', a, p.x < 0 ? 'arm0' : 'arm1', m] : body(p); }; // концы лежат на груди и идут за ней, а у плеч воротник идёт за рукой ровно так же, как рубашка под ним
+  // Шея: видно её только сзади и сбоку, между складкой затылка и воротником. Спереди под бородой это горло (throat)
+  hang(p => { const a = soft(5.9, 6.6, p.y), b = soft(6.4, 7.1, p.y), j = throat(p); return ['chest', 1 - a, 'neck', a * (1 - b), 'head', a * b - j, 'jaw', j]; });
+  // Книзу чуть шире и под воротником сразу внутрь рубашки. Сзади две складки кожи
+  const ROWS = [6.8, 6.7, 6.63, 6.57, 6.5, 6.43, 6.37, 6.31, 6.22, 6.13, 6.04, 5.95, 5.86, 5.7, 5.5], rear = c => soft(.35, -.25, c), crease = (y, x) => bell((y - 6.60 + .05 * x * x) / .035) + .8 * bell((y - 6.36 + .04 * x * x) / .035), stem = line([[5.5, .78], [5.86, .86], [5.95, .97], [6.04, 1.045], [6.13, 1.05], [6.31, 1.02], [6.6, 1], [6.8, .98]]);
+  const neck = (a, y) => { const x = sin(a), c = cos(a), r = rear(c), k = (1 + .02 * noise(x * 2, y * 4, c * 2)) * (1 + r * (stem(y) - 1)) - .028 * r * crease(y, x); return V(x * 1.3 * k, y, (c > 0 ? .95 : 1.36) * c * k - .08); };
+  let from = note(); clay.add(net(more(18, 30), ROWS.length - 1, (u, v, _, j) => neck(u * 2 * PI - PI, ROWS[j])), p => blend(blend(TONE.skin, TONE.blush, .22), TONE.deep, mix(.35, .08 + .3 * clamp(crease(p.y, p.x / 1.3)) + .2 * soft(6.25, 5.95, p.y) + .34 * soft(6.5, 6.78, p.y), soft(.92, .6, p.z + .08))), null, KIND.skin); note(from, 1, .5); // голова наклоняется и открывает шею: тень на ней вполсилы
   // Воротник: сгиб сверху, край лежит на плечах и груди, концы спереди острые
   const F = new T.CatmullRomCurve3(mirror([[0, 6.24, -1.70], [.95, 6.27, -1.40], [1.52, 6.32, -.35], [1.44, 6.2, .42], [1.08, 6.0, .98], [.6, 5.80, 1.30], [.25, 5.66, 1.42]])), D = new T.CatmullRomCurve3(mirror([[0, 5.80, -1.72], [1.05, 5.84, -1.45], [1.86, 5.84, -.3], [1.78, 5.62, .68], [1.44, 5.34, 1.30], [1.08, 5.04, 1.62], [.92, 4.86, 1.74]]));
   const lay = (p, gap) => { for (let i = 0; i < 6; i++) { const e = .03, d = bodyD(p.x, p.y, p.z); if (d > gap) break; const g = V(bodyD(p.x + e, p.y, p.z) - bodyD(p.x - e, p.y, p.z), bodyD(p.x, p.y + e, p.z) - bodyD(p.x, p.y - e, p.z), bodyD(p.x, p.y, p.z + e) - bodyD(p.x, p.y, p.z - e)); const l = g.length() || 1; p.addScaledVector(g, (gap - d) / l * .9 / 1); } return p; }; // край не тонет в рубашке
-  const nu = more(30, 70), outer = (t, v) => { const a = F.getPoint(t), b = D.getPoint(t), c = a.clone().lerp(b, v), out = V(c.x, 0, c.z).normalize(); c.addScaledVector(out, .07 * sin(v * PI)); c.y += .03 * sin(v * PI); return lay(c, .048 + .010 * noise(t * 9, v * 2, 5)); };
-  const rows = [[0, -.52], [0, -.3], [0, -.05], [0, .02], [.08, 1], [.3, 1], [.52, 1], [.74, 1], [.92, 1], [.985, 1], [1.0, .6], [.985, .15], [.8, .1], [.4, .1]];
-  hang(byNeck); clay.add(flip(net(nu, rows.length - 1, (u, _, i, j) => { const t = u, [v, o] = rows[j], a = F.getPoint(t), inn = V(a.x, 0, a.z).normalize(); if (j < 4) return a.addScaledVector(inn, -.075 + .02 * (j === 3)).add(V(0, o, 0)); const p = outer(t, v), n = V(p.x, .5 * hypot(p.x, p.z), p.z).normalize(); return p.addScaledVector(n, .05 * (o - .5)); })), (p, k) => { const j = floor(k / (nu + 1)); return blend(blend(SHIRT, '#ffffff', .05), '#0c0a14', j < 2 ? .5 : j >= 11 ? .6 : 0); }, null, CL);
+  const sink = (p, d1, k = 1) => { for (let i = 0; i < 5; i++) { const e = .03, d = bodyD(p.x, p.y, p.z) - d1; if (d <= 0) break; const g = V(bodyD(p.x + e, p.y, p.z) - bodyD(p.x - e, p.y, p.z), bodyD(p.x, p.y + e, p.z) - bodyD(p.x, p.y - e, p.z), bodyD(p.x, p.y, p.z + e) - bodyD(p.x, p.y, p.z - e)); p.addScaledVector(g, -d * k / (g.length() || 1)); if (k < 1) break; } return p; }; // к рубашке: не дальше d1 от неё, k: насколько
+  const nu = more(30, 70), outer = (t, v) => { const a = F.getPoint(t), b = D.getPoint(t), c = a.clone().lerp(b, v), out = V(c.x, 0, c.z).normalize(); c.addScaledVector(out, .07 * sin(v * PI)); c.y += .03 * sin(v * PI); return sink(lay(c, .048 + .010 * noise(t * 9, v * 2, 5)), .075, .92 * soft(.15, 1, v)); }; // край лежит на рубашке
+  const rows = [[0, -.52], [0, -.3], [0, -.05], [0, .02], [.08, 1], [.3, 1], [.52, 1], [.74, 1], [.92, 1], [.985, 1], [1.0, .6], [.985, .15], [.95, 0], [.9, 0]];
+  // Изнутри сзади и с боков воротник сходится к шее (seat), а снизу край садится в рубашку (sink): щелей нет ни сверху, ни снизу
+  const seat = (p, y, k) => { const q = neck(atan2(p.x / 1.3, (p.z + .08) / (p.z > -.08 ? .95 : 1.36)), y); return p.lerp(q, k); };
+  hang(byNeck); clay.add(flip(net(nu, rows.length - 1, (u, _, i, j) => { const t = u, [v, o] = rows[j], a = F.getPoint(t), inn = V(a.x, 0, a.z).normalize(); if (j < 4) { const side = soft(.6, .1, a.z), low = [6.0, 6.03][j]; a.addScaledVector(inn, -.075 + .02 * (j === 3)).add(V(0, mix(o, [-.3, -.2, -.07, .02][j], side), 0)); return j < 2 ? seat(a, low, side * [1.06, .55][j]) : a; } if (j > 11) return sink(outer(t, v), [-.02, -.08][j - 12]); const p = outer(t, v), n = V(p.x, .5 * hypot(p.x, p.z), p.z).normalize(); return p.addScaledVector(n, .05 * (o - .5)); })), (p, k) => { const j = floor(k / (nu + 1)); return blend(blend(SHIRT, '#ffffff', .05), '#0c0a14', j < 2 ? .5 : j >= 11 ? .5 : 0); }, null, CL);
   stitch(t => { const p = outer(mix(.012, .988, t), .87); return p.addScaledVector(V(p.x, .5 * hypot(p.x, p.z), p.z).normalize(), .03); }, 74, THREAD, .034);
 }
 
@@ -430,7 +478,7 @@ function makeBoots({ clay, wet, hang, fine, rnd, near = fine > .5 }) {
     // Подошва: каблук, подмётка, рант со строчкой
     const prof = near ? [[0, -.30, 1], [0, -.05, 1], [.012, -.012, 1], [.03, 0, 1], [.105, .002, 0], [.118, -.018, 0], [.128, -.018, 0], [.135, .018, 0], [.142, .034, 0], [.185, .036, 0], [.196, .026, 0], [.196, -.03, 0], [.20, -.12, 0]] : [[0, -.30, 1], [.0, -.01, 1], [.12, 0, 0], [.14, .034, 0], [.19, .032, 0], [.20, -.1, 0]];
     clay.add(side(net(nu, prof.length - 1, (u, v, k, j) => { const [p, n] = edge[k], [y, o, low] = prof[j]; return V(p.x + n.x * o, y + lift(p.z) + low * arch(p.z), p.z + n.z * o); })), (p, k) => { const j = floor(k / (nu + 1)), welt = near ? j >= 7 : j >= 3; return welt ? blend('#6b4a2c', BDARK, near && (j === 7 || j >= 11) ? .7 : .1) : blend('#1b1512', '#000000', j < 2 ? .5 : 0); }, m, p => { const j = own(p).y; return [KIND.leather, j > .13 ? .25 : .7]; });
-    clay.add(side(net(nu, 1, (u, v, k) => { const p = edge[k][0], n = edge[k][1]; return v ? V(p.x - n.x * .29, lift(p.z) + arch(p.z), p.z - n.z * .29) : V(0, .0 + arch(p.z * .6), p.z * .6); })), '#0c0908', m, [KIND.plain, 0]);
+    clay.add(side(net(nu, 1, (u, v, k) => { const p = edge[k][0], n = edge[k][1]; return v ? V(p.x - n.x * .29, lift(p.z) + arch(p.z), p.z - n.z * .29) : V(0, .0 + arch(p.z * .6), p.z * .6); })), '#0c0908', m, KIND.plain);
     // Верх
     const shine = p => { const q = own(p), z = q.z, h = bootLook(q.x, q.y, z), toe = soft(.95, 1.35, z), worn = clamp(.35 + .5 * toe + .3 * soft(.8, .4, abs(z - .82) * 3) + .4 * soft(-.45, -.75, z)); return [KIND.leather, worn]; };
     clay.add(side(upper.clone()), p => { const q = own(p), X = abs(q.x - .02), slit = soft(.13, .10, X) * soft(.35, .40, q.z) * soft(.875, .82, q.z) * soft(.34, .5, q.y), low = soft(.30, .19, q.y), seam = near ? max(bell((q.z - capLine(q.x)) / .012), bell((q.z + .30 + .12 * (q.y - .3)) / .012)) : 0, cr = bootLook(q.x, q.y, q.z); return blend(blend(blend(BOOT, '#6b4128', .35 * soft(.9, 1.3, q.z) + .2 * soft(.0, .03, cr)), BDARK, .55 * low + .75 * slit + .6 * seam), '#a08a70', .10 * low); }, m, shine);
@@ -452,16 +500,16 @@ export function lepiBorodu({ clay, wet, joints, palms, hang, only, fine }) {
   const rnd = dice(29 * 991), parts = [], here = () => [clay.p.length / 3, wet.p.length / 3], note = (from, block, take) => { const to = here(); if (from) [clay, wet].forEach((c, i) => parts.push([c, from[i], to[i], block, take])); return to; };
   // Готовый кусок в общую глину: move сдвигает, привязка из последнего hang
   const pour = (to, o, dy = 0) => { const from = to.p.length / 3, v = V(); for (let i = 0; i < o.p.length; i += 3) { v.set(o.p[i], o.p[i + 1] + dy, o.p[i + 2]); to.p.push(v.x, v.y, v.z); if (to.bind) to.hang(v); } for (const k of ['n', 'c', 'k']) for (const x of o[k]) to[k].push(x); for (const i of o.ix) to.ix.push(from + i); };
-  const byFace = p => { const y = p.y - HY, k = soft(-1.5, -2.7, y) * soft(.2, 1.6, p.z); return ['head', 1 - k, 'beard', k]; };
+  const snout = joints.nose ? 'nose' : 'head', byFace = p => whose(p, p.y - HY < smile(p.x), snout), byBeard = p => { const k = beardOf(p.y - HY, p.z); return ['head', 1 - k, 'beard', k]; }; joints.nose = ['head', V(0, HY - .35, 2.35)]; // усы на голове, кончики чуть тянет борода
   hang(byFace); const up = new T.Matrix4().makeTranslation(0, HY, 0), H = makeHead({ fine, rnd }), hairOf = i => max(H.info[i].beard, H.info[i].hair, H.info[i].stache);
   const { out, touch } = makeHair(H, { fine, rnd });
   // Цвет кожи: нос и щёки красные, под глазами и у крыльев носа темнее, на лысине пигментные пятна
   const spots = Array.from({ length: 34 }, () => { const a = (rnd() - .5) * 4.4, y = .55 + rnd() * .42, r = sqrt(1 - y * y), p = V(HEART[0] + sin(a) * r, HEART[1] + y, HEART[2] + cos(a) * r), o = V(); touch(p, o, V()); return [o, .05 + rnd() ** 2 * .16, .25 + rnd() * .4]; });
   const skin = (x, y, z, dark) => { const X = abs(x), f = soft(-.2, .8, z); let c = blend(TONE.skin, TONE.blush, f * (.5 * hill(X, y, 1.25, -.62, .5, .36) + .75 * hill(x, y, 0, -.62, .52, .34) * soft(2.4, 2.9, z) + .14 * hill(x, y, 0, 2, 1.4, .5)) + .22 * hill(z, y, -1.6, -1.9, .8, .7));
     c = blend(c, TONE.deep, f * (.38 * hill(X, y, .92, .1, .52, .42) + .4 * hill(X, y, .62, -.78, .12, .2)) + .6 * dark); c = blend(c, '#fbd9bd', .3 * soft(1.6, 2.7, y)); for (const [s, r, k] of spots) { const d = hypot(x - s.x, y - s.y, z - s.z); if (d < r * 1.6) c = blend(c, '#a4653f', k * soft(r * 1.5, r * .5, d)); } return c; };
-  let last = 0; const P = H.g.attributes.position, home = P.array.slice(); clay.add(H.g, (_, i) => { last = i; return blend(skin(home[i * 3], home[i * 3 + 1], home[i * 3 + 2], H.info[i].dark), HAIR[1], hairOf(i)); }, up, p => [KIND.skin, hairOf(last) > .01 ? hairOf(last) : -.5 * soft(1.5, 2.7, p.y - HY) - .35 * hill(p.x, p.y - HY, 0, -.55, .4, .3) * soft(2.6, 3, p.z)]);
-  let from = note(); const under = makeFace({ clay, wet, joints, hang, only, fine, rnd, pour, touch, byFace, skin: (x, y, z) => skin(x, y, z, crease(x, y, H.grow)[1]) }); note(from, 1, .55); for (const [a, b] of under) parts.push([clay, a, b, 1, .6]);
-  hang(byFace); pour(clay, out.beard, HY); pour(clay, out.stache, HY); hang(only('head')); pour(clay, out.hair, HY);
-  const { stitch, body } = makeShirt({ clay, wet, hang, joints, fine, rnd, pour }); makeArms({ clay, wet, hang, joints, palms, fine, rnd, stitch, note }); makeCollar({ clay, hang, fine, stitch, body }); makePants({ clay, wet, hang, fine, rnd, stitch, note }); makeBoots({ clay, wet, hang, fine, rnd });
-  return soak([clay, wet], parts);
+  let last = 0; const tris = H.g.index.count, P = H.g.attributes.position, home = P.array.slice(); clay.add(H.g, (_, i) => { last = i; return blend(skin(home[i * 3], home[i * 3 + 1], home[i * 3 + 2], H.info[i].dark), HAIR[1], hairOf(i)); }, up, p => [KIND.skin, hairOf(last) > .01 ? hairOf(last) : -.5 * soft(1.5, 2.7, p.y - HY) - .35 * hill(p.x, p.y - HY, 0, -.55, .4, .3) * soft(2.6, 3, p.z)]);
+  let from = note(); const under = makeFace({ clay, wet, joints, hang, only, fine, rnd, pour, touch, skin: (x, y, z) => skin(x, y, z, crease(x, y, H.grow)[1]) }); note(from, 1, .55); for (const [a, b] of under) parts.push([clay, a, b, 1, .6]);
+  hang(byFace); pour(clay, out.beard, HY); hang(byBeard); pour(clay, out.stache, HY); hang(only('head')); pour(clay, out.hair, HY);
+  const { stitch, body } = makeShirt({ clay, wet, hang, joints, fine, rnd, pour }); makeArms({ clay, wet, hang, joints, palms, fine, rnd, stitch, note }); makeCollar({ clay, hang, fine, stitch, body, note }); makePants({ clay, wet, hang, fine, rnd, stitch, note }); makeBoots({ clay, wet, hang, fine, rnd });
+  soak([clay, wet], parts); openMouth({ clay, wet, hang, only, fine, tris });
 }

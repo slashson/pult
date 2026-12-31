@@ -1,0 +1,15 @@
+// Карта света в файле: числа половинной точности, сжатые. Собирает tools/svet-karta.mjs, читает svet.js. Без three и без страницы
+const F = new Float32Array(1), I = new Int32Array(F.buffer);
+// Половинная точность, последние разряды срезаны: глазу хватает, а файл втрое меньше
+const half = v => { F[0] = v; const x = I[0], s = x >> 16 & 0x8000, e = (x >> 23 & 255) - 112; if (e <= 0) return s; if (e >= 31) return s | 0x7bff; return (s | e << 10 | x >> 13 & 0x3ff) + 4 & 0xfff8; };
+export const halves = list => { const out = new Uint16Array(list.length); for (let i = 0; i < list.length; i++) out[i] = half(list[i]); return out; }, bytes = list => { const out = new Uint8Array(list.length); for (let i = 0; i < list.length; i++) out[i] = Math.max(0, Math.min(255, Math.round(list[i] * 255))); return out; };
+const parts = all => [['light', halves(all.light)], ['sun', bytes(all.sun)], ['up', halves(all.up)], ['down', halves(all.down)], ['hot', halves(all.hot)]];
+// Соседние числа похожи: храним, на сколько каждое отличается от соседа слева, отдельно старшие и младшие байты
+const split = (list, step) => { if (list instanceof Uint8Array) { const o = new Uint8Array(list.length); for (let i = 0; i < list.length; i++) o[i] = list[i] - (list[i - 1] ?? 0); return o; } const n = list.length, o = new Uint8Array(n * 2); for (let i = 0; i < n; i++) { const d = list[i] - (list[i - step] ?? 0) & 0xffff; o[i] = d; o[n + i] = d >> 8; } return o; };
+const join = (b, wide, step) => { if (!wide) { const o = new Uint8Array(b.length); for (let i = 0, v = 0; i < b.length; i++) o[i] = v = v + b[i] & 255; return o; } const n = b.length / 2, o = new Uint16Array(n); for (let i = 0; i < n; i++) o[i] = (o[i - step] ?? 0) + (b[i] | b[n + i] << 8); return o; };
+export const ready = all => ({ w: all.w, h: all.h, air: all.air, ...Object.fromEntries(parts(all)) }); // без файла: то же самое сразу числами
+export function pack(all, key, how, squeeze) {
+  const list = parts(all).map(([name, v]) => [name, v instanceof Uint16Array, v.length, squeeze(split(v, 4))]), head = new TextEncoder().encode(JSON.stringify({ key, how, w: all.w, h: all.h, air: all.air, parts: list.map(([name, wide, n, b]) => [name, wide, n, b.length]) })), size = 4 + head.length + list.reduce((s, l) => s + l[3].length, 0), out = new Uint8Array(size); new DataView(out.buffer).setUint32(0, head.length); out.set(head, 4); let at = 4 + head.length; for (const l of list) { out.set(l[3], at); at += l[3].length; } return out;
+}
+export const headOf = data => { const n = new DataView(data.buffer, data.byteOffset).getUint32(0); return { ...JSON.parse(new TextDecoder().decode(data.subarray(4, 4 + n))), at: 4 + n }; };
+export async function unpack(data, expand) { const head = headOf(data); let at = head.at; const out = { w: head.w, h: head.h, air: head.air, key: head.key }, jobs = head.parts.map(([name, wide, n, size]) => { const b = data.subarray(at, at += size); return expand(b).then(raw => { out[name] = join(raw, wide, 4); }); }); await Promise.all(jobs); return out; }

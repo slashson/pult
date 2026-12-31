@@ -1,0 +1,146 @@
+// Стол в зале: первый кусок первой локации и заодно обучение управлению. Всё кубиками и одним цветом, чтобы побегать и понять пространство.
+// Это обычный стол после пьянки. Между большими вещами петляет улица, поперёк неё лежит то, что иначе как нужным движением не пройти:
+//   магнитофон и открытка (повернуть камеру), рюмки (бежать), колбаса (прыжок), буханка (двойной прыжок), самовар на книжках (ползком), торт под плёнкой (удар вниз), пачка сока в проходе (толкать),
+//   дальше всё подряд: доска с банками, скалка в тесте (катят вдвоём и лезут с неё), ящик мандаринов под бумагой. За ним конец стола: бутылка катится на перечницу, ниже табуретка.
+// Правило для больших вещей: верх не ниже 11,5, а рядом с ящиком мандаринов 13,2, и ни одного уступа. Прыжок со вторым берёт 6, с буханки 11, с ящика 12,5, чих с ровного места 11. Поэтому рисунки на вещах вровень со стенкой: за любой выступ дед цепляется.
+// Как игра берёт этот файл: DOGOVOR-stol.md в файлах проекта. Всё ниже в клетках, y от скатерти.
+export const SCALE = 2;         // во сколько раз стол и всё на нём больше, чем если бы дед был ростом с рюмку, 6 см. Дорожка рассчитана на 2: в другом размере прыжки к преградам не подойдут
+const WIDE = 44, LONG = 80, HIGH = 30, LOW = .34, CRAWL = .82; // стол поперёк, вглубь и в высоту, ступенька, на которую заходят шагом, и лаз, куда стоя не войти
+const NAMES = false; // имена над вещами («Самовар», «Рюмки») были нужны, пока стол стоял кубиками. true вернёт их
+import { makeRail } from './eye.js';
+import { turnBox } from './povorot.js';
+import { KUCHA } from './stol-kucha.js'; // мандарины в ящике, что лежат на месте: по этому списку и столкновения, и рисунок
+
+const C = { cloth: '#d9d2c0', skirt: '#b9b09a', wood: '#7a5233', bread: '#b9763a', rye: '#5e3b26', crumb: '#ecd3a0', bowl: '#a9cfe0', salad: '#e9dfa6', pea: '#6fae3d', carrot: '#ee8a2b', ham: '#e79a94', steel: '#aab2ba', plate: '#f2f2ee', pickle: '#5f8f35', board: '#b5793f', fat: '#f6e6de', meat: '#d9808a', skin: '#c79a5a', dark: '#3a3f47', tin: '#c9a94a', fish: '#7d5a26', ash: '#7c7f86', soot: '#4b4d52', vodka: '#8fd0c6', cap: '#d8412f', glass: '#9cc4e4', shot: '#c3dcf0', pepper: '#5b4a42', tea: '#a5501c', tag: '#f0c53a', sugar: '#ffffff', orange: '#f08a24',
+  silver: '#b9bec6', black: '#2b2f36', cone: '#6d747f', lit: '#ffcf6b', carton: '#c79b62', tape: '#e2c48f', red: '#c8372d', white: '#f7f4ea', gold: '#d9a23a', brass: '#b9832a', paper: '#dcd8c8', film: '#d4ecf7', choco: '#5a3422', cake: '#8a5532', cream: '#fbeedd', box: '#f3d9dc', fur: '#7a5a40', fur2: '#5f452f', pizza: ['#d8b27a', '#c99f63'], enamel: '#3f74b5', kraft: '#c8a06a', gift: '#7a4fb0', ribbon: '#f0c53a', beer: '#7a4a1e', water: '#a8d8ee', label: '#f3efe2', juice: '#ef8b2f', leaf: '#4f9a45', compote: '#9c2740', brine: '#8fa64a', lid: '#e9e6dc', toys: '#a87f4f', salute: '#d63a3a', slat: '#d9b27c', pin: '#a86a34', dough: '#ffdc94', cord: '#3f5a45' };
+// Буквы 3 на 5 и рисунок магнитофона: строка сверху вниз, буква это цвет
+const VODKA = ['.......................', '.##..###...##..#.#..#..', '.#.#.#.#..#.#..#.#.#.#.', '.##..#.#..#.#..##..###.', '.#.#.#.#.#####.#.#.#.#.', '.##..###.#...#.#.#.#.#.', '.......................'], RADIO = ['kkkkkkkkkkkkkkkkkk', 'ssssssssssssssssss', 'ssdddssllyyssdddss', 'sddoddswwwwsddodds', 'sdooodswkkwsdooods', 'sdooodswwwwsdooods', 'sddoddssssssddodds', 'ssdddsskkkkssdddss', 'ssssssssssssssssss', 'kkkkkkkkkkkkkkkkkk'];
+
+// Стекло, которое бьётся от удара вниз (steklo.js). Доли радиуса: taper на сколько низ уже верха, wall толщина стенки, foot толщина донышка: оно остаётся целым куском
+const BREAKS = { ryumka: { look: 'glass', glass: true, open: true, taper: .78, wall: .085, foot: .40 }, stakan: { look: 'glass', glass: true, open: true, taper: .81, wall: .07, foot: .28 }, butylka: { look: 'glass', glass: true, wall: .07, foot: .26 } };
+export function makeStol(X = 0, Z = 0, size = SCALE, zone = 'stol') {
+  const k = size / 2, top = HIGH * k, solids = [], list = [], signs = [], lamps = [], rails = [], lessons = [], W = WIDE * k / 2, L = LONG * k / 2;
+  // x, z: середина, w, d, h: ширина, глубина, высота, y: на сколько поднято над скатертью. span то же самое, но от и до: так вещи ставятся вплотную
+  // P: что это за вещь. По этому имени stol-vid.js рисует её по-настоящему, а ящик остаётся тем, обо что стукаются. n отличает одинаковые вещи
+  let part = '', no = 0; const P = (name, n = 0) => { part = name; no = n; };
+  // T: дальше вещь стоит криво, пока не позвали T() без чисел: вокруг точки x, z повёрнута на a (радианы, как turn у things.js) и сдвинута на dx, dz. Числа внутри вещи пишем, как если бы она стояла ровно.
+  // Что при этом появляется у ящика, написано в povorot.js
+  let tilt = null; const T = (x, z, a = 0, dx = 0, dz = 0) => { tilt = x === undefined ? null : { x: x + dx, z: z + dz, dx, dz, a, s: Math.sin(a), c: Math.cos(a) }; }, on = (x, z) => { if (!tilt) return [x, z]; const u = x + tilt.dx - tilt.x, v = z + tilt.dz - tilt.z; return [tilt.x + u * tilt.c + v * tilt.s, tilt.z - u * tilt.s + v * tilt.c]; };
+  const spin = s => { s.x0 += tilt.dx * k; s.x1 += tilt.dx * k; s.z0 += tilt.dz * k; s.z1 += tilt.dz * k; return turnBox(s, tilt.a, X + tilt.x * k, Z + tilt.z * k); };
+  const span = (x0, x1, z0, z1, y0, y1, color, more) => { const s = { part, no, x0: X + x0 * k, x1: X + x1 * k, z0: Z + z0 * k, z1: Z + z1 * k, y0: top + y0 * k, y1: top + y1 * k, color, ...more }; if (tilt) spin(s); solids.push(s); return s; }, box = (x, z, w, d, h, color, y = 0, more) => span(x - w / 2, x + w / 2, z - d / 2, z + d / 2, y, y + h, color, more);
+  // Полое: дно, четыре стенки и что налито. wall толщина стенки, full докуда налито
+  const cup = (x, z, w, d, h, wall, color, full, fill, y = 0) => { for (const s of [-1, 1]) { box(x + s * (w - wall) / 2, z, wall, d, h, color, y); box(x, z + s * (d - wall) / 2, w - wall * 2, wall, h, color, y); } box(x, z, w - wall * 2, d - wall * 2, full, fill, y); };
+  const thing = (x, y, z, more) => { const [ax, az] = on(x, z), t = { zone, part, look: 'plain', at: [X + ax * k, top + y * k, Z + az * k], turn: 0, mass: 20, rub: .5, bounce: .05, spin: .35, ...BREAKS[part], ...more }; if (tilt) t.turn += tilt.a; if (t.size) t.size = t.size.map(v => v * k); for (const q of ['r', 'h']) if (t[q]) t[q] *= k; if (t.neck) t.neck = { ...t.neck, r: t.neck.r * k, h: t.neck.h * k }; list.push(t); return t; };
+  const cube = (x, z, w, d, h, color, mass, more = {}) => { const { y = 0, ...rest } = more; return thing(x, y + h / 2, z, { shape: 'box', size: [w, h, d], color, mass, grab: true, big: y + h > 1.5, ...rest }); };
+  const can = (x, z, r, h, color, mass, more = {}) => { const { y = 0, ...rest } = more; return thing(x, y + (rest.lie ? r : h / 2), z, { shape: 'can', r, h, color, mass, big: y + (rest.lie ? r * 2 : h) > 1.5, ...rest.lie ? { roll: true } : { grab: true }, ...rest }); };
+  const ball = (x, z, r, color, mass, more = {}) => { const { y = 0, ...rest } = more; return thing(x, y + r, z, { shape: 'ball', r, color, mass, roll: true, big: r > .8, ...rest }); };
+  const sign = (text, x, y, z, near = 16) => { const [ax, az] = on(x, z); signs.push({ text, x: X + ax * k, y: top + y * k, z: Z + az * k, near: NAMES ? near * Math.max(1, k) : .01 }); };
+  let plug = null; const lesson = (e, x0, x1, z0, z1, more = {}) => { const { y0, y1, ...rest } = more; lessons.push({ e, x0: X + x0 * k, x1: X + x1 * k, z0: Z + z0 * k, z1: Z + z1 * k, ...y0 != null && { y0: top + y0 * k, y1: top + y1 * k }, ...rest }); };
+  // Вещь из слоёв одной ширины: [высота, цвет] снизу вверх. Стенка гладкая, цепляться не за что
+  const pile = (x0, x1, z0, z1, y, rows) => { for (const [h, color] of rows) { span(x0, x1, z0, z1, y, y + h, color); y += h; } return y; };
+  // Рисунок из плиток на стенке, что смотрит к началу стола: вровень с вещью, толщиной .3. Одинаковые соседние плитки склеены
+  const poster = (x0, x1, z, y0, y1, map, ink) => { const w = (x1 - x0) / map[0].length, h = (y1 - y0) / map.length, open = new Map(); map.forEach((row, j) => { const now = new Map(); for (let i = 0, from = 0; i < row.length; i++) if (row[i + 1] !== row[i]) { const key = `${from} ${i} ${row[i]}`, r = open.get(key) ?? { from, to: i + 1, c: row[i], j0: j }; r.j1 = j + 1; now.set(key, r); if (!open.has(key)) made.push(r); from = i + 1; } open.clear(); for (const e of now) open.set(...e); }); for (const r of made.splice(0)) span(x0 + r.from * w, x0 + r.to * w, z, z + .3, y1 - r.j1 * h, y1 - r.j0 * h, ink[r.c]); }, made = [];
+  // Крышка с дырой, дыра затянута: ходить можно, а удар вниз её пробивает. y это верх крышки, затянуто вровень. На торте плёнка (film), она рвётся и висит лоскутами: plyonka-scena.js. На мандаринах картон (skin): stol-karton.js. Окон всегда два рядом: каждому деду своё
+  const hatch = ([x0, x1, z0, z1], [a, b, c, d], y, color, film, skin) => { const lo = y - .4; span(x0, x1, z0, c, lo, y, color); span(x0, x1, d, z1, lo, y, color); span(x0, a, c, d, lo, y, color); span(b, x1, c, d, lo, y, color); return cube((a + b) / 2, (c + d) / 2, b - a - .06, d - c - .06, .12, film, 12, { y: y - .12, grab: false, skin, ...film === C.film && { film: true }, below: top - 1.5 * k }); };
+  // Лаз под доской: по бокам подпорки, внутри едет камера. from, to: концы прохода, wide его ширина
+  const crawl = (from, to, wide) => rails.push(makeRail([from, to].map(([x, z]) => on(x, z)).map(([x, z]) => [X + x * k, Z + z * k]), { half: wide * k / 2, high: CRAWL * k, y: top }));
+  // Свет дороги: мягкое тёплое пятно там, куда идти дальше. Лампочки не видно, в карту света (stol-karta.mjs) оно попадает силой strong, а power светит на дедов в лазах
+  const pool = (x, z, y = 3, strong = 24) => lamps.push({ part: 'svet', x: X + x * k, y: top + y * k, z: Z + z * k, power: 4, strong, size: [.3, .1, .3] });
+
+  // Стол: столешница, края скатерти, ножки
+  P('skatert'); box(0, 0, WIDE, LONG, 1.2, C.cloth, -1.2, { grid: true });
+  for (const s of [-1, 1]) { P('podol'); box(s * (WIDE / 2 - .15), 0, .3, LONG, 5, C.skirt, -6.2); box(0, s * (LONG / 2 - .15), WIDE - .6, .3, 5, C.skirt, -6.2); P('nozhki'); for (const q of [-1, 1]) box(s * (WIDE / 2 - 4), q * (LONG / 2 - 4), 3, 3, HIGH - 1.2, C.wood, -HIGH); }
+
+  /* ---------- первый ряд: магнитофон и ящик водки, перед ними ближний край стола ---------- */
+  // Проснулись между магнитофоном и пепельницей. Открытка стоит уголком, и выход один: между ней и магнитофоном
+  T(-13.25, -27.5, .085, -.48, 0); P('radio'); poster(-22, -4.5, -31, 0, 11.6, RADIO, { k: C.black, s: C.silver, d: C.dark, o: C.cone, w: C.label, l: C.lit, y: C.cap }); span(-22, -4.5, -30.7, -24, 0, 11.6, C.silver); P('radio-ruchka'); box(-13, -27.4, 12, 1, .8, C.black, 13.1); for (const x of [-18.6, -7.4]) box(x, -27.4, .8, 1, 2.3, C.black, 11.6); sign('Магнитофон', -13.2, 14.6, -28, 24); T();
+  T(-9.25, -40, 2.27, .85, 4.4); P('otkrytka'); pile(-9.5, -9, -40.2, -33.8, 0, [[1.2, C.gold], [6, C.red], [1.2, C.gold]]); pile(-9, -3.6, -40.2, -39.7, 0, [[1.2, C.gold], [6, C.red], [1.2, C.gold]]); sign('Открытка', -9.2, 9.8, -37, 12); T();
+  T(3.75, -27.5, -.03, -.04, -.93); P('vodka'); { const [y0, y1] = [3.2, 8.4]; poster(-4.5, 12, -31.6, y0, y1, VODKA, { '#': C.red, '.': C.white }); for (const [a, b] of [[0, y0], [y1, 11.8]]) span(-4.5, 12, -31.6, -31.3, a, b, C.carton); span(-4.5, 12, -31.3, -23.4, 0, 11.8, C.carton); sign('Ящик водки', 3.8, 13.6, -30, 20); } T();
+  // Рюмки сбились в кучку у открытки, одна упала. Ещё одну забыли у самого магнитофона
+  P('ryumka'); for (const [x, z] of [[-19.4, -38.3], [-4.3, -37.2], [-2.2, -38.5], [-.6, -36.9]]) can(x, z, .85, 1.45, C.shot, 60); can(1, -39, .85, 1.45, C.shot, 60, { lie: true, turn: -.6 }); P('probka'); can(-15.6, -38.6, .62, .6, C.cap, 8); sign('Рюмки', -3.4, 3, -35.6, 9);
+  // Палка колбасы легла поперёк, хвост свесился с края. Рядом два кружка
+  T(4.1, -36.7, .12, .1, -1.04); P('kolbasa'); span(3, 5.2, -41.8, -32.6, 0, 2, '#a8483f'); P('kolbasa-srez'); span(3, 5.2, -32.6, -31.6, 0, 2, C.meat); sign('Колбаса', 4.1, 4, -36, 14); T(8, -34, .4, 0, -.1); P('kruzhok'); box(7.5, -33.9, 2, 2, LOW, C.meat); box(8.7, -35.3, 2, 2, LOW * .6, C.meat); T();
+  // Пепельница прижалась к магнитофону
+  T(-19.5, -37.6, -.1, -.5, 4.7); P('pepel'); cup(-19.5, -37.6, 4, 4, 1.6, .4, C.ash, .35, C.soot); P('okurok'); for (const [x, z, a] of [[-19.6, -38.6, .4], [-19.1, -36.7, -.25]]) can(x, z, .32, 1.5, '#f2eee4', 5, { y: .35, lie: true, turn: a, spin: 6, neck: { r: .32, h: .8, color: C.carrot } }); sign('Пепельница', -19.5, 3.4, -37.6, 8);
+  // Бутылка колы упала наискось, горлышко свесилось с края: в углу делать нечего, дорога сворачивает к буханке. До колбасы от неё больше 7 клеток, иначе с колбасы прыгали бы на неё и дальше без второго прыжка
+  T(16.4, -37.3, -.9, 1.9, -.3); P('kola'); can(16.4, -37.3, 2.3, 11, C.compote, 300, { lie: true, grab: true, pair: true, drop: { x: Math.sin(.9), z: -Math.cos(.9), far: 3.3, spot: [-4.8, 2.2] } }); /* один качает, вдвоём скидывают с угла: kola.js */ sign('Кола', 16.4, 6.2, -37.3, 14); T(); P('probka'); can(10.2, -38.2, .62, .5, C.cap, 8);
+  // Буханка заткнула проход между ящиком и краем, половина висит над полом. Одного прыжка мало
+  T(18.1, -27.4, -.12, .2, 0); P('buhanka'); span(12, 23, -29.6, -25.2, 0, 4.4, C.bread); P('buhanka-srez'); span(23, 24.2, -29.6, -25.2, 0, 4.4, C.crumb); sign('Буханка', 17, 6.4, -27.4, 14); T();
+
+  /* ---------- вторая улица: самовар на книжках ---------- */
+  // Газета, на ней вобла
+  T(17, -18.6, .24, .2, -.3); P('gazeta'); box(17, -18.6, 8.4, 9, .08, C.paper); /* рыба лежит у дальнего края газеты: перед ней спрыгивают с буханки, там пусто */ T(17.2, -19.6, -.12, -.1, 3.3); P('vobla'); box(17.2, -19.6, 6.4, 2, .7, C.fish, .08); P('vobla-hvost'); box(13.4, -19.6, 1.2, 2.8, .5, C.fish, .08); sign('Вобла', 17, 2.6, -19, 11); T(20.3, -18.9, .75); P('ikra'); box(20.3, -18.9, 4, .5, .2, C.skin, .08); T();
+  // Доска легла на две книжки, на доске самовар. Пролезть можно только между книжками
+  T(4, -18.2, .07, -.04, -.43); for (const [i, z0, z1, c] of [[0, -23.4, -19.3, C.enamel], [1, -17.2, -13, C.leaf]]) P('knigi', i), span(-.2, 8.2, z0, z1, 0, CRAWL, c); P('doska-samovar'); span(-.6, 8.6, -23.4, -13, CRAWL, 1.32, C.board);
+  { P('samovar'); const y = pile(.2, 7.8, -23.1, -13.3, 1.32, [[1.4, C.brass], [7.4, C.gold], [.8, C.brass], [1.6, C.gold]]); P('samovar-verh'); box(4, -18.2, 5, 5.4, 1.6, C.brass, y); P('chaynik'); box(4, -18.2, 3.4, 3.4, 2.6, C.plate, y + 1.6); P('samovar-nos'); box(8.4, -18.2, 1.2, .7, .7, C.brass, 2.9); sign('Самовар', 4, y + 6, -18.2, 22); }
+  crawl([8.6, -18.25], [-.6, -18.25], 2.1); T();
+  // Огурцы: тарелка низкая, на неё заходят шагом
+  P('tarelka'); box(-7.4, -18.8, 8, 8, LOW, C.plate); P('ogurec'); for (const [x, z, a] of [[-9.1, -20.8, .35], [-5.2, -20.4, -1.15]]) can(x, z, .72, 4.4, C.pickle, 60, { y: LOW, lie: true, turn: a, spin: 3 }); sign('Огурцы', -7.4, 3, -20, 10);
+
+  /* ---------- второй ряд: торт, пицца, кастрюля, пакет ---------- */
+  // Коробка с тортом: в крышке два окошка под плёнкой, дальнюю половину накрыла шапка. Пробил плёнку, внутри торт, из которого съели середину, и задняя стенка откинута
+  T(-16, -8, -.05, -.46, -.01); { const [x0, x1, z0, z1] = [-22, -10, -14, -2]; P('tort'); span(x0, x1, z0, z0 + .3, 0, 4.6, C.box); span(x0, x0 + .3, z0 + .3, z1, 0, 4.6, C.box); span(x1 - .3, x1, z0 + .3, z1, 0, 4.6, C.box); span(x0 + .3, -18.6, z1 - .3, z1, 0, 4.6, C.box); span(-13.4, x1 - .3, z1 - .3, z1, 0, 4.6, C.box); span(-18.6, -13.4, z1 - .3, z1, 4, 4.6, C.box); P('tort-dno'); span(x0 + .3, x1 - .3, z0 + .3, z1 - .3, 0, .2, C.white); span(-18.5, -13.5, z1, 1.9, 0, .2, C.box);
+    P('tort-kryshka'); hatch([x0, -16, z0, z1], [-21.2, -16.7, -13.2, -8.4], 5, C.box, C.film, [0, -1]); hatch([-16, x1, z0, z1], [-15.3, -10.8, -13.2, -8.4], 5, C.box, C.film, [0, -1]); P('tort-kusok'); for (const [a, b] of [[x0 + .3, -18.7], [-13.3, x1 - .3]]) pile(a, b, -7.6, z1 - 1, .2, [[1.2, C.cake], [.6, C.cream], [1.2, C.cake], [.6, C.cream], [.8, C.choco]]); P('tort-kroshka'); box(-19, -8.4, 1, 1, .34, C.cake, .2); box(-12.6, -9, .8, .8, .3, C.cream, .2); }
+  T(-16, -4.9, .05, -.46, -.01); P('shapka'); { const y0 = 5, fur = ['ffffffffffff', 'ffffffffffff', 'dddddddddddd', 'dddddrrddddd', 'dddddrrddddd', 'dddddddddddd', 'ffffffffffff']; poster(-22, -10, -7.8, y0, 12, fur, { f: C.fur, d: C.fur2, r: C.cap }); span(-22, -10, -7.5, -2, y0, 12, C.fur); sign('Шапка', -16, 14, -5, 18); sign('Торт', -16, 6.8, -10.4, 14); } T();
+  T(-3.5, -6.4, .02, -.03, -0); P('pizza'); pile(-10, 3, -13, .2, 0, Array.from({ length: 8 }, (_, i) => [1.6, C.pizza[i % 2]])); sign('Пицца', -3.5, 14.8, -7, 18);
+  T(8.5, -8, -.06, .38, -.03); P('kastryulya'); pile(3, 14, -13, -3, 0, [[10.4, C.enamel], [.5, C.black], [.8, C.enamel]]); P('kastryulya-ruchka'); box(8.5, -8, 2.4, 2.4, 1.4, C.black, 11.7); sign('Кастрюля', 8.5, 15, -8, 18);
+  T(18, -8, .02, .8, 0); P('paket'); span(14, 22, -13.2, -2.8, 0, 14, C.kraft); P('bulka'); box(17, -9, 2.2, 2.2, 6, C.crumb, 14); P('luk'); box(19.6, -6, 1, 1, 7.4, C.leaf, 14); box(18.6, -4.8, 1, 1, 6.2, C.leaf, 14); sign('Пакет', 18, 16.6, -4, 18); T();
+
+  /* ---------- третья улица: пачка сока в проходе ---------- */
+  P('limon', 0); box(-20.2, 3.2, 2.4, 2.4, .5, C.tag); P('limon', 1); box(-18.2, 5, 2.2, 2.2, .3, C.tag); sign('Лимон', -18.4, 2, 4.6, 9);
+  // Вода и пиво стоят на доске. Её край не пускает пачку сока на дорогу: по доске ходят, а пачка упирается
+  T(2.5, 7.5, -.01); P('salo-doska', 1); box(2.5, 7.5, 15.2, 8.2, LOW, C.board); T(-1.8, 7.4, -.05, .03, .18); P('voda'); pile(-5, 1.4, 3.4, 11.4, LOW, [[4.2, C.water], [4.8, C.enamel], [4.2, C.water]]); P('voda-gorlo'); box(-1.8, 5.8, 2.4, 2.4, 1.6, C.water, 13.2 + LOW); P('voda-kryshka'); box(-1.8, 5.8, 2.8, 2.8, .8, C.enamel, 14.8 + LOW); sign('Вода', -1.8, 17.2, 7, 18); T();
+  // Сок встал ровно между пиццей и бутылью. Выше второго прыжка, боком не протиснуться: только толкать. Дотолкал до сала: пачка садится в угол между салом и хлебом (nest) и больше не двигается ни с какой стороны, а проход за ней шире двух дедов. spin большой, чтобы не валилась
+  T(4.85, -1.5, .03); P('hleb'); span(3.4, 6.3, -2.6, -.4, 0, 1.5, C.rye); T();
+  P('sok'); thing(-.6, 4.5, 1.94, { turn: .03, shape: 'box', size: [2.4, 9, 2.8], color: C.juice, mass: 130, heavy: true, grab: true, big: true, rub: .35, spin: 14, nest: { x: X + 5.2 * k, z: Z + 1.2 * k, turn: .05, r: [1, 2] }, below: top - 1.5 * k }); sign('Сок', -.6, 10.6, 1.8, 12);
+  // Сало на доске и нож
+  T(9, -.7, -.12, 1.7, .45); P('salo-doska'); box(9, -.7, 8, 4, LOW, C.board); P('salo'); { let y = LOW; for (const [h, c] of [[.45, C.skin], [.8, C.fat], [.35, C.meat], [.5, C.fat]]) { box(7.2, -1.2, 3.6, 2.8, h, c, y); y += h; } } P('salo-lomtik'); for (const x of [10.2, 12]) cube(x, -1.15, 1.5, 2.4, .5, C.fat, 25, { y: LOW }); T(9.4, 1.4, -.02, 1.6, -.1); P('nozh'); box(9.4, 1.4, 5, .5, .3, C.steel, LOW); P('nozh-ruchka'); box(13.4, 1.4, 3, .7, .5, C.dark, LOW); sign('Сало', 8.4, 4, -.8, 12); T();
+
+  /* ---------- третий ряд: подарок, пиво, доска с банками ---------- */
+  T(-16, 13, -.06, -.61, .2); P('podarok'); for (const [a, b, c] of [[-22, -17, C.gift], [-17, -15, C.ribbon], [-15, -10, C.gift]]) span(a, b, 7, 19, 0, 12, c); P('bant'); box(-16, 13, 5, 2, 1.8, C.ribbon, 12); box(-16, 13, 2, 5, 1.8, C.ribbon, 12); sign('Подарок', -16, 15.4, 13, 18); T();
+  for (const [x, w, dx, dz] of [[-7.5, 2.5, -.21, -.03], [3.55, 2.15, .15, -.38], [7.85, 2.15, .2, .3]]) { T(x, 9, 0, dx, dz); P('pivo', x); const y = x > 0 ? LOW : 0; pile(x - w, x + w, 6.6, 11.4, y, [[4.4, C.beer], [4.4, C.label], [4.4, C.beer]]); P('pivo-gorlo', x); box(x, 9, 1.7, 1.7, 2.2, C.beer, 13.2 + y); box(x, 9, 1.9, 1.9, .7, C.cap, 15.4 + y); } T(); sign('Пиво', 5.7, 17.4, 9, 18);
+
+  /* ---------- завал: всё подряд и без подсказок ---------- */
+  // Доска на двух колодах карт, на ней банки: снова ползком
+  T(16, 10, .06, .42, 0); for (const [i, a, b, c] of [[0, 10, 14.95, C.red], [1, 17.05, 22, C.enamel]]) P('karty', i), span(a, b, 7.2, 12.8, 0, CRAWL, c); P('doska-banki'); span(10, 22, 7, 13, CRAWL, 1.32, C.board); for (const [a, b, c] of [[10, 16, C.brine], [16, 22, C.compote]]) P('banka', a), pile(a, b, 7, 13, 1.32, [[9.6, c], [.9, C.lid]]); sign('Банки', 16, 14, 10, 18); crawl([16, 7], [16, 13], 2.1); T();
+  // С другой стороны коробка с игрушками и салют
+  T(14.7, 28.4, -.06, .25, .3); P('igrushki'); pile(7.4, 22, 23.4, 33.4, 0, [[6.1, C.toys], [1, C.tape], [6.1, C.toys]]); P('shar'); for (const [x, z, c] of [[10, 26, C.cap], [14, 30.6, C.enamel], [15.4, 25.6, C.tag], [19.4, 28.6, C.gift]]) box(x, z, 2.6, 2.6, 2.4, c, 13.2); sign('Ёлочные игрушки', 14.7, 17.4, 28, 20);
+  T(1.4, 26.4, .07, -.05, .5); P('salyut'); pile(-4.6, 7.4, 23.4, 29.4, 0, [[3.3, C.salute], [3.3, C.tag], [3.3, C.salute], [3.3, C.tag]]); P('fitil'); for (const x of [-2, 1.4, 4.8]) box(x, 26.4, .3, .3, 1.6, C.white, 13.2); sign('Салют', 1.4, 16, 26.4, 18); T();
+  // Лепили пельмени. Скалка увязла в тесте: одному её не сдвинуть (pair), катят вдвоём к ящику, и она становится ступенькой. Назад не укатится: не пускает край теста. Толкать здесь больше нечего, иначе ступенькой стало бы что-то другое
+  P('testo'); span(14.4, 21.6, 14.6, 22.8, 0, .3, C.dough); P('muka-pyl'); span(12.2, 14.4, 14.9, 21.7, 0, .04, C.dough); P('pelmen'); for (const [x, z] of [[20.6, 15.6], [19, 15.4], [20.8, 17.2]]) box(x, z, 1, 1, .24, C.crumb, .3); T(20.5, 21.6, .16); P('muka'); for (const [w, y0, y1, c] of [[2.6, .3, 3.1, [C.white, 'пакет']], [.92, 3.1, 3.9, [C.white, 'валик']]]) span(20.5 - w / 2, 20.5 + w / 2, 20.4, 22.8, y0, y1, c[0]); sign('Мука', 20.5, 5.4, 21.6, 10); T();
+  sign('Скалка', 13.52, 4.4, 18.3, 12); const pin = signs.at(-1); P('skalka'); can(13.52, 18.3, 1.3, 6.6, C.pin, 1200, { tag: pin, y: .04, lie: true, turn: Math.PI / 2, grab: true, pair: true, spin: 1, rub: .9, neck: { r: .5, h: 1.3, color: C.dark }, tail: { r: .5, h: 1.3, color: C.dark }, parts: [[1.43, 1.5, -1.8, C.dough], [1.47, 1.1, .3, C.dough], [1.41, .8, 2.1, C.dough], [1.25, -.8, 0, .5, 1.3, .7, C.dough], [-.9, 1.2, .9, .7, 1.2, .6, C.dough], [0, -2.6, -1.25, .8, .6, .5, C.dough]], below: top - 1.5 * k }); 
+  // Ящик мандаринов картонный (рисует stol-karton.js): сверху две надрезанные крышки с крестиками, на дальнюю половину бросили куртку. Внизу стенка прорвана, в дыре застрял самый большой мандарин: снаружи светло, и он еле держится (perch), качается, когда рядом кто-то есть. Вытолкнуть его и вылезти
+  T(-4, 17.4, .03, .01, .54); { const [x0, x1, z0, z1] = [-10, 2, 11.4, 23.4]; P('reyki'); span(x0, x1, z0, z1, 0, .2, C.slat);
+    // Стенки сплошные, у боковых щель-ручка (высотой .4: дед не пролезет и не уцепится). Дыра в стенке z1 снизу уже, сверху шире
+    span(x0, x1, z0, z0 + .3, .2, 6.1, C.slat); for (const x of [x0, x1 - .3]) { span(x, x + .3, z0 + .3, z1 - .3, .2, 4.3, C.slat); span(x, x + .3, z0 + .3, z1 - .3, 4.7, 6.1, C.slat); for (const [a, b] of [[z0 + .3, 16.3], [18.5, z1 - .3]]) span(x, x + .3, a, b, 4.3, 4.7, C.slat); }
+    for (const [a, b, l, r] of [[.2, 1.6, -8.6, -5.55], [1.6, 3.8, -8.8, -5.35]]) { span(x0, l, z1 - .3, z1, a, b, C.slat); span(r, x1, z1 - .3, z1, a, b, C.slat); } span(x0, x1, z1 - .3, z1, 3.8, 6.1, C.slat);
+    P('kryshka'); hatch([x0, x1, z0, 17.4], [-3.5, 1.1, 13.9, 17.1], 6.5, C.slat, C.white, [1, 0]); hatch([x0, x1, 17.4, z1], [-3.5, 1.1, 17.7, 20.9], 6.5, C.slat, C.white, [1, 0]);
+    // Куча: [x, y, z, r] каждого мандарина. Столкновения по нему же, рисунок берёт поле shar
+    P('mandarin'); for (const [x, y, z, r] of KUCHA) { const [ax, az] = on(x, z), q = r * .8; box(x, z, q * 2, q * 2, r * 1.7, C.orange, y - r * .8, { shar: { x: X + ax * k, y: top + y * k, z: Z + az * k, r: r * k } }); }
+    P('mandarin-shar'); plug = ball(-7.1, 22.9, 1.4, C.orange, 45, { y: .2, perch: { r: 9, z: 1 } }); [[-5.02, 15.62, 1.15], [-8.5, 16.95, 1.1], [-8.5, 19.25, 1.1]].forEach(([x, z, r], i) => { P('mandarin-shar', i + 1); ball(x, z, r, C.orange, 38, { y: .2, spin: 1.2 }); });
+    P('kurtka'); pile(x0, -4, z0, z1, 6.5, [[1.8, '#2f5f8a'], [1.7, '#3a719f'], [1.8, '#2f5f8a'], [1.6, '#3a719f']]); sign('Куртка', -7, 15.4, 17.4, 18); sign('Мандарины', -1, 8.4, 17.4, 12); } T();
+
+  /* ---------- конец стола: бутылка, перечница, вторая бутылка у края ---------- */
+  // Лежащая бутылка катится прямо на перечницу
+  P('butylka'); can(-11, 27.4, 1.5, 7.4, C.vodka, 180, { lie: true, spin: .8, neck: { r: .55, h: 3, color: C.vodka } }); P('probka'); can(-5.4, 31.6, .62, .6, C.cap, 8); sign('Водка', -11, 4.4, 27.4, 16);
+  P('perec'); can(-11, 36.2, .95, 3, C.pepper, 55, { rub: .9, neck: { r: .8, h: .6, color: C.steel } }); sign('Перечница', -11, 4.9, 36.2, 18);
+  P('butylka'); can(-19.2, 36.4, 1.5, 7.4, C.vodka, 300, { neck: { r: .55, h: 3, color: C.vodka } }); sign('Водка', -19.2, 11.8, 36.4, 20);
+  // Оливье: миска, внутри бегают по салату. Ложка легла на край
+  T(2, 33.7, .13, .4, .6); P('olivye'); cup(2, 33.7, 10, 8, 4, .45, C.bowl, 3, C.salad); T(4.6, 33.7, -.7, .4, .6); P('lozhka'); box(4.6, 33.7, 2.6, 2.2, .5, C.steel, 3); P('lozhka-ruchka'); box(7.4, 33.7, 3.4, 1.1, .26, C.steel, 4); T(2, 33.7, .13, .4, .6); P('olivye-kubik'); for (const [x, z, s, h, c] of [[-1.4, 32, .9, .9, C.carrot], [1.6, 36, .9, 1, C.ham], [-.6, 35.4, .8, .9, C.pea], [2.4, 31.6, .8, 1, C.pea], [.6, 33.6, .9, .9, C.carrot], [5, 36.2, .8, 1, C.ham]]) box(x, z, s, s, h * LOW, c, 3); sign('Оливье', 2, 6, 33.7, 16); T();
+  // Чай: стакан полый, наружу висит нитка с бумажкой. Сахар рядом вместо ступенек
+  T(13, 37.2, .35, 0, -.3); P('chay'); cup(13, 37.2, 4, 4, 4.4, .3, C.glass, 3.7, C.tea); P('nitka'); box(10.9, 37.2, .2, .2, 3.2, C.sugar, 1.4); P('yarlyk'); box(10.85, 37.2, .3, 1.3, 1.5, C.tag, 0); P('nitka'); box(10.98, 37.2, .35, .2, .2, C.sugar, 4.4); sign('Чай', 13, 6.2, 37.2, 14); T(); P('sahar'); for (const [x, z, y, a] of [[16.4, 35.2, 0, .2], [16.2, 36.7, 0, -.15], [17.7, 34.8, 0, .5], [16.3, 35.95, 1.1, .3], [17, 38.6, 0, .9]]) cube(x, z, 1.1, 1.1, 1.1, C.sugar, 45, { y, turn: a }); sign('Сахар', 16.4, 2.9, 36.6, 9);
+  P('stakan'); can(20.2, 36.8, 1.55, 4.2, C.glass, 170, { lie: true, turn: 1.3, spin: 2 }); sign('Стакан', 20.2, 4.4, 36.8, 12); P('ryumka'); for (const [x, z] of [[-19.6, 30.6], [-4.6, 37.6]]) can(x, z, .85, 1.45, C.shot, 60); can(-15.4, 37.8, .85, 1.45, C.shot, 60, { lie: true, turn: .7 }); P('mandarin-shar'); for (const [x, z] of [[-17, 32.4], [-6, 34.6], [-14.8, 21]]) ball(x, z, 1.15, C.orange, 45);
+
+  // Указателей на столе нет: следующий проход всегда светлее, чем всё вокруг, тупики в тени
+  for (const p of [[-7.5, -33.5, 3, 16], [3, -35, 3, 12], [14, -32.5, 3, 15], [15, -23, 3, 20], [9.5, -19, 2.6, 18], [-3, -17.5, 2.6, 18], [-15.5, -16.5, 3, 22], [-16.8, 2, 3, 18], [-5, 2, 3, 18], [6, 5, 3, 18], [16, 5.2, 3, 20], [16.5, 16, 3, 18], [6, 18, 3, 20], [-7.1, 25.3, 2, 44], [-7, 36, 3, 18]]) pool(...p);
+  for (const p of [[-18.9, -10.8, 2.6, 14], [-13.1, -10.8, 2.6, 14], [-1.2, 15.5, 3.4, 14], [-1.2, 19.3, 3.4, 14], [6, -18.25, .2, 4], [2, -18.25, .2, 4], [16, 8.6, .2, 4], [16, 11.4, .2, 4]]) pool(...p); // под плёнкой, под бумагой и в лазах
+
+  // Дорога для камеры (operator.js): середина улицы от начала до табуретки. По ней камера заранее поворачивает за угол
+  const road = [[-14.8, -35], [-11.6, -33.8], [-8, -33.5], [-3, -34.4], [4.4, -35.2, 2], [9, -35.2], [13, -33.8], [15.8, -31.6], [15.8, -29.6, 4.4], [15.6, -25.2, 4.4], [15, -23], [11, -19.6], [8.6, -18.95], [-.6, -18.3], [-3.4, -17], [-12, -16.3], [-16, -16.6], [-16.2, -13.8, 5], [-16.5, -9, 0], [-16.8, 2.2], [-10, 2.2], [2.4, 2.1], [3.2, 4.9, .3], [9.7, 4.9, .3], [10.8, 4.9], [15.4, 4.9], [16.2, 6.6], [16.8, 13.6], [16.2, 16.6], [13, 18], [4.6, 18], [1, 17.6, 6.5], [-1.6, 17.9], [-5.6, 20.6], [-7.1, 22.8], [-7.3, 26.4], [-7.4, 34], [-6, 38.6]].map(([x, z, y = 0]) => [X + x * k, Z + z * k, top + y * k]);
+
+  // Обучение. Коробка перед преградой: кто в ней топчется, тому телефон подскажет жест. В завале коробок нет, только у скалки: там нужны двое
+  lesson('walk', -22, -9.4, -40.5, -30.6, { wait: 5 }); lesson('jump', -1.8, 3.8, -40.5, -32.2); lesson('look', 5.4, 12, -40.5, -32); lesson('double', 12, 22.5, -34.4, -28.8); lesson('crawl', 8.4, 13.4, -23.9, -13); lesson('double', -22.5, -10, -19, -14, { y0: -.5, y1: 4.6 }); lesson('slam', -22.5, -10, -14, -7.8, { y0: 4.8, y1: 9, wait: 3 }); lesson('both', 2.2, 22, 13.4, 23.4, { wait: 8, when: () => pin.x > X + 4.6 * k }); lesson('double', 2.2, 10, 13.4, 23.4, { wait: 8, when: () => pin.x <= X + 4.6 * k }); lesson('push', -8, -2.4, 0, 7); lesson('push', -9.6, -3.4, 18.6, 23.9, { y0: -.5, y1: 3.4, when: () => Math.hypot(plug.p.x - plug.home.x, plug.p.z - plug.home.z) < 1 });
+  // Пока не прошёл завал, упасть со стола насовсем нельзя: возвращает на стол. Дальний край уже свободный
+  const school = { x0: X - W, x1: X + W, z0: Z - L, z1: Z + 23.4 * k, y: top };
+  return { top, table: { x0: X - W, x1: X + W, z0: Z - L, z1: Z + L }, start: [[X - 14.8 * k, top, Z - 35 * k], [X - 12.8 * k, top, Z - 36.6 * k]], yaw: 1.25, solids, list, lamps, rails, roads: [road], lessons, school, plates: [{ zone, x: X - 19.8 * k, z: Z + 21.6 * k, y: top, r: 1.1 }], signs: [...signs, { text: 'Всё на место', x: X - 19.8 * k, y: top + .5, z: Z + 21.6 * k, near: 9 }] };
+}

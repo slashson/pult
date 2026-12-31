@@ -35,7 +35,7 @@ export function lepiSedogo({ clay, wet, joints, palms, hang, only, fine, rig }) 
   const byArm = (s, a, e, w) => { const i = s > 0 ? 1 : 0, u = e.clone().sub(a).normalize(), f = w.clone().sub(e).normalize(), m = u.clone().add(f).normalize(), q = V(0, 0, 0); joints['arm' + i] = ['chest', a]; joints['fore' + i] = ['arm' + i, e]; joints['hand' + i] = ['fore' + i, w]; return p => { const k = soft(-.42, .42, q.copy(p).sub(e).dot(m)), h = soft(-.2, .1, q.copy(p).sub(w).dot(f)); return ['arm' + i, 1 - k, 'fore' + i, k * (1 - h), 'hand' + i, k * h]; }; };
 
   /* ---------- голова ---------- */
-  both(s => { const i = s > 0 ? 1 : 0; joints['brow' + i] = ['head', V(s * .9, 9.9, 2.289)]; joints['eye' + i] = joints['lid' + i] = ['head', V(s * .82, 9.1, 1.7581)]; });
+  both(s => { const i = s > 0 ? 1 : 0; joints['brow' + i] = ['head', V(s * .9, 9.9, 2.289)]; joints['eye' + i] = joints['lid' + i] = ['head', V(s * .82, 9.1, 1.7581)]; }); joints.tooth = ['head', V(.513, HY - 1.46, 2.2)]; // золотой зуб отдельной костью: его отдирают
   const o = { clay, wet, hang, only, L, fine, rnd, HY }, now = () => [clay.p.length / 3, wet.p.length / 3], from = now(); golova(o); const skin = now(); volosy(o); brovi(o); const hair = now();
   const calm = [[clay, from[0], skin[0], 1, .4], [clay, skin[0], hair[0], 1, .6], [wet, from[1], hair[1], 1, .2]]; // голове мягкой тени меньше: в её цвете уже есть своя
 

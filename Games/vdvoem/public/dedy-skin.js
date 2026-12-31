@@ -72,13 +72,23 @@ const GLOW = `
     for (int i = 0; i < NUM_DIR_LIGHTS; i++) { float l = dot(normal, directionalLights[i].direction); reflectedLight.directDiffuse += bare * diffuseColor.rgb * vec3(.30, .085, .05) * directionalLights[i].color * max(0., clamp((l + .45) / 1.45, 0., 1.) - max(l, 0.)); }
 #endif
     reflectedLight.indirectDiffuse += bare * diffuseColor.rgb * vec3(.10, .025, .015) * edge * edge; }
-  else if (is(1.) || is(2.) || is(4.)) reflectedLight.indirectDiffuse += diffuseColor.rgb * .22 * edge * edge * edge; }`;
+  else if (is(1.) || is(2.) || is(4.)) reflectedLight.indirectDiffuse += diffuseColor.rgb * .22 * edge * edge * edge;
+  if (skRim.b > 0.) { float up = .55 + .45 * dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)); reflectedLight.indirectDiffuse += skRim * (.25 + diffuseColor.rgb) * edge * edge * (.35 + .65 * edge) * up; } }`;
 
-export function makeSkin(options) {
+// Светлый край ночью: от луны и от светящегося циферблата (chas-vid.js). Чёрный: края нет, и картинка прежняя
+export const RIM = { value: new T.Color(0, 0, 0) };
+
+// Мука на дедах (stol-muka.js): x сколько, y до какой высоты модельки. Свой у каждого деда
+export const FLOUR = [0, 1].map(() => ({ value: new T.Vector2() }));
+const WHITE = `
+if (skFlour.x > .004) { float n1 = gn(vObj * 2.6) + .5 * gn(spin(vObj) * 9.), up = smoothstep(-.5, .8, vObjN.y); float f = smoothstep(skFlour.y + .5, skFlour.y - 1.6, vObj.y + n1 * 1.8) * (.62 + .25 * up + .55 * n1); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.92, .80, .62), clamp(f * skFlour.x, 0., .86)); rough = mix(rough, .3, skFlour.x * clamp(f, 0., 1.)); }`;
+
+export function makeSkin(options, kind = 0) {
   const m = new T.MeshStandardMaterial({ vertexColors: true, ...options });
   m.onBeforeCompile = s => {
+    s.uniforms.skFlour = FLOUR[kind] ?? FLOUR[0]; s.uniforms.skRim = RIM;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 kind; varying vec2 vKind; varying vec3 vObj, vObjN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = kind; vObj = position; vObjN = normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + HEAD).replace('#include <color_fragment>', '#include <color_fragment>\n' + PAINT)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 skFlour; uniform vec3 skRim;' + HEAD).replace('#include <color_fragment>', '#include <color_fragment>\n' + PAINT + WHITE)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + rough, .08, 1.);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + TILT)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + GLOW);
   };

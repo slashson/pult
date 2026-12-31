@@ -1,5 +1,9 @@
 // Как выглядят предметы. Рисунки делает код на холсте, одинаковые предметы уходят в видеокарту одной пачкой. Где они сейчас, знает things.js
 import * as T from './lib/three.js';
+import { farMany } from './dal.js';
+import { placeOf } from './places.js';
+import { fixture, outfit, sort } from './naryad.js';
+import { TONE, dress } from './kubiki.js';
 
 const FONT = '"Golos Text", Arial, sans-serif', { PI, sin, cos, hypot, abs, floor, round } = Math;
 function paint(w, h, fn) { const el = document.createElement('canvas'); el.width = w; el.height = h; fn(el.getContext('2d'), w, h); const t = new T.CanvasTexture(el); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; }
@@ -36,21 +40,30 @@ const prism = ([w, h, l]) => { const a = w / 2, b = l / 2; return solid([[[-a, 0
 const pin = () => new T.LatheGeometry([[0, -.7], [.13, -.7], [.2, -.5], [.22, -.28], [.18, 0], [.1, .24], [.085, .34], [.12, .5], [.115, .6], [.06, .69], [0, .7]].map(([x, y]) => new T.Vector2(x, y)), 20);
 const pinSkin = () => paint(32, 256, (c, w, h) => { c.fillStyle = '#f7f4ec'; c.fillRect(0, 0, w, h); c.fillStyle = '#d8352f'; c.fillRect(0, 74, w, 10); c.fillRect(0, 92, w, 10); });
 
-export function makeProps(scene, things) {
+export function makeProps(scene, things, level) {
   const flat = map => new T.MeshLambertMaterial({ map }), shiny = map => new T.MeshPhongMaterial({ map, shininess: 60, specular: '#59606b' }), cube = new T.BoxGeometry(1, 1, 1), sphere = new T.SphereGeometry(1, 40, 24), tube = new T.CylinderGeometry(1, 1, 1, 28), packs = new Map(), m = new T.Matrix4(), q = new T.Quaternion(), at = new T.Vector3(), size = new T.Vector3();
-  const skin = t => { if (t.look === 'domino') { const side = new T.MeshLambertMaterial({ color: '#d9cdae' }), face = flat(bone(t.face)); return [cube, [side, side, side, side, face, face]]; } if (t.shape === 'box') return [cube, (t.look === 'iron' ? shiny : flat)(BOX[t.look](t.label))]; if (t.shape === 'ball') return [sphere, (t.look === 'iron' || t.look === 'bowl' ? shiny : flat)(BALL[t.look](t.label))]; if (t.shape === 'can') { const lid = new T.MeshLambertMaterial({ color: '#2b5c80' }); return [tube, [flat(can()), lid, lid]]; } return [pin(), flat(pinSkin())]; };
-  const put = (mesh, geometry) => { mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh); return mesh; };
+  const skin = t => { const real = t.place?.real && outfit(t); if (real) return real; const clean = t.place?.name === 'yard' && dress(t); if (clean) return clean; if (t.look === 'plain') return [t.shape === 'box' ? cube : t.shape === 'ball' ? sphere : tube, new T.MeshLambertMaterial({ color: t.color })]; if (t.look === 'domino') { const side = new T.MeshLambertMaterial({ color: '#d9cdae' }), face = flat(bone(t.face)); return [cube, [side, side, side, side, face, face]]; } if (t.shape === 'box') return [cube, (t.look === 'iron' ? shiny : flat)(BOX[t.look](t.label))]; if (t.shape === 'ball') return [sphere, (t.look === 'iron' || t.look === 'bowl' ? shiny : flat)(BALL[t.look](t.label))]; if (t.shape === 'can') { const lid = new T.MeshLambertMaterial({ color: '#2b5c80' }); return [tube, [flat(can()), lid, lid]]; } return [pin(), flat(pinSkin())]; };
+  const near = t => { const [g, m] = skin(t); if (t.place?.name === 'yard' && !t.place.real) for (const q of [m].flat()) q.shadowSide = T.FrontSide; return [g, m]; }; // тень считаем по лицу вещи, а не по спине: иначе под шаром светлый серп
+  const put = mesh => { mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh); return mesh; };
   for (const t of things.list) {
-    if (t.fixed) { const mesh = put(new T.Mesh(t.shape === 'wedge' ? wedge(t.size) : prism(t.size), new T.MeshLambertMaterial({ color: t.shape === 'wedge' ? '#c98a4b' : '#6b7480' }))); mesh.position.set(t.home.x, t.home.y, -t.home.z); continue; }
-    const key = `${t.look} ${t.shape} ${t.label ?? ''} ${t.look === 'domino' ? t.face : ''}`; if (!packs.has(key)) packs.set(key, []); packs.get(key).push(t);
+    if (t.kin || t.glass || t.own) continue; // рисуют другие: люльку и дрезину tochki-vid.js, стекло steklo-vid.js, вещи с own тот, кто их поставил
+    if (t.fixed) { const mesh = put(t.place?.real ? fixture(t, t.shape === 'wedge' ? wedge(t.size) : prism(t.size)) : new T.Mesh(t.shape === 'wedge' ? wedge(t.size) : prism(t.size), new T.MeshLambertMaterial({ color: t.place?.name === 'yard' ? t.shape === 'wedge' ? TONE.wedge : TONE.stand : t.shape === 'wedge' ? '#c98a4b' : '#6b7480' }))); mesh.position.set(t.home.x, t.home.y, -t.home.z); continue; }
+    const key = `${t.look} ${t.shape} ${t.label ?? ''} ${t.look === 'domino' ? t.face : ''} ${t.color ?? ''} ${t.place?.name} ${t.place?.real ? `${t.mat} ${sort(t)}` : ''}`; if (!packs.has(key)) packs.set(key, []); packs.get(key).push(t);
   }
-  const meshes = [...packs.values()].map(list => { const mesh = put(new T.InstancedMesh(...skin(list[0]), list.length)); mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); return [mesh, list]; });
+  const meshes = [...packs.values()].map(list => { const mesh = put(new T.InstancedMesh(...near(list[0]), list.length)); mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); return [farMany(mesh, put => { for (const t of list) put(t.p.x, t.p.y, -t.p.z, (t.size ? Math.hypot(...t.size) / 2 : Math.hypot(t.r ?? 1, (t.h ?? 0) / 2, t.shape === 'can' ? t.r : 0)) + .3); }, Math.max(...list.map(t => t.shape === 'ball' ? t.r : 1))), list]; });
+  // Горлышки бутылок и ручки скалки (neck, tail), и что налипло (parts: кольцо [r, h, y, цвет] или брусок [x, y, z, w, h, d, цвет] от середины вещи, y вдоль неё): ездят вместе с вещью
+  const extras = t => [...[[t.neck, 1], [t.tail, -1]].filter(([n]) => n).map(([n, s]) => [tube, [n.r, n.h, n.r], [0, (t.h + n.h) / 2 * s, 0], n.color ?? t.color]), ...(t.parts ?? []).map(p => p.length === 4 ? [tube, [p[0], p[1], p[0]], [0, p[2], 0], p[3]] : [cube, p.slice(3, 6), [p[0], p[1], -p[2]], p[6]])];
+  const necks = things.list.filter(t => !t.glass && !t.own).flatMap(t => extras(t).map(([shape, scale, off, color]) => { const mesh = put(new T.Mesh(shape, new T.MeshLambertMaterial({ color }))); mesh.scale.set(...scale); return [mesh, t, off]; })), up = new T.Vector3(), hold = ([mesh, t, off]) => { q.set(-t.q.x, -t.q.y, t.q.z, t.q.w); up.set(...off).applyQuaternion(q); mesh.quaternion.copy(q); mesh.position.set(t.p.x, t.p.y, -t.p.z).add(up); }; necks.forEach(hold);
   const place = (mesh, i, t) => { at.set(t.p.x, t.p.y, -t.p.z); q.set(-t.q.x, -t.q.y, t.q.z, t.q.w); if (t.shape === 'box') size.set(...t.size); else if (t.shape === 'ball') size.setScalar(t.r); else if (t.shape === 'can') size.set(t.r, t.h, t.r); else size.setScalar(1); mesh.setMatrixAt(i, m.compose(at, q, size)); };
   for (const [mesh, list] of meshes) list.forEach((t, i) => place(mesh, i, t));
   // Плиты «Заново»: наступил, и всё рядом возвращается на место
-  const discs = things.plates.map(p => { const disc = new T.Mesh(new T.CylinderGeometry(p.r, p.r + .08, .06, 40), new T.MeshLambertMaterial({ color: '#2f9e6b', emissive: '#4dffac', emissiveIntensity: .15 })), ring = new T.Mesh(new T.RingGeometry(p.r * .55, p.r * .7, 40), new T.MeshBasicMaterial({ color: '#d9ffe9' })); ring.rotation.x = -PI / 2; ring.position.y = .035; disc.add(ring); disc.position.set(p.x, .03, -p.z); disc.receiveShadow = true; scene.add(disc); return [disc, p]; });
-  return function show() {
+  const discs = things.plates.map(p => { const disc = new T.Mesh(new T.CylinderGeometry(p.r, p.r + .08, .06, 40), new T.MeshLambertMaterial(placeOf(level, p)?.name === 'yard' ? { color: '#7fae86', emissive: '#7fae86', emissiveIntensity: .04 } : { color: '#2f9e6b', emissive: '#4dffac', emissiveIntensity: .15 })), ring = new T.Mesh(new T.RingGeometry(p.r * .55, p.r * .7, 40), new T.MeshBasicMaterial(placeOf(level, p)?.name === 'yard' ? { color: '#f1f4e2' } : { color: '#d9ffe9' })); ring.rotation.x = -PI / 2; ring.position.y = .035; disc.add(ring); disc.position.set(p.x, (p.y ?? 0) + .03, -p.z); disc.receiveShadow = true; scene.add(disc); return [disc, p]; });
+  const all = [...meshes.map(([mesh, list]) => [mesh, list[0].home]), ...necks.map(([mesh, t]) => [mesh, t.home]), ...discs.map(([disc, p]) => [disc, p])].map(([mesh, at]) => [mesh, placeOf(level, at)]);
+  // here: где сейчас деды. Предметы соседнего места не рисуем
+  return function show(here) {
+    for (const [mesh, place] of all) mesh.visible = place === here;
+    for (const n of necks) if (n[1].moved) hold(n);
     for (const [mesh, list] of meshes) { let any = false; list.forEach((t, i) => { if (t.moved) { place(mesh, i, t); t.moved = false; any = true; } }); if (any) mesh.instanceMatrix.needsUpdate = true; }
-    for (const [disc, p] of discs) { disc.material.emissiveIntensity = .15 + (p.glow ?? 0) * .9; disc.position.y = p.on ? .005 : .03; }
+    for (const [disc, p] of discs) { disc.material.emissiveIntensity = .15 + (p.glow ?? 0) * .9; disc.position.y = (p.y ?? 0) + (p.on ? .005 : .03); }
   };
 }

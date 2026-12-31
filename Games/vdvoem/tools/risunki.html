@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><canvas id="view" width="16" height="16"></canvas>
+<script type="module">
+// Рисунки материалов: печёт все слои, отдаёт картинками без потерь, потом сверяет с тем, что загрузит игра. Зовёт risunki.mjs
+import * as T from '../public/lib/three.js'; import { bake, surface, LAYERS, fileOf } from '../public/materialy.js';
+const renderer = new T.WebGLRenderer({ canvas: document.getElementById('view') }), gl = renderer.getContext(), skins = () => { const m = surface(), s = { uniforms: {}, vertexShader: '', fragmentShader: '' }; m.onBeforeCompile(s, renderer); return s.uniforms.skins.value; };
+const files = new URLSearchParams(location.search).has('files'); if (!files) globalThis.bakeNow = true; const t = performance.now(), step = bake(renderer); window.whole = files ? await step.load(20000) : step(true); gl.finish(); window.took = Math.round(performance.now() - t);
+const tex = skins(), held = renderer.properties.get(tex).__webglTexture, S = tex.image.width, frame = gl.createFramebuffer(), px = new Uint8Array(S * S * 4); window.names = LAYERS.map(n => [n, fileOf(n)]);
+const read = i => { gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, held, 0, i); gl.readPixels(0, 0, S, S, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+const hex = b => [...new Uint8Array(b)].map(v => v.toString(16).padStart(2, '0')).join('');
+window.sum = async i => { read(i); const rgb = new Uint8Array(S * S * 3); for (let a = 0, b = 0; a < px.length; a += 4) { rgb[b++] = px[a]; rgb[b++] = px[a + 1]; rgb[b++] = px[a + 2]; } return hex(await crypto.subtle.digest('SHA-1', rgb)); };
+window.picture = async i => { read(i); const c = new OffscreenCanvas(S, S), k = c.getContext('2d'), d = k.createImageData(S, S); for (let a = 0; a < px.length; a += 4) { d.data[a] = px[a]; d.data[a + 1] = px[a + 1]; d.data[a + 2] = px[a + 2]; d.data[a + 3] = 255; } k.putImageData(d, 0, 0); const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: 1 })).arrayBuffer()); let s = ''; for (let a = 0; a < b.length; a += 32768) s += String.fromCharCode(...b.subarray(a, a + 32768)); return btoa(s); };
+window.ready = true;
+</script>

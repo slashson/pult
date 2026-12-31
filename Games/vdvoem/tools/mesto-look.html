@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/sdk/pult.css"><style>canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; }</style>
+<canvas id="view"></canvas><canvas id="words"></canvas>
+<script>window.bakeNow = true;</script>
+<script>{ let dice = 12345; Math.random = () => (dice = dice * 16807 % 2147483647) / 2147483647; }</script>
+<script type="module">
+// Снимки ОДНОГО места без остальных уровней: открывается за пару секунд. Зовёт mesto-look.mjs. ?m=имя: берёт public/имя.js (make(X, Z) даёт место) и public/имя-vid.js (makeView)
+import { stepAll, makeHero } from '../public/sim.js'; import { Eye, VIEW } from '../public/eye.js'; import { makeView } from '../public/view.js'; import { makeThings } from '../public/things.js'; import { makeChih } from '../public/chih.js'; import { makeTooth } from '../public/zub.js'; import { seen } from '../public/fate.js'; import { turnBox } from '../public/povorot.js'; import { FOKUS } from '../public/fokus.js'; import { makeRoad } from '../public/operator.js';
+let programs = 0, skip = false; { const P = WebGL2RenderingContext.prototype, link = P.linkProgram; P.linkProgram = function (p) { programs++; link.call(this, p); }; for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const old = P[n]; P[n] = function (...a) { if (!skip) old.apply(this, a); }; } }
+const wall = performance.now.bind(performance); let clock_ = 0; performance.now = () => clock_;
+const $ = id => document.getElementById(id), q = new URLSearchParams(location.search), M = q.get('m');
+window.Pult = { settings: { calm: q.has('calm') } };
+const mod = await import(`../public/${M}.js`), vid = await import(`../public/${M}-vid.js`), place = { name: M, title: mod.title ?? M, tilt: mod.tilt ?? .24, real: false, ...mod.make(800, 0) };
+for (const s of place.solids) if (s.turn && s.turn.c === undefined) turnBox(s); for (const s of place.signs ?? []) s.place = M;
+const of = k => place[k] ?? [], level = { room: place.room, start: place.start, places: [place], solids: place.solids, signs: of('signs'), rails: of('rails'), roads: of('roads').map(r => makeRoad(r, place.solids, place.rails, place.yaw)), lamps: of('lamps'), deadly: of('deadly'), hooks: of('hooks'), moving: of('moving'), devices: of('devices'), soft: of('soft'), stuff: { list: of('list'), plates: of('plates'), keep: of('keep') } };
+if (M !== 'pogreb') globalThis.mesto = vid.makeView; /* «Погреб» stage.js уже знает сам */ FOKUS.places.add(M); if (q.has('noblur')) FOKUS.on = false;
+for (const m of of('mechs')) m.place = M; { const { makeMechs } = await import('../public/mehaniki.js').catch(() => ({})); if (makeMechs) { level.mechs = makeMechs(level, of('mechs')); await level.mechs.load?.(); } }
+level.things = await makeThings(level); level.chih = makeChih(level); level.tooth = makeTooth(level); const draw = makeView($('view'), $('words'), level, { shadows: true });
+for (const f of ['800 30px Unbounded', '700 30px "Golos Text"']) await document.fonts.load(f, 'Яя1a'); await vid.ready?.();
+const NONE = { x: 0, z: 0, low: false, use: false, tap: 0, aim: 0, down: false };
+const heroes = [makeHero(0, 0, 0, 0), makeHero(1, 0, 0, 0)], eyes = [new Eye(level), new Eye(level)];
+// at, mate: где стоят, от центра места; look, tilt: куда смотрит камера (радианы); far: сколько клеток до неё; split: пополам; secs: сколько секунд пожить до снимка; low: лежит; words: с подписями
+// brew: что с забытой банкой «Погреба» (см. brew в pogreb.js), места от центра карты
+// cam, look, fov: снимок своей камерой, мимо настоящей (координаты игры от центра места). go: [x, z] куда бежит седой, jump: через сколько секунд прыгает, slam: через сколько бьёт вниз
+window.shoot = async ({ at = [0, 0, 0], mate = null, face = [0, 1], yaw = 0, tilt = null, far = VIEW.far, split = false, secs = 1.2, low = false, words = false, dt = 1 / 60, n = 1, every = 1, cam = null, look = null, fov = null, go = null, jump = null, slam = null, both = false, brew = null, demo = false }) => {
+  globalThis.demo = demo;
+  if (brew && place.brew) { const { lid, hit, ...plain } = brew; Object.assign(place.brew, { press: 0, boil: 0, jet: 0, top: 0, open: 0, white: 0 }, plain, { lid: lid ? { rx: 0, ry: 0, rz: 0, ...lid, x: lid.x + place.X, z: lid.z + place.Z } : null, hit: hit ? { ...hit, x: hit.x + place.X, z: hit.z + place.Z } : null }); }
+  const A = [at[0] + place.X, at[1], at[2] + place.Z], m = mate ? [mate[0] + place.X, mate[1], mate[2] + place.Z] : [A[0] + 1.6, A[1], A[2] + .4];
+  Object.assign(heroes[0], makeHero(0, ...A), { fx: face[0], fz: face[1], chih: heroes[0].chih, tooth: heroes[0].tooth }); Object.assign(heroes[1], makeHero(1, ...m), { fx: face[0], fz: face[1], chih: heroes[1].chih, tooth: heroes[1].tooth }); const was = VIEW.far; VIEW.far = far;
+  const sees = i => split ? [seen(heroes[i])] : [seen(heroes[0])]; eyes.forEach((e, i) => { e.fit(split ? innerWidth / 2 / innerHeight : 1.6); e.turn(yaw - e.yaw, tilt === null ? 0 : e.pitch - tilt); e.reset(sees(i), [yaw, tilt ?? place.tilt]); });
+  if (cam) for (const e of eyes) { Object.defineProperty(e, 'place', { configurable: true, get: () => [cam[0] + place.X, cam[1], cam[2] + place.Z] }); Object.defineProperty(e, 'target', { configurable: true, get: () => [look[0] + place.X, look[1], look[2] + place.Z] }); if (fov) Object.defineProperty(e, 'fov', { configurable: true, get: () => fov }); } else for (const e of eyes) for (const k of ['place', 'target', 'fov']) delete e[k];
+  const views = split ? heroes.map((hero, i) => ({ hero, eye: eyes[i], box: [i / 2, 0, .5, 1] })) : eyes[0], out = [], N = Math.round(secs / dt);
+  for (let i = 0; i < N + n * every; i++) {
+    const t = i * dt, inputs = heroes.map((_, k) => ({ ...NONE, low, ...(go && (both || !k) ? { x: go[0], z: go[1] } : {}) })); if (jump !== null && Math.abs(t - jump) < dt / 2) heroes[0].asked.push('up'); if (slam !== null && Math.abs(t - slam) < dt / 2) heroes[0].asked.push('down');
+    if (brew?.hit && place.brew.hit) place.brew.hit.t = brew.hit.t - (N - i) * dt; if (globalThis.scenario) globalThis.scenario(place, heroes, t, dt);
+    level.chih.step(heroes, inputs, dt); level.tooth.step(heroes, inputs, dt, level.chih.gusts); stepAll(level, heroes, inputs, dt); level.things.frame(heroes, dt); eyes.forEach((e, k) => e.step(sees(k), dt));
+    clock_ += dt * 1000; const last = i >= N - 3 && (i < N || (every - (i - N) % every) % every <= 2); skip = !last && (window.warmed = (window.warmed ?? 0) + 1) > 2; draw(heroes.map((hero, k) => ({ hero, color: ['#ff9d3c', '#4fc3ff'][k], label: ['Вова', 'Дима'][k], bot: k > 0 && !split, events: hero.news.splice(0) })), views, dt); skip = false;
+    if (i >= N && (i - N) % every === 0) { const c = document.createElement('canvas'); c.width = $('view').width; c.height = $('view').height; const k = c.getContext('2d'); k.drawImage($('view'), 0, 0); if (words) k.drawImage($('words'), 0, 0, c.width, c.height); out.push(c.toDataURL('image/jpeg', .94)); } if (i % 40 === 0) await new Promise(r => setTimeout(r));
+  }
+  VIEW.far = was; const o = heroes[0]; window.state = JSON.stringify({ programs, gl: $('view').getContext('webgl2').getError(), eye: eyes[0].place.map((v, i) => +(v - [place.X, 0, place.Z][i]).toFixed(2)), ded: [o.x - place.X, o.y, o.z - place.Z].map(v => +v.toFixed(2)) }); return out;
+};
+window.price = async (scene, n = 12) => { await window.shoot({ ...scene, secs: .3 }); const gl = $('view').getContext('webgl2'), px = new Uint8Array(4), list = [], views = scene.split ? heroes.map((hero, i) => ({ hero, eye: eyes[i], box: [i / 2, 0, .5, 1] })) : eyes[0]; for (let i = 0; i < n; i++) { clock_ += 16.7; const t = wall(); draw(heroes.map((hero, k) => ({ hero, color: '#fff', label: '', bot: k > 0 && !scene.split, events: [] })), views, 1 / 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); list.push(wall() - t); if (i % 4 === 0) await new Promise(r => setTimeout(r)); } list.sort((a, b) => a - b); return list[n >> 1]; };
+window.level = level; window.ready = true;
+</script>
